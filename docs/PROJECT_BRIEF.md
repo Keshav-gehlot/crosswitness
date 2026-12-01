@@ -1,0 +1,49 @@
+# CROSSWITNESS — project brief
+
+## In one line
+Evidence-aware detection and preservation against control-plane anti-forensics in AWS and Azure.
+
+## Problem
+An attacker with cloud control-plane access can destroy forensic evidence without touching a workload: narrowing CloudTrail event selectors, deleting Azure diagnostic settings, shortening retention or lifecycle rules, deleting snapshots, or deallocating workloads. Current detection alerts on the operation but does not reason about which evidence it destroys, how fast, or what survives.
+
+## Pipeline
+1. **RQ0 measurement study** — what each cloud operation destroys, how fast, and what survives.
+2. **Measured evidence dependency graph** built from RQ0.
+3. **TEDD** — evidence-impact-aware detection; deterministic rules first.
+4. **VEPA** — authorised, read-only acquisition scheduler working under a budget, copying evidence to a separate vault and never modifying production.
+5. **ECAL** — evidence-survival metric.
+
+## What to build
+- Terraform/scripts for isolated test accounts (AWS and Azure).
+- Runbooks for scenarios S1–S8: CloudTrail selector changes, Azure diagnostic-setting deletion, retention/lifecycle changes, snapshot deletion, workload deallocation — plus benign look-alikes.
+- Measurement harness with hash/custody records.
+- The evidence dependency graph.
+- TEDD, VEPA and ECAL, tested on synthetic events.
+- Baselines.
+- Stats script with 95% CIs.
+- Paper in LaTeX: double-blind, and the title uses the word "Mitigating".
+
+## Target venue and dates
+- DFRWS DFC Americas 2027 (papers published in Forensic Science International: Digital Investigation).
+- Submission deadline: **11 Jan 2027 (AoE)**. Template, page limit and artifact rules still to be confirmed from the official call for papers.
+
+## Status (2 Dec 2026)
+- Repo bootstrapped: normalised CloudEvent schema, scenario catalogue (S1–S8 attacks, B1–B5 benign look-alikes; evidence-at-risk entries are hypotheses until measured), CI, AUTOPILOT.md queue and docs/paper/SUBMISSION_CHECKLIST.md.
+- Readiness: draft. No paper text and no measured results yet.
+
+## Blocked on Keshav
+- Running the RQ0 measurements in real, isolated AWS and Azure test accounts (credentials and spend).
+- Confirming the CFP details if the official page can't be reached by the agent.
+
+## Rules
+- Authorised lab use only; never touch production; VEPA is read-only.
+
+## Publication standard
+Written to the standard of a Q1/Q2 venue reviewer. Acceptance can never be guaranteed; the aim is that nothing a careful reviewer could reject it for is left unfixed.
+- Keep a submission checklist for the target venue: template and page limit; anonymisation if double-blind; novelty against the closest prior work; complete related work; threat model and assumptions; reproducible methodology; baselines; statistics (95% CIs, effect sizes, repeated runs); threats to validity and limitations; ethics and legal statement; data and code availability; publication-quality figures; verified references.
+- Never invent or embellish results, numbers, citations or novelty. Unmeasured results stay as marked placeholders; unverified citations become [CITATION NEEDED].
+- A paper is not "submission-ready" while any placeholder, unverified citation, unrun experiment or synthetic-only result presented as final remains.
+- Never commit secrets, credentials or raw/private datasets.
+
+## Source of this brief
+Compiled on 2 Dec 2026 (IST) from the project briefs Keshav gave the nightly build agents and from the repository state checked that night. Update this file when the plan changes.
