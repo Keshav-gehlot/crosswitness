@@ -1,0 +1,96 @@
+{
+  "_note": "Scenario catalogue for RQ0. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs.",
+  "scenarios": [
+    {
+      "id": "S1", "kind": "attack", "provider": "aws",
+      "title": "CloudTrail event-selector narrowing (basic or advanced selectors, both set via PutEventSelectors)",
+      "operations": ["cloudtrail.amazonaws.com:PutEventSelectors"],
+      "evidence_at_risk": ["Management or data events excluded by the new selectors stop being recorded from the change onward"],
+      "lookalikes": ["B1"]
+    },
+    {
+      "id": "S2", "kind": "attack", "provider": "aws",
+      "title": "CloudTrail logging stopped, trail deleted or redirected",
+      "operations": ["cloudtrail.amazonaws.com:StopLogging", "cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail"],
+      "evidence_at_risk": ["Events after the change are not delivered to the original trail destination"],
+      "lookalikes": ["B2"]
+    },
+    {
+      "id": "S3", "kind": "attack", "provider": "azure",
+      "title": "Azure diagnostic setting deleted",
+      "operations": ["Microsoft.Insights/diagnosticSettings/delete"],
+      "evidence_at_risk": ["Resource or subscription logs stop flowing to the Log Analytics / storage / Event Hub sink"],
+      "lookalikes": ["B2"]
+    },
+    {
+      "id": "S4", "kind": "attack", "provider": "aws",
+      "title": "AWS log retention or lifecycle shortened",
+      "operations": ["logs.amazonaws.com:PutRetentionPolicy", "logs.amazonaws.com:DeleteLogGroup", "s3.amazonaws.com:PutBucketLifecycle", "s3.amazonaws.com:PutBucketLifecycleConfiguration"],
+      "evidence_at_risk": ["Older log data becomes eligible for expiry earlier than before"],
+      "lookalikes": ["B3"]
+    },
+    {
+      "id": "S5", "kind": "attack", "provider": "azure",
+      "title": "Azure retention or storage lifecycle shortened",
+      "operations": ["Microsoft.OperationalInsights/workspaces/write", "Microsoft.OperationalInsights/workspaces/tables/write", "Microsoft.Storage/storageAccounts/managementPolicies/write"],
+      "evidence_at_risk": ["Workspace or blob data becomes eligible for deletion earlier than before"],
+      "lookalikes": ["B3"]
+    },
+    {
+      "id": "S6", "kind": "attack", "provider": "aws",
+      "title": "EBS snapshot deletion",
+      "operations": ["ec2.amazonaws.com:DeleteSnapshot"],
+      "evidence_at_risk": ["Point-in-time disk state held only in the snapshot"],
+      "lookalikes": ["B4"]
+    },
+    {
+      "id": "S7", "kind": "attack", "provider": "azure",
+      "title": "Azure snapshot or managed disk deletion",
+      "operations": ["Microsoft.Compute/snapshots/delete", "Microsoft.Compute/disks/delete"],
+      "evidence_at_risk": ["Point-in-time disk state held only in the snapshot or disk"],
+      "lookalikes": ["B4"]
+    },
+    {
+      "id": "S8", "kind": "attack", "provider": "multi",
+      "title": "Workload deallocation or termination",
+      "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action", "Microsoft.Compute/virtualMachines/delete"],
+      "evidence_at_risk": ["Volatile state (memory, instance-store / temp disk) lost; ephemeral disks deleted with the instance"],
+      "lookalikes": ["B5"]
+    },
+    {
+      "id": "B1", "kind": "benign", "provider": "aws",
+      "title": "Routine selector update that keeps or widens coverage",
+      "operations": ["cloudtrail.amazonaws.com:PutEventSelectors"],
+      "distinguishing_features": ["New selectors are a superset of the old ones", "Change made by an infrastructure-as-code pipeline role"],
+      "lookalikes": []
+    },
+    {
+      "id": "B2", "kind": "benign", "provider": "multi",
+      "title": "Planned logging migration (new sink created before old one removed)",
+      "operations": ["cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail", "Microsoft.Insights/diagnosticSettings/delete"],
+      "distinguishing_features": ["Equivalent trail or diagnostic setting created shortly before the removal", "No gap in delivered events"],
+      "lookalikes": []
+    },
+    {
+      "id": "B3", "kind": "benign", "provider": "multi",
+      "title": "Retention increased or cost-driven change that keeps the policy minimum",
+      "operations": ["logs.amazonaws.com:PutRetentionPolicy", "s3.amazonaws.com:PutBucketLifecycleConfiguration", "Microsoft.OperationalInsights/workspaces/write"],
+      "distinguishing_features": ["New retention is greater than or equal to the old one or the organisation's minimum"],
+      "lookalikes": []
+    },
+    {
+      "id": "B4", "kind": "benign", "provider": "multi",
+      "title": "Scheduled snapshot rotation by a backup policy",
+      "operations": ["ec2.amazonaws.com:DeleteSnapshot", "Microsoft.Compute/snapshots/delete"],
+      "distinguishing_features": ["Actor is the backup service (e.g. Data Lifecycle Manager, Azure Backup)", "A newer snapshot of the same volume exists"],
+      "lookalikes": []
+    },
+    {
+      "id": "B5", "kind": "benign", "provider": "multi",
+      "title": "Autoscaling scale-in or scheduled shutdown",
+      "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action"],
+      "distinguishing_features": ["Actor is the autoscaling service or a scheduler", "Instance belongs to a scaling group with matching policy"],
+      "lookalikes": []
+    }
+  ]
+}
