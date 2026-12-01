@@ -41,9 +41,18 @@ That combination is the gap CROSSWITNESS targets. MITRE ATT&CK lists the attacke
 - **[harris2006]** Ryan Harris. "Arriving at an anti-forensics consensus: Examining how to define and control the anti-forensics problem". *Digital Investigation*, 2006. https://doi.org/10.1016/j.diin.2006.06.005
 - **[conlan2016]** Kevin Conlan et al. "Anti-forensics: Furthering digital forensic science through a new extended, granular taxonomy". *Digital Investigation*, 2016. https://doi.org/10.1016/j.diin.2016.04.006
 
+### Found on IEEE Xplore (2 Dec 2026)
+- **[henriques2024]** Joao Henriques et al. "A Survey on Forensics and Compliance Auditing for Critical Infrastructure Protection". *IEEE Access*, 2024. https://doi.org/10.1109/ACCESS.2023.3348552
+
 ## Standards, datasets and web sources (not checked against OpenAlex)
 - MITRE ATT&CK technique T1562.008, *Impair Defenses: Disable or Modify Cloud Logs* — https://attack.mitre.org/techniques/T1562/008/ (web page, not a paper)
 - DFRWS DFC Americas 2027 call for papers — confirm template and page limit (queue task 2)
+
+## IEEE Xplore search (2 Dec 2026)
+IEEE Xplore was searched through a web search restricted to ieeexplore.ieee.org (the site and its API are not reachable directly from the build environment); every hit kept above was then confirmed in OpenAlex by its DOI.
+- Query: "cloud forensics logging anti-forensics CloudTrail Azure evidence"
+- Query: "cloud audit log tampering detection AWS Azure forensic readiness"
+- Finding: Few IEEE Xplore results address cloud control-plane anti-forensics directly; the survey above covers log availability/integrity attacks (wiping, injection) and countermeasures.
 
 ## Still to do before submission
 - [ ] Run a systematic search (Digital Investigation / FSI:DI, DFRWS, USENIX Security, CCS, NDSS, IEEE S&P, 2019–2026) for *cloud control-plane anti-forensics*, *CloudTrail tampering*, *Azure diagnostic settings* and *cloud log retention attacks* before claiming novelty.
