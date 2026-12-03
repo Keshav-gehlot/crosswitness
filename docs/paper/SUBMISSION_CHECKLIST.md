@@ -32,3 +32,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Data and code availability, reproducibility artifact | ❌ task 16 |
 | Publication-quality figures | ❌ |
 | Title uses "Mitigating"; abstract within limit | ❌ task 16 |
+
+## Recorded 3 Dec 2026
+- Page counts: full 5, condensed 5 (compsoc journal template applied).
+- Abstract 167 words (TDSC 100–200), no maths or citations.
