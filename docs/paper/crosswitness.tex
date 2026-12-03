@@ -1,0 +1,194 @@
+% CROSSWITNESS -- first base draft (3 Dec 2026). IEEE Computer Society journal template (TDSC).
+% Build full:      pdflatex crosswitness && bibtex crosswitness && pdflatex crosswitness && pdflatex crosswitness
+% Build condensed: pdflatex -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" (then bibtex crosswitness-short, pdflatex x2)
+\documentclass[10pt,journal,compsoc]{IEEEtran}
+\usepackage[nocompress]{cite}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,multirow,xcolor,url}
+\usepackage[hidelinks]{hyperref}
+\newif\ifshortversion
+\ifdefined\SHORT\shortversiontrue\fi
+\newcommand{\longonly}[1]{\ifshortversion\else #1\fi}
+\newcommand{\shortonly}[1]{\ifshortversion #1\fi}
+\newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
+\newcommand{\CN}{\textcolor{red}{\textbf{[CITATION NEEDED]}}}
+\newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
+\newtheorem{definition}{Definition}
+
+\begin{document}
+\title{Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears}
+
+\author{Keshav~Gehlot%
+\IEEEcompsocitemizethanks{\IEEEcompsocthanksitem K. Gehlot is with the SRM Institute of Science and Technology, Kattankulathur, Chennai, India.\protect\\
+\KG{department, e-mail; co-authors and order are your decision}}}
+
+\markboth{IEEE Transactions on Dependable and Secure Computing -- first base draft, not for submission}{Gehlot: Mitigating Control-Plane Anti-Forensics in AWS and Azure}
+
+\IEEEtitleabstractindextext{%
+\begin{abstract}
+An attacker who holds control-plane rights in a public cloud can quietly narrow audit logging, delete diagnostic settings, shorten retention or delete snapshots. Existing detection rules raise an alert when such an operation occurs, but they do not tell an investigator what evidence the operation destroyed, how quickly the loss becomes irreversible, or what still survives elsewhere. We present CROSSWITNESS, which measures these three quantities for log-impairing operations in Amazon Web Services and Microsoft Azure. The measurements form an evidence dependency graph that drives two mechanisms: detection ranked by evidence impact rather than by operation name, and read-only, budgeted preservation that copies evidence inside its measured loss window. We score outcomes by the evidence that survives rather than by alerts raised. This draft defines the scenario catalogue, the measurement protocol and the mechanisms. The measured results are pending a controlled campaign in isolated test accounts.
+\end{abstract}
+\begin{IEEEkeywords}
+Cloud forensics, anti-forensics, audit logging, evidence preservation, AWS, Azure.
+\end{IEEEkeywords}}
+
+\maketitle
+\IEEEdisplaynontitleabstractindextext
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\IEEEPARstart{C}{loud} investigations depend on audit logs that the investigated party can often reconfigure. An identity with sufficient control-plane rights can stop an AWS CloudTrail trail, narrow its event selectors, delete an Azure diagnostic setting, shorten a log group's retention or delete the snapshot that holds the only copy of a disk. MITRE ATT\&CK catalogues this behaviour as \emph{Impair Defenses: Disable or Modify Cloud Logs} (T1562.008)~\cite{mitre_t1562008}. Cloud providers and security vendors ship rules that alert when these operations occur~\CN.
+
+An alert answers \emph{whether} someone touched logging. A forensic investigator needs three different answers: (i)~which evidence the operation actually destroyed or stopped collecting, (ii)~how long after the operation that loss becomes irreversible, and (iii)~which evidence about the same activity still survives in another source. Prior work does not measure these quantities. It makes individual log records tamper-evident~\cite{schneier1998,crosby2009,zawoad2013seclaas,paccagnella2020custos}, acquires evidence from IaaS clouds~\cite{dykstra2012,dykstra2013frost}, surveys cloud log forensics and provider readiness~\cite{khan2016cloudlog,sanda2022}, or classifies anti-forensic techniques in general~\cite{harris2006,conlan2016}.
+
+\longonly{Consider an attacker who narrows a trail's event selectors so that data events on one bucket are no longer recorded. A rule keyed on the \texttt{PutEventSelectors} operation fires equally for this change and for a routine infrastructure-as-code update that widens coverage. Neither alert says that every later read of that bucket is now unrecorded, nor that S3 server-access logs, if enabled, still record those reads. An investigator who knows the loss and the surviving witness can act within minutes. One who knows only that ``logging changed'' cannot.}
+
+\textbf{Contributions.} This paper makes the following contributions. The claims are candidates, and Section~\ref{sec:related} states the limits of the prior-art search.
+\begin{enumerate}
+\item \textbf{A measurement of evidence loss (RQ0).} For 8 attack scenarios (S1--S8), their evasive variants and 5 benign look-alikes (B1--B5) in AWS and Azure, we measure what evidence each operation destroys, how quickly, and what survives (Section~\ref{sec:rq0}).
+\item \textbf{An evidence dependency graph} built from those measurements (Section~\ref{sec:graph}).
+\item \textbf{TEDD,} a detector that ranks operations by the evidence they put at risk and separates them from benign look-alikes (Section~\ref{sec:tedd}).
+\item \textbf{VEPA,} a read-only preservation scheduler that copies at-risk evidence to a separate vault under a budget, before its measured loss window closes (Section~\ref{sec:vepa}).
+\item \textbf{ECAL,} an evaluation metric that scores defenses by the evidence that survives rather than by alerts raised (Section~\ref{sec:ecal}).
+\end{enumerate}
+
+\section{Background and Threat Model}\label{sec:threat}
+\textbf{Cloud audit sources.} AWS records control-plane API calls in CloudTrail, delivered to S3 and optionally to CloudWatch Logs and CloudTrail Lake event data stores. Azure records subscription-level operations in the Activity Log and resource logs through diagnostic settings to Log Analytics, Storage or Event Hubs. Delivery is asynchronous. CloudTrail delivery is typically within minutes but is not guaranteed~\cite{aboalenen2025}, which matters for any timing measurement.
+
+\textbf{Adversary.} The adversary holds valid credentials with control-plane rights in one account or subscription. These rights are enough to change logging, retention and storage configuration, but the adversary cannot compromise the provider itself. Their goal is to reduce the evidence of later or earlier actions while looking like routine administration.
+
+\textbf{Defender.} The defender runs CROSSWITNESS with a read-only identity in the monitored account and write access only to a separate evidence vault outside the adversary's control, such as a different account or tenant. The defender never modifies the monitored resources.
+
+\textbf{Assumptions.} (A1)~At least one audit stream that the adversary cannot disable reaches the defender, for example an organisation trail or the Activity Log export, possibly with delay. (A2)~Provider clocks are accurate to within the delivery delay. (A3)~The vault is outside the adversary's privileges. Section~\ref{sec:limits} discusses what happens when these assumptions fail.
+
+\section{Scenario Catalogue and Measurement Protocol (RQ0)}\label{sec:rq0}
+Table~\ref{tab:catalogue} lists the scenarios. Each attack scenario is paired with a benign look-alike that uses the same operation, so that a detector cannot succeed by matching operation names. The AWS operation names were cross-checked against the botocore service models. The Azure names are being checked against Microsoft's resource-provider operation list.
+
+\begin{table*}[t]
+\caption{Scenario catalogue (from \texttt{src/crosswitness/data/scenarios.json}). ``Evidence at risk'' entries are hypotheses that RQ0 measures; they are not results.}\label{tab:catalogue}
+\centering\footnotesize
+\begin{tabular}{@{}llp{5.2cm}p{5.4cm}l@{}}
+\toprule
+ID & Provider & Scenario & Evidence at risk (hypothesis) & Look-alike\\
+\midrule
+S1 & AWS & CloudTrail event-selector narrowing (\texttt{PutEventSelectors}) & Excluded management/data events stop being recorded & B1\\
+S2 & AWS & Logging stopped, trail deleted or redirected & Later events not delivered to the original destination & B2\\
+S3 & Azure & Diagnostic setting deleted & Resource/subscription logs stop flowing to the sink & B2\\
+S4 & AWS & Log retention or S3 lifecycle shortened & Older log data expires earlier & B3\\
+S5 & Azure & Workspace/table retention or storage lifecycle shortened & Workspace or blob data expires earlier & B3\\
+S6 & AWS & EBS snapshot deletion & Point-in-time disk state & B4\\
+S7 & Azure & Snapshot or managed-disk deletion & Point-in-time disk state & B4\\
+S8 & Multi & Workload deallocation or termination & Memory, instance-store and ephemeral disks & B5\\
+\midrule
+B1 & AWS & Selector update that keeps or widens coverage & -- & \\
+B2 & Multi & Planned logging migration (new sink first) & -- & \\
+B3 & Multi & Retention increase or policy-compliant change & -- & \\
+B4 & Multi & Scheduled snapshot rotation by a backup service & -- & \\
+B5 & Multi & Autoscaling scale-in or scheduled shutdown & -- & \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Evasive variants.} Recent industry research describes achieving the same effect through less-watched APIs, such as updating or deleting CloudTrail Lake event data stores and changing federation~\CN. These are being added to the catalogue next to S1--S8 (queue task~17).
+
+\textbf{Protocol.} For each scenario we (1)~deploy a fixed baseline with Terraform in an isolated test account, (2)~generate a scripted marker workload whose every action has a unique identifier, (3)~apply the operation at time $t_0$, (4)~continue the marker workload, and (5)~query every evidence source at fixed offsets after $t_0$. For each source we record which markers are present. From this we derive three quantities:
+\begin{itemize}
+\item the \emph{destroyed set}: markers present before the operation and absent afterwards;
+\item the \emph{loss window} $w$: the time until a destroyed marker can no longer be recovered by any read-only action;
+\item the \emph{survivor set}: markers still present in another source.
+\end{itemize}
+Each scenario is repeated at least three times, in two regions per provider, and results are reported with 95\% bootstrap confidence intervals. All queries and raw records are hashed into an append-only custody log.
+
+\textbf{Results.} \TBM{RQ0 measured destroyed sets, loss windows (median, 95\% CI) and survivor sets per scenario; requires the campaign in isolated AWS/Azure test accounts.}
+
+\section{Evidence Dependency Graph}\label{sec:graph}
+\begin{definition}[Evidence dependency graph]
+$G=(V_O\cup V_E, A)$, where $V_O$ is the set of operations and $V_E$ the set of evidence sources. An arc $(o,e,w,p)\in A$ states that operation $o$ makes the evidence in $e$ unrecoverable after a measured window $w$, with measured probability $p$ over repetitions. A second arc type $(e,e')$ records that $e'$ witnesses the same activity as $e$.
+\end{definition}
+The graph is populated only from RQ0 measurements. Until the campaign runs, the implementation is tested on synthetic arcs that are clearly labelled as such. Given an observed operation $o$ at time $t$, the graph returns the \emph{at-risk set} $R(o)=\{(e,t+w)\}$ and the surviving witnesses for each $e$.
+
+\section{TEDD: Evidence-Impact-Aware Detection}\label{sec:tedd}
+TEDD scores each control-plane event by the evidence it puts at risk instead of by its name. Version~1 is deterministic. It applies the distinguishing features of the benign look-alikes:
+\begin{itemize}
+\item a selector change is benign if its new selectors are a superset of the old ones;
+\item a sink removal is benign if an equivalent sink was created shortly before, with no gap in delivered events;
+\item a retention change is benign if the new retention is at least the old value or the organisation's minimum;
+\item a snapshot deletion is benign if the actor is the backup service and a newer snapshot of the same volume exists;
+\item a deallocation is benign if the actor is autoscaling or a scheduler acting under a matching policy.
+\end{itemize}
+Every event that remains is ranked by $\sum_{(e,w)\in R(o)} \mathrm{value}(e)\cdot p$, where $\mathrm{value}(e)$ is set by the investigator. \longonly{A learned variant is deliberately left out, so that every decision can be explained in a report.}
+
+\section{VEPA: Budgeted Read-Only Preservation}\label{sec:vepa}
+When TEDD flags an operation, VEPA schedules read-only copies of the at-risk evidence into the vault before each window closes. Each copy $c$ has a cost (API calls, bytes, egress) and a deadline $t+w$. VEPA chooses copies to maximise the value of evidence preserved under a budget $B$. This is a deadline-constrained knapsack, solved greedily by value density with earliest-deadline tie-breaking~\CN. VEPA never writes to, reconfigures or deletes monitored resources. Every copy is hashed and recorded in the custody log.
+
+\section{ECAL: Scoring by Surviving Evidence}\label{sec:ecal}
+For a scenario run with ground-truth marker set $M$, let $S\subseteq M$ be the markers recoverable at the end of the investigation window, from original sources, surviving witnesses or the vault. We define $\mathrm{ECAL}=|S|/|M|$, together with the time to preservation for each recovered marker. Defenses are compared by ECAL, not by alert counts: an alert that preserves nothing scores the same as no alert.
+
+\section{Implementation}\label{sec:impl}
+CROSSWITNESS is written in Python and is open source. The current repository contains:
+\begin{itemize}
+\item a normalised \texttt{CloudEvent} schema;
+\item the validated scenario catalogue, whose loader checks that every attack scenario has a benign look-alike;
+\item a test suite run in continuous integration.
+\end{itemize}
+Normalisers for CloudTrail and Activity Log records, the custody log, Terraform baselines, the graph, TEDD, VEPA and ECAL are in progress (queue tasks~3--15). \TBM{lines of code, versions, artifact DOI.}
+
+\section{Evaluation Plan}\label{sec:eval}
+\textbf{Questions.} RQ0: what do the operations destroy, how fast, and what survives? RQ1: does TEDD separate S1--S8 from B1--B5 better than the baselines? RQ2: how much evidence does VEPA preserve under realistic budgets? RQ3: what does each component cost?
+
+\textbf{Baselines.} The baselines are the shipped detection content: Sigma rules, Elastic prebuilt rules, Microsoft Sentinel analytics and GuardDuty's \emph{Stealth:IAMUser/CloudTrailLoggingDisabled}~\CN, together with a rule that alerts on any matching operation. They are compared in evidence-survived terms (ECAL), not only by alert counts.
+
+\textbf{Statistics.} We plan at least three independent repetitions per scenario, 95\% bootstrap confidence intervals, and effect sizes for TEDD and VEPA against the baselines. The hypotheses are pre-registered in \texttt{EXPERIMENT\_PLAN.md} before any measurement.
+
+\begin{table}[t]
+\caption{Planned headline results (placeholders, no data yet).}\label{tab:results}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}\begin{tabular}{@{}lccc@{}}
+\toprule
+Defense & Precision & ECAL & Time to preserve\\
+\midrule
+Any-operation rule & \TBM{} & \TBM{} & --\\
+Sigma / Sentinel / GuardDuty & \TBM{} & \TBM{} & --\\
+TEDD only & \TBM{} & \TBM{} & --\\
+TEDD + VEPA & \TBM{} & \TBM{} & \TBM{}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion, Limitations and Threats to Validity}\label{sec:limits}
+\textbf{Limitations.} If assumption A1 fails, that is, if every audit stream the defender can see can be disabled, CROSSWITNESS can only measure the loss, not prevent it. Provider behaviour changes over time, so the loss windows are dated measurements and need re-measurement. VEPA cannot preserve volatile memory once a workload is deallocated (S8).
+
+\textbf{Threats to validity.}
+\begin{itemize}
+\item \emph{Internal:} asynchronous delivery delay can be mistaken for loss. The protocol therefore queries until a fixed horizon well beyond the documented delivery time.
+\item \emph{Construct:} marker workloads may not represent real activity.
+\item \emph{External:} results cover two providers, a fixed set of services and the regions tested.
+\item \emph{Conclusion:} small repetition counts are reported with confidence intervals, not single values.
+\end{itemize}
+
+\section{Related Work}\label{sec:related}
+\textbf{Cloud forensics.} Ruan et al.\ framed cloud forensics~\cite{ruan2011}. Later surveys catalogue its challenges~\cite{zawoad2013meta,pichan2015,roussev2016,manral2019}, cloud log forensics~\cite{khan2016cloudlog} and provider readiness~\cite{sanda2022}. Dykstra and Sherman evaluated IaaS acquisition and trust layers~\cite{dykstra2012} and built FROST for OpenStack~\cite{dykstra2013frost}. Park et al.\ use CloudTrail and the Azure Activity Log to investigate desktop-as-a-service~\cite{park2026daas}, but do not measure what control-plane operations destroy.
+\textbf{Secure logging.} Forward-secure and tamper-evident logs~\cite{schneier1998,crosby2009}, logging-as-a-service~\cite{zawoad2013seclaas} and TEE-based auditing~\cite{paccagnella2020custos,paccagnella2020logging} protect individual records. They do not address an adversary who legitimately reconfigures what is recorded.
+\textbf{Anti-forensics.} General taxonomies~\cite{harris2006,conlan2016} cover the problem broadly. SNAPS provides snapshot-based provenance for VMs~\cite{raju2019snaps}.
+\textbf{Novelty boundary.} Targeted searches of OpenAlex, IEEE Xplore, Google Scholar and the ACM DL (2--4 Dec 2026) found industry detection content but no peer-reviewed measurement of loss windows. This is not a systematic review, and the claim stays a candidate until one is done.
+
+\section{Ethical Considerations}
+All experiments run only in isolated accounts owned by the author or the institution, following AWS's penetration-testing policy and Microsoft's security-testing rules of engagement: no denial of service or flooding, and Azure test tenants are labelled. Any behaviour that appears to be a provider vulnerability is reported to AWS Security or the Microsoft Security Response Center before publication. No personal data of any person is processed. \KG{cite the ethics committee's written confirmation that no full review is needed (docs/ethics/).}
+
+\section{Conclusion}
+CROSSWITNESS treats cloud log impairment as an evidence-loss problem rather than an alerting problem. It measures what each operation destroys, how fast and what survives, and uses those measurements to rank detections and to preserve evidence before it is lost. The measurement campaign is the next step.
+
+\ifCLASSOPTIONcompsoc
+\section*{Acknowledgments}
+\else
+\section*{Acknowledgment}
+\fi
+\textbf{Use of AI-generated content.} Claude (Anthropic) was used to draft the text of all sections of this manuscript from the author's project notes, and to write parts of the CROSSWITNESS code and tests. The author reviewed, edited and takes responsibility for all content. \KG{confirm and adjust before submission.} \KG{funding, if any; conflicts of interest: none [confirm].}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\begin{IEEEbiographynophoto}{Keshav Gehlot}
+\KG{biography (TDSC counts biographies in the page limit).}
+\end{IEEEbiographynophoto}
+\end{document}
