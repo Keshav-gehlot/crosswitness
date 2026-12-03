@@ -36,3 +36,4 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 ## Recorded 3 Dec 2026
 - Page counts: full 5, condensed 5 (compsoc journal template applied).
 - Abstract 167 words (TDSC 100–200), no maths or citations.
+- Pre-registration: EXPERIMENT_PLAN.md drafted 3 Dec 2026; not frozen (Keshav fills the [Keshav: …] fields, then records date + commit).
