@@ -26,7 +26,7 @@
 
 \IEEEtitleabstractindextext{%
 \begin{abstract}
-An attacker who holds control-plane rights in a public cloud can quietly narrow audit logging, delete diagnostic settings, shorten retention or delete snapshots. Existing detection rules raise an alert when such an operation occurs, but they do not tell an investigator what evidence the operation destroyed, how quickly the loss becomes irreversible, or what still survives elsewhere. We present CROSSWITNESS, which measures these three quantities for log-impairing operations in Amazon Web Services and Microsoft Azure. The measurements form an evidence dependency graph that drives two mechanisms: detection ranked by evidence impact rather than by operation name, and read-only, budgeted preservation that copies evidence inside its measured loss window. We score outcomes by the evidence that survives rather than by alerts raised. This draft defines the scenario catalogue, the measurement protocol and the mechanisms. The measured results are pending a controlled campaign in isolated test accounts.
+An attacker who holds control-plane rights in a public cloud can quietly narrow audit logging, delete diagnostic settings, shorten retention or delete snapshots. Existing detection rules raise an alert when such an operation occurs, but they do not tell an investigator what evidence the operation removed or stopped collecting, how long that evidence stayed recoverable by the methods tested, or what still survives elsewhere. We present CROSSWITNESS, which measures these three quantities for log-impairing operations in Amazon Web Services and Microsoft Azure. The measurements form an evidence dependency graph that drives two mechanisms: detection ranked by evidence impact rather than by operation name, and read-only, budgeted preservation that copies evidence inside its observed recovery window. We score outcomes by the evidence that survives, its integrity and its corroboration, rather than by alerts raised. CROSSWITNESS detects and preserves; it does not prevent the operation. This draft defines the scenario catalogue, the measurement protocol and the mechanisms. The measured results are pending a controlled campaign in isolated test accounts.
 \end{abstract}
 \begin{IEEEkeywords}
 Cloud forensics, anti-forensics, audit logging, evidence preservation, AWS, Azure.
@@ -39,17 +39,17 @@ Cloud forensics, anti-forensics, audit logging, evidence preservation, AWS, Azur
 \section{Introduction}
 \IEEEPARstart{C}{loud} investigations depend on audit logs that the investigated party can often reconfigure. An identity with sufficient control-plane rights can stop an AWS CloudTrail trail, narrow its event selectors, delete an Azure diagnostic setting, shorten a log group's retention or delete the snapshot that holds the only copy of a disk. MITRE ATT\&CK catalogues this behaviour as \emph{Impair Defenses: Disable or Modify Cloud Logs} (T1562.008)~\cite{mitre_t1562008}. Cloud providers and security vendors ship rules that alert when these operations occur~\CN.
 
-An alert answers \emph{whether} someone touched logging. A forensic investigator needs three different answers: (i)~which evidence the operation actually destroyed or stopped collecting, (ii)~how long after the operation that loss becomes irreversible, and (iii)~which evidence about the same activity still survives in another source. Prior work does not measure these quantities. It makes individual log records tamper-evident~\cite{schneier1998,crosby2009,zawoad2013seclaas,paccagnella2020custos}, acquires evidence from IaaS clouds~\cite{dykstra2012,dykstra2013frost}, surveys cloud log forensics and provider readiness~\cite{khan2016cloudlog,sanda2022}, or classifies anti-forensic techniques in general~\cite{harris2006,conlan2016}.
+An alert answers \emph{whether} someone touched logging. A forensic investigator needs three different answers: (i)~which evidence the operation actually destroyed or stopped collecting, (ii)~how long after the operation that evidence can still be recovered by known methods, and (iii)~which evidence about the same activity still survives in another source. Prior work does not measure these quantities. It makes individual log records tamper-evident~\cite{schneier1998,crosby2009,zawoad2013seclaas,paccagnella2020custos}, acquires evidence from IaaS clouds~\cite{dykstra2012,dykstra2013frost}, surveys cloud log forensics and provider readiness~\cite{khan2016cloudlog,sanda2022}, or classifies anti-forensic techniques in general~\cite{harris2006,conlan2016}.
 
 \longonly{Consider an attacker who narrows a trail's event selectors so that data events on one bucket are no longer recorded. A rule keyed on the \texttt{PutEventSelectors} operation fires equally for this change and for a routine infrastructure-as-code update that widens coverage. Neither alert says that every later read of that bucket is now unrecorded, nor that S3 server-access logs, if enabled, still record those reads. An investigator who knows the loss and the surviving witness can act within minutes. One who knows only that ``logging changed'' cannot.}
 
 \textbf{Contributions.} This paper makes the following contributions. The claims are candidates, and Section~\ref{sec:related} states the limits of the prior-art search.
 \begin{enumerate}
-\item \textbf{A measurement of evidence loss (RQ0).} For 8 attack scenarios (S1--S8), their evasive variants and 5 benign look-alikes (B1--B5) in AWS and Azure, we measure what evidence each operation destroys, how quickly, and what survives (Section~\ref{sec:rq0}).
+\item \textbf{A measurement of evidence loss (RQ0).} For 8 attack scenarios (S1--S8), their evasive variants and 5 benign look-alikes (B1--B5) in AWS and Azure, we measure the state each piece of evidence reaches after the operation (Table~\ref{tab:states}), the observed recovery window, and what survives (Section~\ref{sec:rq0}).
 \item \textbf{An evidence dependency graph} built from those measurements (Section~\ref{sec:graph}).
-\item \textbf{TEDD,} a detector that ranks operations by the evidence they put at risk and separates them from benign look-alikes (Section~\ref{sec:tedd}).
-\item \textbf{VEPA,} a read-only preservation scheduler that copies at-risk evidence to a separate vault under a budget, before its measured loss window closes (Section~\ref{sec:vepa}).
-\item \textbf{ECAL,} an evaluation metric that scores defenses by the evidence that survives rather than by alerts raised (Section~\ref{sec:ecal}).
+\item \textbf{TEDD,} a detector that ranks operations by the evidence they put at risk, using look-alike features as risk signals rather than as verdicts (Section~\ref{sec:tedd}).
+\item \textbf{VEPA,} a read-only preservation scheduler that copies at-risk evidence to a separate vault under a budget, before its observed recovery window closes, with its optimality gap reported against an exact solver (Section~\ref{sec:vepa}).
+\item \textbf{ECAL,} an evaluation profile that scores defenses by surviving evidence (coverage, integrity, completeness, corroboration and time to preservation) rather than by alerts raised (Section~\ref{sec:ecal}).
 \end{enumerate}
 
 \section{Background and Threat Model}\label{sec:threat}
@@ -89,40 +89,60 @@ B5 & Multi & Autoscaling scale-in or scheduled shutdown & -- & \\
 \end{tabular}
 \end{table*}
 
-\textbf{Evasive variants.} Recent industry research describes achieving the same effect through less-watched APIs, such as updating or deleting CloudTrail Lake event data stores and changing federation~\CN. These are being added to the catalogue next to S1--S8 (queue task~17).
+\textbf{Evasive variants.} Recent industry research describes achieving the same effect through less-watched APIs, such as updating or deleting CloudTrail Lake event data stores and changing federation~\CN. These are being added to the catalogue next to S1--S8 (queue task~17). Further operations a complete catalogue must cover, and which are not yet included: organisation-level and cross-account trail changes, S3 Object Lock and bucket-policy changes on log buckets, Azure storage-account retention and immutability changes, and identity or federation changes that alter what is attributed to whom. The paper claims coverage only of the scenarios in Table~\ref{tab:catalogue}.
 
-\textbf{Protocol.} For each scenario we (1)~deploy a fixed baseline with Terraform in an isolated test account, (2)~generate a scripted marker workload whose every action has a unique identifier, (3)~apply the operation at time $t_0$, (4)~continue the marker workload, and (5)~query every evidence source at fixed offsets after $t_0$. For each source we record which markers are present. From this we derive three quantities:
+\textbf{Protocol.} For each scenario we (1)~deploy a fixed baseline with Terraform in an isolated test account, (2)~generate a scripted marker workload whose every action has a unique identifier, (3)~apply the operation at time $t_0$, (4)~continue the marker workload, and (5)~query every evidence source at fixed offsets after $t_0$. For each source and marker we record one of the states in Table~\ref{tab:states}. An absent marker is not by itself evidence of destruction: it may be delayed, filtered or retained elsewhere.
+
+\begin{table}[t]
+\caption{Evidence states recorded per marker and source.}\label{tab:states}
+\centering\footnotesize
+\begin{tabular}{@{}lp{5.6cm}@{}}
+\toprule
+State & Meaning\\
+\midrule
+Not generated & The provider created no record of the action\\
+Not collected & A record exists but this source never captured it (e.g.\ filtered by selectors)\\
+Delayed & Captured, but not yet retrievable at this offset\\
+Deleted & Previously retrievable here, now removed\\
+Inaccessible & Exists, but the defender's read-only identity cannot retrieve it\\
+Not recovered & No tested recovery method retrieved it by the fixed horizon\\
+Surviving & Retrievable here or in another source\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+From these states we derive three quantities:
 \begin{itemize}
-\item the \emph{destroyed set}: markers present before the operation and absent afterwards;
-\item the \emph{loss window} $w$: the time until a destroyed marker can no longer be recovered by any read-only action;
-\item the \emph{survivor set}: markers still present in another source.
+\item the \emph{lost set}: markers retrievable before the operation that end in \emph{deleted}, \emph{not collected} or \emph{not recovered};
+\item the \emph{observed recovery window} $w$: the last offset at which any \emph{listed} read-only recovery method still retrieved a lost marker. This is an empirical bound for the methods tested (listed per source in the artifact), not a proof that no other method exists;
+\item the \emph{survivor set}: markers still retrievable in another source.
 \end{itemize}
-Each scenario is repeated at least three times, in two regions per provider, and results are reported with 95\% bootstrap confidence intervals. All queries and raw records are hashed into an append-only custody log.
+\textbf{Design and sample size.} Region, service configuration and provider are separate factors. The number of repetitions per cell is fixed in advance from a target precision for the loss probability (for example, a 95\% Wilson interval no wider than $\pm0.15$ needs about 43 trials per cell at $p=0.5$), rather than set at three; three repetitions are kept only for the timing pilot that sizes the main campaign. \TBM{final sample-size table after the pilot.} All queries and raw records are hashed into an append-only custody log.
 
 \textbf{Results.} \TBM{RQ0 measured destroyed sets, loss windows (median, 95\% CI) and survivor sets per scenario; requires the campaign in isolated AWS/Azure test accounts.}
 
 \section{Evidence Dependency Graph}\label{sec:graph}
 \begin{definition}[Evidence dependency graph]
-$G=(V_O\cup V_E, A)$, where $V_O$ is the set of operations and $V_E$ the set of evidence sources. An arc $(o,e,w,p)\in A$ states that operation $o$ makes the evidence in $e$ unrecoverable after a measured window $w$, with measured probability $p$ over repetitions. A second arc type $(e,e')$ records that $e'$ witnesses the same activity as $e$.
+$G=(V_O\cup V_E, A)$, where $V_O$ is the set of operations and $V_E$ the set of evidence sources. An arc $(o,\kappa,e,w,\hat p,I)\in A$ states that, under configuration $\kappa$, operation $o$ leaves evidence in $e$ unrecovered by the tested methods after observed window $w$, in a fraction $\hat p$ of trials, with confidence interval $I$. $\hat p$ is conditional on $\kappa$; when two operations occur together, their joint effect is measured as its own scenario rather than assumed independent. Arcs carry the date of measurement and are re-measured when provider behaviour changes. A second arc type $(e,e')$ records that $e'$ witnesses the same activity as $e$.
 \end{definition}
 The graph is populated only from RQ0 measurements. Until the campaign runs, the implementation is tested on synthetic arcs that are clearly labelled as such. Given an observed operation $o$ at time $t$, the graph returns the \emph{at-risk set} $R(o)=\{(e,t+w)\}$ and the surviving witnesses for each $e$.
 
 \section{TEDD: Evidence-Impact-Aware Detection}\label{sec:tedd}
-TEDD scores each control-plane event by the evidence it puts at risk instead of by its name. Version~1 is deterministic. It applies the distinguishing features of the benign look-alikes:
+TEDD scores each control-plane event by the evidence it puts at risk instead of by its name. Version~1 is deterministic. The distinguishing features of the benign look-alikes \emph{lower the risk score}; none of them marks an event benign on its own, because a new sink or a newer snapshot need not match the old one in coverage, retention, access control, history or integrity:
 \begin{itemize}
-\item a selector change is benign if its new selectors are a superset of the old ones;
-\item a sink removal is benign if an equivalent sink was created shortly before, with no gap in delivered events;
-\item a retention change is benign if the new retention is at least the old value or the organisation's minimum;
-\item a snapshot deletion is benign if the actor is the backup service and a newer snapshot of the same volume exists;
-\item a deallocation is benign if the actor is autoscaling or a scheduler acting under a matching policy.
+\item a selector change whose new selectors are a superset of the old ones;
+\item a sink removal shortly after creation of a sink that is checked to match in event coverage, retention and access policy, with no gap in delivered events;
+\item a retention change to at least the old value or the organisation's minimum;
+\item a snapshot deletion by the backup service when a newer snapshot of the same volume exists;
+\item a deallocation by autoscaling or a scheduler under a matching policy.
 \end{itemize}
-Every event that remains is ranked by $\sum_{(e,w)\in R(o)} \mathrm{value}(e)\cdot p$, where $\mathrm{value}(e)$ is set by the investigator. \longonly{A learned variant is deliberately left out, so that every decision can be explained in a report.}
+Each event is ranked by $\sum_{(e,w)\in R(o)} \mathrm{value}(e)\cdot \hat p_{o,\kappa,e}\cdot \rho(o)$, where $\hat p$ is the measured loss fraction from the graph for the current configuration, $\rho(o)\in(0,1]$ is the risk discount from the signals above, and $\mathrm{value}(e)$ is set by the investigator. Because $\mathrm{value}$ is subjective, results are also reported with all values equal. \longonly{A learned variant is deliberately left out, so that every decision can be explained in a report.}
 
 \section{VEPA: Budgeted Read-Only Preservation}\label{sec:vepa}
-When TEDD flags an operation, VEPA schedules read-only copies of the at-risk evidence into the vault before each window closes. Each copy $c$ has a cost (API calls, bytes, egress) and a deadline $t+w$. VEPA chooses copies to maximise the value of evidence preserved under a budget $B$. This is a deadline-constrained knapsack, solved greedily by value density with earliest-deadline tie-breaking~\CN. VEPA never writes to, reconfigures or deletes monitored resources. Every copy is hashed and recorded in the custody log.
+When TEDD flags an operation, VEPA schedules read-only copies of the at-risk evidence into the vault before each window closes. Each copy $c$ has a cost (API calls, bytes, egress) and a deadline $t+w$. VEPA chooses copies to maximise the value of evidence preserved under a budget $B$. This is a deadline-constrained knapsack. VEPA uses a greedy heuristic, value density with earliest-deadline tie-breaking, which is \emph{not} optimal in general: a dense copy can crowd out a better combination. We therefore report its optimality gap against an exact integer-programming solution on instances small enough to solve, and compare it with earliest-deadline-first scheduling. VEPA never writes to, reconfigures or deletes monitored resources. Every copy is hashed and recorded in the custody log, together with the acquiring identity, the API used and the source's own integrity data where one exists (for example CloudTrail digest files). Copies of logs that are still being written may be inconsistent; each copy records the time range it covers. If the adversary controls the source account, VEPA can preserve only what was readable before access was lost.
 
 \section{ECAL: Scoring by Surviving Evidence}\label{sec:ecal}
-For a scenario run with ground-truth marker set $M$, let $S\subseteq M$ be the markers recoverable at the end of the investigation window, from original sources, surviving witnesses or the vault. We define $\mathrm{ECAL}=|S|/|M|$, together with the time to preservation for each recovered marker. Defenses are compared by ECAL, not by alert counts: an alert that preserves nothing scores the same as no alert.
+For a scenario run with ground-truth marker set $M$, let $S\subseteq M$ be the markers recoverable at the end of the investigation window, from original sources, surviving witnesses or the vault. We define coverage $\mathrm{ECAL}_{\mathrm{cov}}=|S|/|M|$. Coverage alone does not measure evidentiary quality, so ECAL is reported as a profile: coverage; integrity (the fraction of $S$ whose hash or provider digest verifies); completeness (the fraction of $S$ recovered with all fields); corroboration (the fraction of $S$ seen in at least two independent sources); and the time to preservation for each marker. Defenses are compared on the profile, not by alert counts: an alert that preserves nothing scores the same as no alert. ECAL measures survival of test markers, not the legal sufficiency of evidence.
 
 \section{Implementation}\label{sec:impl}
 CROSSWITNESS is written in Python and is open source. The current repository contains:
@@ -138,14 +158,14 @@ Normalisers for CloudTrail and Activity Log records, the custody log, Terraform 
 
 \textbf{Baselines.} The baselines are the shipped detection content: Sigma rules, Elastic prebuilt rules, Microsoft Sentinel analytics and GuardDuty's \emph{Stealth:IAMUser/CloudTrailLoggingDisabled}~\CN, together with a rule that alerts on any matching operation. They are compared in evidence-survived terms (ECAL), not only by alert counts.
 
-\textbf{Statistics.} We plan at least three independent repetitions per scenario, 95\% bootstrap confidence intervals, and effect sizes for TEDD and VEPA against the baselines. The hypotheses are pre-registered in \texttt{EXPERIMENT\_PLAN.md} before any measurement.
+\textbf{Statistics.} Repetitions per cell follow the sample-size rule in Section~\ref{sec:rq0}, with 95\% intervals (Wilson for proportions, bootstrap over trials for times) and effect sizes for TEDD and VEPA against the baselines. The hypotheses are pre-registered in \texttt{EXPERIMENT\_PLAN.md} before any measurement.
 
 \begin{table}[t]
 \caption{Planned headline results (placeholders, no data yet).}\label{tab:results}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}\begin{tabular}{@{}lccc@{}}
 \toprule
-Defense & Precision & ECAL & Time to preserve\\
+Defense & Precision & ECAL cov. & Time to preserve\\
 \midrule
 Any-operation rule & \TBM{} & \TBM{} & --\\
 Sigma / Sentinel / GuardDuty & \TBM{} & \TBM{} & --\\
@@ -156,14 +176,14 @@ TEDD + VEPA & \TBM{} & \TBM{} & \TBM{}\\
 \end{table}
 
 \section{Discussion, Limitations and Threats to Validity}\label{sec:limits}
-\textbf{Limitations.} If assumption A1 fails, that is, if every audit stream the defender can see can be disabled, CROSSWITNESS can only measure the loss, not prevent it. Provider behaviour changes over time, so the loss windows are dated measurements and need re-measurement. VEPA cannot preserve volatile memory once a workload is deallocated (S8).
+\textbf{Limitations.} If assumption A1 fails, that is, if every audit stream the defender can see can be disabled, CROSSWITNESS can only measure the loss, not prevent it. Provider behaviour changes over time, so recovery windows are dated measurements for the methods tested, and need re-measurement. VEPA cannot preserve volatile memory once a workload is deallocated (S8).
 
 \textbf{Threats to validity.}
 \begin{itemize}
 \item \emph{Internal:} asynchronous delivery delay can be mistaken for loss. The protocol therefore queries until a fixed horizon well beyond the documented delivery time.
 \item \emph{Construct:} marker workloads may not represent real activity.
 \item \emph{External:} results cover two providers, a fixed set of services and the regions tested.
-\item \emph{Conclusion:} small repetition counts are reported with confidence intervals, not single values.
+\item \emph{Conclusion:} rare losses need many trials; cells with too few trials to bound them are reported as such.
 \end{itemize}
 
 \section{Related Work}\label{sec:related}
