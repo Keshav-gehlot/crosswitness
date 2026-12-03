@@ -6,6 +6,13 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 
 | Item | Status |
 |---|---|
+| Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk) | ❌ |
+| Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool | ❌ – needs Keshav for author list |
+| Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated | ❌ |
+| Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes | ❌ |
+| Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF | ❌ |
+| Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission | ❌ |
+| Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ❌ |
 | Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ❌ |
 | Template and page limit confirmed (TDSC: CS journal template; 12 pages incl. refs + bios, ≤18 with US$220/page charges) | ✅ docs/paper/IEEE_AUTHOR_GUIDELINES.md – apply in task 16 |
 | Abstract 100–200 words, no maths or references | ❌ task 16 |
