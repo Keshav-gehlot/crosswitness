@@ -1,4 +1,6 @@
-# Submission checklist — DFRWS DFC Americas 2027 (FSI: Digital Investigation)
+# Submission checklist — IEEE Transactions on Dependable and Secure Computing (TDSC)
+
+Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to the DFRWS template or deadline need re-checking against the TDSC author guidelines.
 
 ✅ done · ❌ not done (task) · ⏳ waiting on real experiments
 

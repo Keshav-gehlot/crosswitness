@@ -1,9 +1,9 @@
 # AUTOPILOT — CROSSWITNESS
 ## Queue
-Target venue: DFRWS DFC Americas 2027 (papers published in Forensic Science International: Digital Investigation, Q1; deadline 11 Jan 2027 AoE; template and page limit to be confirmed from the official CFP; double-blind)
+Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC, Q1, rolling); alternative IEEE Transactions on Cloud Computing. IEEE double-column template (IEEEtran journal mode); page limit and blind/single-anonymous rule to confirm from the official author guidelines. Keshav decided 4 Dec 2026: all papers go to IEEE venues. (Replaces DFRWS DFC Americas 2027, which is not IEEE; the 11 Jan 2027 deadline no longer applies.)
 Readiness: draft
 - [x] 1. Repo skeleton, CI, normalised CloudEvent schema, and validated RQ0 scenario catalogue (S1–S8 attacks + B1–B5 benign look-alikes); AWS operation names cross-checked against botocore.
-- [ ] 2. Confirm DFC Americas 2027 CFP details (template, page limit, anonymisation rules, artifact policy) and record them in docs/paper/SUBMISSION_CHECKLIST.md. If the CFP page is unreachable from here: BLOCKED: needs Keshav – paste the CFP link or text.
+- [ ] 2. Confirm IEEE TDSC author guidelines (IEEEtran journal template, page limit, anonymisation rule, supplementary/artifact policy) and record them in docs/paper/SUBMISSION_CHECKLIST.md; re-check checklist items written for DFRWS.
 - [ ] 3. Verify the 9 Azure operation names in src/crosswitness/data/scenarios.json against Microsoft's resource-provider operations list; add a test that pins the verified list. If the docs are unreachable: BLOCKED: needs Keshav – confirm the names.
 - [ ] 4. Raw-record normalisers: CloudTrail JSON and Azure Activity Log JSON → CloudEvent, with synthetic fixtures for every catalogue operation; raw_ref = SHA-256 of the canonical raw record.
 - [ ] 5. Custody log: append-only JSONL with a SHA-256 hash chain (who/when/what/source hash), verify() that detects tampering or gaps; tests.

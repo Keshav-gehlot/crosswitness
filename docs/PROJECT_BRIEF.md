@@ -24,7 +24,7 @@ An attacker with cloud control-plane access can destroy forensic evidence withou
 - Paper in LaTeX: double-blind, and the title uses the word "Mitigating".
 
 ## Target venue and dates
-- DFRWS DFC Americas 2027 (papers published in Forensic Science International: Digital Investigation).
+- IEEE Transactions on Dependable and Secure Computing (TDSC); alternative IEEE Transactions on Cloud Computing. (Changed 4 Dec 2026 from DFRWS DFC Americas 2027: Keshav decided all papers go to IEEE.)
 - Submission deadline: **11 Jan 2027 (AoE)**. Template, page limit and artifact rules still to be confirmed from the official call for papers.
 
 ## Status (2 Dec 2026)
