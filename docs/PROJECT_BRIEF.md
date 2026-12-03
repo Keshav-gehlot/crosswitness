@@ -24,6 +24,7 @@ An attacker with cloud control-plane access can destroy forensic evidence withou
 - Paper in LaTeX (IEEE Computer Society journal template; not anonymised, because TDSC offers no double-anonymous review), and the title uses the word "Mitigating".
 
 ## Target venue and dates
+- Length (Keshav, 4 Dec 2026): full paper ≤11 pages, with a condensed 7–8-page version built from the same source – see PAPER_LENGTH_PLAN.md in the paper folder.
 - IEEE Transactions on Dependable and Secure Computing (TDSC); alternative IEEE Transactions on Cloud Computing. (Changed 4 Dec 2026 from DFRWS DFC Americas 2027: Keshav decided all papers go to IEEE.)
 - Submission deadline: **11 Jan 2027 (AoE)**. Template, page limit and artifact rules still to be confirmed from the official call for papers.
 

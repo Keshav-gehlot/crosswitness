@@ -1,6 +1,6 @@
 # AUTOPILOT — CROSSWITNESS
 ## Queue
-Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC, Q1, rolling; Computer Society journal template; 12 pages incl. references and bios, up to 18 with overlength charges of US$220/page; abstract 100–200 words, no maths or references; NO double-anonymous option, so no anonymisation; max 2 submissions per author per month) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE Transactions on Cloud Computing (also no double-anonymous option).
+Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC, Q1, rolling; Computer Society journal template; 12 pages incl. references and bios, up to 18 with overlength charges of US$220/page; abstract 100–200 words, no maths or references; NO double-anonymous option, so no anonymisation; max 2 submissions per author per month) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE Transactions on Cloud Computing (also no double-anonymous option). Length: full ≤11 pages + condensed 7–8-page version (PAPER_LENGTH_PLAN.md).
 Readiness: draft
 - [x] 1. Repo skeleton, CI, normalised CloudEvent schema, and validated RQ0 scenario catalogue (S1–S8 attacks + B1–B5 benign look-alikes); AWS operation names cross-checked against botocore.
 - [x] 2. TDSC author guidelines read (4 Dec 2026) and recorded in docs/paper/IEEE_AUTHOR_GUIDELINES.md; SUBMISSION_CHECKLIST.md updated (no anonymisation, 12/18-page limit, 100–200-word abstract).

@@ -6,6 +6,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 
 | Item | Status |
 |---|---|
+| Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ❌ |
 | Template and page limit confirmed (TDSC: CS journal template; 12 pages incl. refs + bios, ≤18 with US$220/page charges) | ✅ docs/paper/IEEE_AUTHOR_GUIDELINES.md – apply in task 16 |
 | Abstract 100–200 words, no maths or references | ❌ task 16 |
 | AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 16 |
