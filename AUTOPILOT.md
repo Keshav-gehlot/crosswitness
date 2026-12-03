@@ -1,9 +1,9 @@
 # AUTOPILOT — CROSSWITNESS
 ## Queue
-Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC, Q1, rolling); alternative IEEE Transactions on Cloud Computing. IEEE double-column template (IEEEtran journal mode); page limit and blind/single-anonymous rule to confirm from the official author guidelines. Keshav decided 4 Dec 2026: all papers go to IEEE venues. (Replaces DFRWS DFC Americas 2027, which is not IEEE; the 11 Jan 2027 deadline no longer applies.)
+Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC, Q1, rolling; Computer Society journal template; 12 pages incl. references and bios, up to 18 with overlength charges of US$220/page; abstract 100–200 words, no maths or references; NO double-anonymous option, so no anonymisation; max 2 submissions per author per month) – rules in docs/paper/IEEE_AUTHOR_GUIDELINES.md (read 4 Dec 2026); alternative IEEE Transactions on Cloud Computing (also no double-anonymous option).
 Readiness: draft
 - [x] 1. Repo skeleton, CI, normalised CloudEvent schema, and validated RQ0 scenario catalogue (S1–S8 attacks + B1–B5 benign look-alikes); AWS operation names cross-checked against botocore.
-- [ ] 2. Confirm IEEE TDSC author guidelines (IEEEtran journal template, page limit, anonymisation rule, supplementary/artifact policy) and record them in docs/paper/SUBMISSION_CHECKLIST.md; re-check checklist items written for DFRWS.
+- [x] 2. TDSC author guidelines read (4 Dec 2026) and recorded in docs/paper/IEEE_AUTHOR_GUIDELINES.md; SUBMISSION_CHECKLIST.md updated (no anonymisation, 12/18-page limit, 100–200-word abstract).
 - [ ] 3. Verify the 9 Azure operation names in src/crosswitness/data/scenarios.json against Microsoft's resource-provider operations list; add a test that pins the verified list. If the docs are unreachable: BLOCKED: needs Keshav – confirm the names.
 - [ ] 4. Raw-record normalisers: CloudTrail JSON and Azure Activity Log JSON → CloudEvent, with synthetic fixtures for every catalogue operation; raw_ref = SHA-256 of the canonical raw record.
 - [ ] 5. Custody log: append-only JSONL with a SHA-256 hash chain (who/when/what/source hash), verify() that detects tampering or gaps; tests.
@@ -17,7 +17,7 @@ Readiness: draft
 - [ ] 13. ECAL: evidence-survival metric definition + implementation + tests.
 - [ ] 14. Baselines: alert-on-any-matching-operation and a Sigma-style rule set; comparison harness.
 - [ ] 15. Stats script: bootstrap 95% CIs and effect sizes for TEDD/VEPA vs baselines.
-- [ ] 16. Paper LaTeX skeleton in the venue template (double-blind; title uses "Mitigating"); related work with verified references only ([CITATION NEEDED] otherwise).
+- [ ] 16. Paper LaTeX skeleton in the venue template (IEEE Computer Society journal template, not anonymised – TDSC has no double-anonymous review; title uses "Mitigating"; AI-use statement in Acknowledgments); related work with verified references only ([CITATION NEEDED] otherwise).
 - [ ] 17. Novelty (docs/NOVELTY.md): add the evasive variants (CloudTrail Lake event-data-store update/delete, federation changes) as scenarios next to S1–S8, cross-checked against botocore.
 - [ ] 18. Novelty: baseline = shipped Elastic/Sentinel/Sigma rules + GuardDuty; compare in evidence-survived terms (ECAL), not alert counts. Read Park et al. 2026 and Sanda et al. 2022 in full and refresh the prior-art search; apply the kill criterion.
 ## Run log

@@ -21,7 +21,7 @@ An attacker with cloud control-plane access can destroy forensic evidence withou
 - TEDD, VEPA and ECAL, tested on synthetic events.
 - Baselines.
 - Stats script with 95% CIs.
-- Paper in LaTeX: double-blind, and the title uses the word "Mitigating".
+- Paper in LaTeX (IEEE Computer Society journal template; not anonymised, because TDSC offers no double-anonymous review), and the title uses the word "Mitigating".
 
 ## Target venue and dates
 - IEEE Transactions on Dependable and Secure Computing (TDSC); alternative IEEE Transactions on Cloud Computing. (Changed 4 Dec 2026 from DFRWS DFC Americas 2027: Keshav decided all papers go to IEEE.)
