@@ -18,5 +18,7 @@ Readiness: draft
 - [ ] 14. Baselines: alert-on-any-matching-operation and a Sigma-style rule set; comparison harness.
 - [ ] 15. Stats script: bootstrap 95% CIs and effect sizes for TEDD/VEPA vs baselines.
 - [ ] 16. Paper LaTeX skeleton in the venue template (double-blind; title uses "Mitigating"); related work with verified references only ([CITATION NEEDED] otherwise).
+- [ ] 17. Novelty (docs/NOVELTY.md): add the evasive variants (CloudTrail Lake event-data-store update/delete, federation changes) as scenarios next to S1–S8, cross-checked against botocore.
+- [ ] 18. Novelty: baseline = shipped Elastic/Sentinel/Sigma rules + GuardDuty; compare in evidence-survived terms (ECAL), not alert counts. Read Park et al. 2026 and Sanda et al. 2022 in full and refresh the prior-art search; apply the kill criterion.
 ## Run log
 - 2026-12-02 (IST) · research · Created repo from empty: Python package with normalised CloudEvent schema, RQ0 scenario catalogue (S1–S8 + B1–B5, evidence-at-risk entries marked as hypotheses), loader with integrity checks (every attack has a confusable benign look-alike), CI, this queue and the submission checklist. botocore cross-check caught a non-existent operation name (PutAdvancedEventSelectors) and it was removed · see git log on main · tests: pass (21) · skills: engineering:testing-strategy · next: task 2 (CFP details) · blockers: task 9 needs Keshav (real cloud accounts)
