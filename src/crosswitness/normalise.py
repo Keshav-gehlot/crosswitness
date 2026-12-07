@@ -1,0 +1,107 @@
+"""Raw provider records -> CloudEvent.
+
+Two inputs: an AWS CloudTrail record (one element of a log file's
+``Records`` array, or a CloudTrail Lake / EventBridge ``detail`` object) and an
+Azure Activity Log event, either as the REST API returns it
+(``operationName`` and ``status`` are ``{"value", "localizedValue"}`` objects,
+time in ``eventTimestamp``) or as diagnostic-setting export writes it
+(``operationName`` a string, time in ``time``, result in ``resultType``).
+
+The raw record is never copied into the event: ``raw_ref`` is
+``"sha256:" + hex digest`` of the record's canonical JSON (keys sorted, no
+whitespace, UTF-8), so the preserved original can be matched later without
+the event carrying its content.
+
+Field names follow the providers' documented record formats as recalled when
+this was written; check them against real exports when the RQ0 campaign runs
+(the fixtures in the tests are synthetic).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime
+
+from crosswitness.schema import CloudEvent, SchemaError
+
+_AZURE_OUTCOME = {"succeeded": "success", "failed": "failure"}
+
+
+def canonical_json(record: dict) -> bytes:
+    return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def raw_ref(record: dict) -> str:
+    return "sha256:" + hashlib.sha256(canonical_json(record)).hexdigest()
+
+
+def _time(value) -> datetime:
+    if not isinstance(value, str) or not value:
+        raise SchemaError("record has no event time")
+    try:
+        # Azure writes 7 fractional digits; fromisoformat before 3.11 takes at most 6.
+        v = re.sub(r"(\.\d{6})\d+", r"\1", value.replace("Z", "+00:00"))
+        ts = datetime.fromisoformat(v)
+    except ValueError as e:
+        raise SchemaError(f"unparseable event time {value!r}") from e
+    if ts.tzinfo is None:
+        raise SchemaError(f"event time {value!r} has no timezone")
+    return ts
+
+
+def from_cloudtrail(rec: dict) -> CloudEvent:
+    source, name = rec.get("eventSource"), rec.get("eventName")
+    if not source or not name:
+        raise SchemaError("CloudTrail record needs eventSource and eventName")
+    ident = rec.get("userIdentity") or {}
+    resources = rec.get("resources") or []
+    error = rec.get("errorCode")
+    return CloudEvent(
+        provider="aws",
+        operation=f"{source}:{name}",
+        timestamp=_time(rec.get("eventTime")),
+        actor=ident.get("arn") or ident.get("principalId") or "",
+        resource=(resources[0].get("ARN") or "") if resources else "",
+        outcome="failure" if error else "success",
+        account=rec.get("recipientAccountId") or ident.get("accountId") or "",
+        region=rec.get("awsRegion") or "",
+        raw_ref=raw_ref(rec),
+        attributes={k: rec[k] for k in ("eventID", "errorCode", "readOnly") if k in rec},
+    )
+
+
+def _value(v):
+    return v.get("value") if isinstance(v, dict) else v
+
+
+def _subscription(resource_id: str) -> str:
+    parts = resource_id.split("/")
+    for i, p in enumerate(parts[:-1]):
+        if p.lower() == "subscriptions":
+            return parts[i + 1]
+    return ""
+
+
+def from_azure_activity(rec: dict) -> CloudEvent:
+    op = _value(rec.get("operationName"))
+    if not op:
+        raise SchemaError("Azure Activity Log event needs operationName")
+    status = _value(rec.get("status")) or rec.get("resultType") or ""
+    resource = rec.get("resourceId") or ""
+    caller = rec.get("caller") or (rec.get("identity") or {}).get("claims", {}).get(
+        "http://schemas.microsoft.com/identity/claims/objectidentifier", "")
+    return CloudEvent(
+        provider="azure",
+        operation=op,
+        timestamp=_time(rec.get("eventTimestamp") or rec.get("time")),
+        actor=caller or "",
+        resource=resource,
+        # Started/Accepted are intermediate states, not results.
+        outcome=_AZURE_OUTCOME.get(str(status).lower(), "unknown"),
+        account=rec.get("subscriptionId") or _subscription(resource),
+        region=rec.get("location") or "",
+        raw_ref=raw_ref(rec),
+        attributes={"status": status, **{k: rec[k] for k in ("correlationId", "eventDataId") if k in rec}},
+    )
