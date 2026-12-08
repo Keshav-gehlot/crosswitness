@@ -1,0 +1,17 @@
+# Literature notes (copied from the claude.ai Project)
+
+These four files are copies of the reading notes kept in Keshav's claude.ai Project
+"Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears",
+copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
+
+| File | What it is |
+|---|---|
+| literature-2021-2026.md | Index of related papers from 2021–2026 with relevance ratings and read/unread status |
+| reading-notes-batch1-2026-12-09.md | Full-text reading verdicts for eight papers (9 Dec 2026) |
+| study-notes-2026-12-07.md | Study notes on the related-work papers and the changes applied to the draft (7 Dec 2026) |
+| citation-gap-fills-2026-12-07.md | Sources for the three [CITATION NEEDED] gaps and new related work (7 Dec 2026) |
+
+All of these are in-project AI readings, not an independent audit. They do not validate the novelty claim
+or verify any reference at publisher level (see the INDEPENDENT AUDIT rule in AUTOPILOT.md's run instructions).
+New reading notes go in this folder as `reading-notes-<YYYY-MM-DD>.md`, and literature-2021-2026.md is updated
+when a paper's read status or rating changes.
