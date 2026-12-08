@@ -20,7 +20,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Abstract 100–200 words, no maths or references | ❌ task 45 |
 | AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
 | Anonymisation | ✅ not required – TDSC offers no double-anonymous review |
-| Novelty claim vs closest prior work | ❌ tasks 17–19, 22–25 (task 21 Keshav) |
+| Novelty claim vs closest prior work | ❌ tasks 61, 18, 19, 22–25 (task 17 done 9 Dec: evasive variants V1–V3 catalogued; tasks 21 and 62 Keshav) |
 | Related work complete, references verified | ❌ tasks 16, 40 |
 | Threat model and assumptions | ❌ tasks 26, 28 |
 | Reproducible methodology (runbooks, Terraform) | ❌ tasks 6, 27, 29, 7, 8 |

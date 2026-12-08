@@ -13,6 +13,7 @@ copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 | reading-notes-batch2-2026-12-09.md | Novelty-risk checks: Dhooghe et al. DSN 2026 (closest work found so far), Badiujjaman 2026, Thakur 2026, Park 2026 (9 Dec 2026) |
 | datasets-and-code-2026-12-09.md | Every dataset and code repository used or mentioned by the reviewed papers (9 Dec 2026) |
 | gap-report-for-guide-2026-12-09.pdf | Literature review and research-gap report prepared for the guide (9 Dec 2026) |
+| reading-notes-2026-12-09.md | Provider and industry sources behind the evasive variants V1–V3: AWS API reference, the CloudTrail Lake availability change, Unit 42 2026, the unread Abstract Security blog (9 Dec 2026 paper run; repo only, not in the claude.ai Project) |
 
 All of these are in-project AI readings, not an independent audit. They do not validate the novelty claim
 or verify any reference at publisher level (see the INDEPENDENT AUDIT rule in AUTOPILOT.md's run instructions).

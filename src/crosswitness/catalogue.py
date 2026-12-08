@@ -1,4 +1,10 @@
-"""Load and validate the RQ0 scenario catalogue (attack scenarios S1-S8 and benign look-alikes)."""
+"""Load and validate the RQ0 scenario catalogue.
+
+Core attack scenarios are S1-S8. Evasive variants (V1, V2, ...) are attack scenarios that reach the
+effect of a core scenario through less-watched operations; each names the core scenario(s) it is a
+variant of in ``variant_of``. Every attack has at least one benign look-alike (B1, B2, ...) that
+shares an operation with it, so a detector cannot separate them by operation name alone.
+"""
 
 from __future__ import annotations
 
@@ -26,6 +32,16 @@ class Scenario:
     lookalikes: tuple[str, ...]
     evidence_at_risk: tuple[str, ...] = ()
     distinguishing_features: tuple[str, ...] = ()
+    variant_of: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+    @property
+    def is_core_attack(self) -> bool:
+        return self.kind == "attack" and not self.variant_of
+
+    @property
+    def is_evasive_variant(self) -> bool:
+        return self.kind == "attack" and bool(self.variant_of)
 
 
 def provider_of(operation: str) -> str:
@@ -48,6 +64,8 @@ def parse(doc: dict) -> dict[str, Scenario]:
                 operations=tuple(raw["operations"]), lookalikes=tuple(raw.get("lookalikes", [])),
                 evidence_at_risk=tuple(raw.get("evidence_at_risk", [])),
                 distinguishing_features=tuple(raw.get("distinguishing_features", [])),
+                variant_of=tuple(raw.get("variant_of", [])),
+                notes=tuple(raw.get("notes", [])),
             )
         except KeyError as e:
             raise CatalogueError(f"scenario missing field {e}") from None
@@ -68,8 +86,15 @@ def parse(doc: dict) -> dict[str, Scenario]:
             raise CatalogueError(f"{sc.id}: attack scenario must have at least one benign look-alike")
         if sc.kind == "benign" and not sc.distinguishing_features:
             raise CatalogueError(f"{sc.id}: benign look-alike must state distinguishing_features")
+        if sc.variant_of and sc.kind != "attack":
+            raise CatalogueError(f"{sc.id}: only an attack scenario can be a variant_of another")
+        if sc.id in sc.variant_of:
+            raise CatalogueError(f"{sc.id}: a scenario cannot be a variant_of itself")
         out[sc.id] = sc
     for sc in out.values():
+        for core in sc.variant_of:
+            if core not in out or not out[core].is_core_attack:
+                raise CatalogueError(f"{sc.id}: variant_of {core} is not a core attack scenario in the catalogue")
         for lk in sc.lookalikes:
             if lk not in out or out[lk].kind != "benign":
                 raise CatalogueError(f"{sc.id}: look-alike {lk} is not a benign scenario in the catalogue")

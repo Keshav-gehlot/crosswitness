@@ -1,5 +1,5 @@
 {
-  "_note": "Scenario catalogue for RQ0. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs.",
+  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V3 reach a core scenario's effect through less-watched CloudTrail Lake operations and name it in 'variant_of'; B1-B8 are benign look-alikes. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs.",
   "scenarios": [
     {
       "id": "S1", "kind": "attack", "provider": "aws",
@@ -58,6 +58,30 @@
       "lookalikes": ["B5"]
     },
     {
+      "id": "V1", "kind": "attack", "provider": "aws", "variant_of": ["S2"],
+      "title": "CloudTrail Lake event data store ingestion stopped (the Lake counterpart of StopLogging)",
+      "operations": ["cloudtrail.amazonaws.com:StopEventDataStoreIngestion"],
+      "evidence_at_risk": ["Live events are no longer ingested into the event data store from the stop onward (API reference)", "Hypothesis: events already in the store stay queryable", "Hypothesis: whether the same events still reach a trail depends on the account's other logging, which RQ0 records per run"],
+      "lookalikes": ["B6"],
+      "notes": ["CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+    },
+    {
+      "id": "V2", "kind": "attack", "provider": "aws", "variant_of": ["S2"],
+      "title": "CloudTrail Lake event data store deleted after Lake query federation is disabled and termination protection is turned off",
+      "operations": ["cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:UpdateEventDataStore", "cloudtrail.amazonaws.com:DeleteEventDataStore"],
+      "evidence_at_risk": ["Hypothesis: the store enters PENDING_DELETION, its events can no longer be queried, and they are deleted for good after the seven-day wait unless RestoreEventDataStore is called within it (wait period from the API reference; the measured loss window is an RQ0 output)", "DisableFederation alone deletes no event data but removes the Glue, Lake Formation and Athena query path to the store (API reference)"],
+      "lookalikes": ["B7"],
+      "notes": ["Order matters: DeleteEventDataStore is refused while TerminationProtectionEnabled is true or FederationStatus is ENABLED (API reference), so an attacker first calls DisableFederation and UpdateEventDataStore with TerminationProtectionEnabled=false.", "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+    },
+    {
+      "id": "V3", "kind": "attack", "provider": "aws", "variant_of": ["S1", "S4"],
+      "title": "CloudTrail Lake event data store narrowed or its retention shortened (UpdateEventDataStore)",
+      "operations": ["cloudtrail.amazonaws.com:UpdateEventDataStore"],
+      "evidence_at_risk": ["Hypothesis: events excluded by the new AdvancedEventSelectors stop being ingested from the change onward", "Hypothesis: events older than the new RetentionPeriod (minimum 7 days per the API reference) become eligible for deletion earlier than before"],
+      "lookalikes": ["B8"],
+      "notes": ["CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+    },
+    {
       "id": "B1", "kind": "benign", "provider": "aws",
       "title": "Routine selector update that keeps or widens coverage",
       "operations": ["cloudtrail.amazonaws.com:PutEventSelectors"],
@@ -90,6 +114,27 @@
       "title": "Autoscaling scale-in or scheduled shutdown",
       "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action"],
       "distinguishing_features": ["Actor is the autoscaling service or a scheduler", "Instance belongs to a scaling group with matching policy"],
+      "lookalikes": []
+    },
+    {
+      "id": "B6", "kind": "benign", "provider": "aws",
+      "title": "Lake ingestion paused for cost control or during a planned migration while other logging keeps recording",
+      "operations": ["cloudtrail.amazonaws.com:StopEventDataStoreIngestion"],
+      "distinguishing_features": ["A trail or another event data store records the same event categories throughout the pause", "StartEventDataStoreIngestion follows, or a change record names the pause", "Actor is an infrastructure-as-code or cost-management role"],
+      "lookalikes": []
+    },
+    {
+      "id": "B7", "kind": "benign", "provider": "aws",
+      "title": "Planned retirement of an event data store after its events were migrated or a replacement exists",
+      "operations": ["cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:UpdateEventDataStore", "cloudtrail.amazonaws.com:DeleteEventDataStore"],
+      "distinguishing_features": ["A replacement store, trail or CloudWatch destination covering the same events exists before the deletion (AWS recommends migrating Lake data to CloudWatch; our unmeasured expectation is that such retirements become common)", "Change made by an infrastructure-as-code pipeline role under a change record"],
+      "lookalikes": []
+    },
+    {
+      "id": "B8", "kind": "benign", "provider": "aws",
+      "title": "Routine event data store update that keeps or widens selectors and keeps or lengthens retention",
+      "operations": ["cloudtrail.amazonaws.com:UpdateEventDataStore"],
+      "distinguishing_features": ["New AdvancedEventSelectors are a superset of the old ones", "New RetentionPeriod is at least the old one or the organisation's minimum", "TerminationProtectionEnabled is not switched off"],
       "lookalikes": []
     }
   ]
