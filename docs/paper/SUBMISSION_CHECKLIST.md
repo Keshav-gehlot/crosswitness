@@ -2,36 +2,36 @@
 
 Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to the DFRWS template or deadline need re-checking against the TDSC author guidelines.
 
-✅ done · ❌ not done (task) · ⏳ waiting on real experiments
+✅ done · ❌ not done (task) · ⏳ waiting on real experiments. Task numbers refer to the AUTOPILOT.md queue as re-planned on 9 Dec 2026.
 
 | Item | Status |
 |---|---|
-| Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk) | ❌ |
-| Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool | ❌ – needs Keshav for author list |
-| Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated | ❌ |
-| Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes | ❌ |
-| Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF | ❌ |
-| Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission | ❌ |
-| Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide | ❌ Keshav |
-| Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) | ❌ Keshav |
-| Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ❌ |
-| Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ❌ |
+| Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk) | ❌ task 41 |
+| Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool | ❌ task 53 (Keshav: author list) / task 46 |
+| Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated | ❌ task 55 (Keshav, after task 9) |
+| Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes | ❌ tasks 35, 52 (Keshav freezes) |
+| Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF | ❌ task 58 (Keshav) |
+| Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission | ❌ tasks 50, 51; supervisor task 59 |
+| Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide | ❌ Keshav – task 54 |
+| Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) | ❌ Keshav – task 59 |
+| Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ❌ tasks 36, 37; release + DOI task 57 (Keshav) |
+| Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ❌ task 49 (counts recorded after every paper change) |
 | Template and page limit confirmed (TDSC: CS journal template; 12 pages incl. refs + bios, ≤18 with US$220/page charges) | ✅ docs/paper/IEEE_AUTHOR_GUIDELINES.md – apply in task 16 |
-| Abstract 100–200 words, no maths or references | ❌ task 16 |
-| AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 16 |
+| Abstract 100–200 words, no maths or references | ❌ task 45 |
+| AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
 | Anonymisation | ✅ not required – TDSC offers no double-anonymous review |
-| Novelty claim vs closest prior work | ❌ task 16 |
-| Related work complete, references verified | ❌ task 16 |
-| Threat model and assumptions | ❌ task 6 / 16 |
-| Reproducible methodology (runbooks, Terraform) | ❌ tasks 6–8 |
-| Baselines | ❌ task 14 |
-| Statistics: 95% CIs, effect sizes, repeated runs | ❌ task 15 |
-| Measured results from real isolated accounts | ⏳ task 9 (Keshav) |
-| Threats to validity and limitations | ❌ task 16 |
-| Ethics and legal statement (authorised test accounts only) | ❌ task 16 |
-| Data and code availability, reproducibility artifact | ❌ task 16 |
-| Publication-quality figures | ❌ |
-| Title uses "Mitigating"; abstract within limit | ❌ task 16 |
+| Novelty claim vs closest prior work | ❌ tasks 17–19, 22–25 (task 21 Keshav) |
+| Related work complete, references verified | ❌ tasks 16, 40 |
+| Threat model and assumptions | ❌ tasks 26, 28 |
+| Reproducible methodology (runbooks, Terraform) | ❌ tasks 6, 27, 29, 7, 8 |
+| Baselines | ❌ tasks 18, 14, 34 |
+| Statistics: 95% CIs, effect sizes, repeated runs | ❌ tasks 15, 35 |
+| Measured results from real isolated accounts | ⏳ task 9 (Keshav), then task 56 |
+| Threats to validity and limitations | ❌ task 42 |
+| Ethics and legal statement (authorised test accounts only) | ❌ task 41 |
+| Data and code availability, reproducibility artifact | ❌ task 37 |
+| Publication-quality figures | ❌ task 47 |
+| Title uses "Mitigating"; abstract within limit | ❌ task 45 (title already uses "Mitigating") |
 
 ## Recorded 3 Dec 2026
 - Page counts: full 5, condensed 5 (compsoc journal template applied).
