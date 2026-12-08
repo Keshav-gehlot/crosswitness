@@ -1,6 +1,6 @@
 # Literature notes (copied from the claude.ai Project)
 
-These four files are copies of the reading notes kept in Keshav's claude.ai Project
+These files are copies of the reading notes kept in Keshav's claude.ai Project
 "Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears",
 copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 
@@ -10,6 +10,9 @@ copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 | reading-notes-batch1-2026-12-09.md | Full-text reading verdicts for eight papers (9 Dec 2026) |
 | study-notes-2026-12-07.md | Study notes on the related-work papers and the changes applied to the draft (7 Dec 2026) |
 | citation-gap-fills-2026-12-07.md | Sources for the three [CITATION NEEDED] gaps and new related work (7 Dec 2026) |
+| reading-notes-batch2-2026-12-09.md | Novelty-risk checks: Dhooghe et al. DSN 2026 (closest work found so far), Badiujjaman 2026, Thakur 2026, Park 2026 (9 Dec 2026) |
+| datasets-and-code-2026-12-09.md | Every dataset and code repository used or mentioned by the reviewed papers (9 Dec 2026) |
+| gap-report-for-guide-2026-12-09.pdf | Literature review and research-gap report prepared for the guide (9 Dec 2026) |
 
 All of these are in-project AI readings, not an independent audit. They do not validate the novelty claim
 or verify any reference at publisher level (see the INDEPENDENT AUDIT rule in AUTOPILOT.md's run instructions).
