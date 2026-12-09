@@ -14,6 +14,7 @@ copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 | datasets-and-code-2026-12-09.md | Every dataset and code repository used or mentioned by the reviewed papers (9 Dec 2026) |
 | gap-report-for-guide-2026-12-09.pdf | Literature review and research-gap report prepared for the guide (9 Dec 2026) |
 | reading-notes-2026-12-09.md | Provider and industry sources behind the evasive variants V1–V3: AWS API reference, the CloudTrail Lake availability change, Unit 42 2026, the unread Abstract Security blog (9 Dec 2026 paper run; repo only, not in the claude.ai Project) |
+| reading-notes-2026-12-10.md | Sources behind the evasive variants V4–V5 and the default-logging labels: the Abstract Security post (now read in full), KMS, S3 and CloudTrail API reference and User Guide pages, the Elastic KMS rule (10 Dec 2026 paper run; repo only, not in the claude.ai Project) |
 
 All of these are in-project AI readings, not an independent audit. They do not validate the novelty claim
 or verify any reference at publisher level (see the INDEPENDENT AUDIT rule in AUTOPILOT.md's run instructions).

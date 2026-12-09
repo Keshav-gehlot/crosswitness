@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from crosswitness.catalogue import CatalogueError, load, parse, scenarios_for
+from crosswitness.catalogue import (CatalogueError, _read, load, load_event_types, logged_by_default, parse,
+                                   parse_event_types, scenarios_for)
 
 
 @pytest.fixture(scope="module")
@@ -12,8 +13,21 @@ def cat():
     return load()
 
 
-NOVELTY = Path(__file__).resolve().parents[1] / "docs" / "NOVELTY.md"
+ROOT = Path(__file__).resolve().parents[1]
+NOVELTY = ROOT / "docs" / "NOVELTY.md"
+AUTOPILOT = ROOT / "AUTOPILOT.md"
 LAKE_OPS = ("EventDataStore", "Federation")
+API_NAME = re.compile(r"\b(?:Update|Delete|Disable|Stop|Start|Put|Schedule|Create|Deregister|Enable)[A-Z][A-Za-z]+")
+# APIs a NOVELTY.md technique bullet may name without a catalogue scenario, each with the reason.
+NOT_CATALOGUED = {"CreateTrail": "creating a trail adds logging rather than impairing it (Unit 42's visibility technique)"}
+
+
+def _bullet(marker):
+    return next(line for line in NOVELTY.read_text(encoding="utf-8").splitlines() if marker in line)
+
+
+def _op_names(cat, pred):
+    return {op.split(":", 1)[1] for s in cat.values() if pred(s) for op in s.operations if ":" in op}
 
 
 def test_core_attack_scenarios_are_s1_to_s8(cat):
@@ -21,9 +35,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v3_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v5_and_point_at_core_attacks(cat):
     variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3"]
+    assert variants == ["V1", "V2", "V3", "V4", "V5"]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -31,15 +45,35 @@ def test_evasive_variants_are_v1_to_v3_and_point_at_core_attacks(cat):
 def test_every_evasive_api_named_in_novelty_doc_is_in_a_variant(cat):
     """NOVELTY.md's 'Evasive variants' bullet names the APIs; each one that is not already a core-scenario
     operation (the bullet may mention StopLogging for comparison) must be an operation of some V scenario."""
-    bullet = next(line for line in NOVELTY.read_text(encoding="utf-8").splitlines() if "**Evasive variants.**" in line)
-    named = set(re.findall(r"\b(?:Update|Delete|Disable|Stop|Put)[A-Z][A-Za-z]+", bullet))
+    named = set(API_NAME.findall(_bullet("**Evasive variants.**")))
     assert {"UpdateEventDataStore", "DeleteEventDataStore", "DisableFederation", "StopEventDataStoreIngestion"} <= named
-    def names(pred):
-        return {op.split(":", 1)[1] for s in cat.values() if pred(s) for op in s.operations if ":" in op}
-    core, in_variants = names(lambda s: s.is_core_attack), names(lambda s: s.is_evasive_variant)
+    core, in_variants = _op_names(cat, lambda s: s.is_core_attack), _op_names(cat, lambda s: s.is_evasive_variant)
     missing = named - core - in_variants
     assert not missing, f"named in NOVELTY.md but in no core attack or evasive variant: {sorted(missing)}"
     assert (named - core) <= in_variants
+
+
+def test_every_unit42_api_named_in_novelty_doc_is_catalogued_or_excluded_with_reason(cat):
+    """The Unit 42 bullet names the KMS-key and log-bucket techniques (task 61); each API it names must be an
+    operation of a core attack or evasive variant, or be listed in NOT_CATALOGUED with a reason."""
+    named = set(API_NAME.findall(_bullet("**Other logging-impairment techniques")))
+    assert {"UpdateTrail", "PutKeyPolicy", "DisableKey", "ScheduleKeyDeletion", "DeleteBucket", "PutObject"} <= named
+    attacks = _op_names(cat, lambda s: s.kind == "attack")
+    missing = named - attacks - set(NOT_CATALOGUED)
+    assert not missing, f"named in NOVELTY.md's Unit 42 bullet but not catalogued and not excluded: {sorted(missing)}"
+    assert not (set(NOT_CATALOGUED) & attacks), "an API in NOT_CATALOGUED is catalogued after all; drop it from the list"
+
+
+def test_untriaged_apis_point_at_an_open_queue_task_and_are_not_yet_catalogued(cat):
+    """APIs found but not yet triaged stay in their own NOVELTY.md bullet, tied to an unchecked AUTOPILOT task;
+    once one is catalogued it must leave that bullet."""
+    bullet = _bullet("not yet triaged (task")
+    task = re.search(r"not yet triaged \(task (\d+)\)", bullet).group(1)
+    queue = AUTOPILOT.read_text(encoding="utf-8")
+    assert re.search(rf"^- \[ \] {task}\. ", queue, re.M), f"task {task} is not an open queue task"
+    named = set(API_NAME.findall(bullet))
+    assert named, "the untriaged bullet names no API"
+    assert not (named & _op_names(cat, lambda s: True)), "a catalogued API is still listed as untriaged"
 
 
 def test_lake_scenarios_carry_the_availability_note(cat):
@@ -67,9 +101,91 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("cloudtrail.amazonaws.com:DeleteEventDataStore", {"V2", "B7"}),
     ("cloudtrail.amazonaws.com:DisableFederation", {"V2", "B7"}),
     ("cloudtrail.amazonaws.com:UpdateEventDataStore", {"V2", "V3", "B7", "B8"}),
+    ("cloudtrail.amazonaws.com:UpdateTrail", {"S2", "V4", "B2", "B9"}),
+    ("kms.amazonaws.com:PutKeyPolicy", {"V4", "B9"}),
+    ("kms.amazonaws.com:ScheduleKeyDeletion", {"V4", "B9"}),
+    ("kms.amazonaws.com:DisableKey", {"V4"}),
+    ("s3.amazonaws.com:DeleteBucket", {"V5", "B10"}),
+    ("s3.amazonaws.com:DeleteObjects", {"V5", "B10"}),
+    ("s3.amazonaws.com:DeleteObject", {"V5", "B10"}),
+    ("s3.amazonaws.com:PutObject", {"V5"}),
 ])
-def test_lake_operations_map_to_variant_and_lookalike(cat, op, expected):
+def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected
+
+
+def test_v4_and_v5_reach_the_effects_of_s2_and_s4(cat):
+    assert set(cat["V4"].variant_of) == {"S2", "S4"}
+    assert set(cat["V5"].variant_of) == {"S2", "S4"}
+    assert cat["V4"].lookalikes == ("B9",) and cat["V5"].lookalikes == ("B10",)
+
+
+# --- CloudTrail event type of every AWS operation (task 61: what a default trail records) ---
+
+@pytest.fixture(scope="module")
+def etypes():
+    return load_event_types()
+
+
+def test_every_aws_catalogue_operation_has_an_event_type(cat, etypes):
+    aws_ops = {o.lower() for s in cat.values() for o in s.operations if ".amazonaws.com:" in o}
+    assert {k.split("|", 1)[1] for k in etypes} == aws_ops
+
+
+def test_only_s3_object_operations_are_data_events(etypes):
+    data = sorted(k.split("|", 1)[1] for k, v in etypes.items() if v == "data")
+    assert data == ["s3.amazonaws.com:deleteobject", "s3.amazonaws.com:deleteobjects", "s3.amazonaws.com:putobject"]
+
+
+@pytest.mark.parametrize("op, expected", [
+    ("s3.amazonaws.com:DeleteBucket", True),
+    ("s3.amazonaws.com:PutObject", False),
+    ("s3.amazonaws.com:DeleteObjects", False),
+    ("kms.amazonaws.com:ScheduleKeyDeletion", True),
+    ("cloudtrail.amazonaws.com:StopLogging", True),
+])
+def test_logged_by_default(etypes, op, expected):
+    assert logged_by_default(op, etypes) is expected
+
+
+def test_logged_by_default_rejects_operation_outside_catalogue(etypes):
+    with pytest.raises(CatalogueError, match="not an AWS catalogue operation"):
+        logged_by_default("s3.amazonaws.com:GetObject", etypes)
+
+
+def test_v5_is_the_only_attack_partly_invisible_to_a_default_trail(cat, etypes):
+    """V5's deletion leaves DeleteBucket in a default trail, but its overwrite (PutObject) leaves nothing."""
+    partly = {s.id for s in cat.values() if s.kind == "attack" and ".amazonaws.com:" in "".join(s.operations)
+              and not all(logged_by_default(o, etypes) for o in s.operations if ".amazonaws.com:" in o)}
+    assert partly == {"V5"}
+    assert logged_by_default("s3.amazonaws.com:DeleteBucket", etypes)
+    assert not logged_by_default("s3.amazonaws.com:PutObject", etypes)
+
+
+def _etype_doc():
+    return copy.deepcopy(_read())
+
+
+@pytest.mark.parametrize("mutate, msg", [
+    (lambda d: d["aws_cloudtrail_event_type"]["management"].remove("kms.amazonaws.com:DisableKey"), "no event type"),
+    (lambda d: d["aws_cloudtrail_event_type"]["data"].append("s3.amazonaws.com:DeleteBucket"), "more than once"),
+    (lambda d: d["aws_cloudtrail_event_type"]["data"].append("s3.amazonaws.com:GetObject"), "not a catalogue operation"),
+    (lambda d: d["aws_cloudtrail_event_type"]["management"].append("Microsoft.Compute/disks/delete"), "not an AWS operation"),
+    (lambda d: d["aws_cloudtrail_event_type"].update(insights=[]), "unknown event type"),
+    (lambda d: d["aws_cloudtrail_event_type"].pop("_source"), "_source"),
+    (lambda d: d.pop("aws_cloudtrail_event_type"), "aws_cloudtrail_event_type"),
+    (lambda d: _sc(d, "V5").update(notes=[n for n in _sc(d, "V5")["notes"] if "not logged by default" not in n]),
+     "data events are not logged by default"),
+])
+def test_invalid_event_type_maps_rejected(mutate, msg):
+    d = _etype_doc()
+    mutate(d)
+    with pytest.raises(CatalogueError, match=msg):
+        parse_event_types(d)
+
+
+def test_shipped_event_type_map_parses(etypes):
+    assert parse_event_types(_etype_doc()) == etypes
 
 
 def test_unknown_operation_matches_nothing(cat):

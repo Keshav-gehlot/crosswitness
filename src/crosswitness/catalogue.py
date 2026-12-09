@@ -4,6 +4,9 @@ Core attack scenarios are S1-S8. Evasive variants (V1, V2, ...) are attack scena
 effect of a core scenario through less-watched operations; each names the core scenario(s) it is a
 variant of in ``variant_of``. Every attack has at least one benign look-alike (B1, B2, ...) that
 shares an operation with it, so a detector cannot separate them by operation name alone.
+
+``aws_cloudtrail_event_type`` labels every AWS operation as a CloudTrail management event (logged by
+default) or data event (logged only when configured); ``logged_by_default`` answers it per operation.
 """
 
 from __future__ import annotations
@@ -104,9 +107,65 @@ def parse(doc: dict) -> dict[str, Scenario]:
     return out
 
 
+EVENT_TYPES = ("management", "data")
+
+
+def parse_event_types(doc: dict) -> dict[str, str]:
+    """CloudTrail event type ('management' or 'data') of every AWS operation in the catalogue.
+
+    Trails log management events by default and data events only when configured, so an attack whose
+    operations are data events is invisible to a default trail. The map must cover every AWS operation
+    in the scenarios exactly once and nothing else, and an attack scenario with a data-event operation
+    must say in its notes that data events are not logged by default.
+    """
+    scenarios = parse(doc)
+    raw = doc.get("aws_cloudtrail_event_type")
+    if not isinstance(raw, dict) or not str(raw.get("_source", "")).strip():
+        raise CatalogueError("catalogue needs an 'aws_cloudtrail_event_type' object with a '_source'")
+    unknown = set(raw) - set(EVENT_TYPES) - {"_source"}
+    if unknown:
+        raise CatalogueError(f"aws_cloudtrail_event_type: unknown event type(s) {sorted(unknown)}")
+    out: dict[str, str] = {}
+    for etype in EVENT_TYPES:
+        for op in raw.get(etype, []):
+            if provider_of(op) != "aws":
+                raise CatalogueError(f"aws_cloudtrail_event_type: {op!r} is not an AWS operation")
+            key = operation_key("aws", op)
+            if key in out:
+                raise CatalogueError(f"aws_cloudtrail_event_type: {op} listed more than once")
+            out[key] = etype
+    used = {operation_key("aws", o) for s in scenarios.values() for o in s.operations if provider_of(o) == "aws"}
+    if used - set(out):
+        raise CatalogueError(f"aws_cloudtrail_event_type: no event type for {sorted(used - set(out))}")
+    if set(out) - used:
+        raise CatalogueError(f"aws_cloudtrail_event_type: not a catalogue operation: {sorted(set(out) - used)}")
+    for s in scenarios.values():
+        has_data_op = any(out.get(operation_key("aws", o)) == "data" for o in s.operations if provider_of(o) == "aws")
+        if s.kind == "attack" and has_data_op and not any("not logged by default" in n for n in s.notes):
+            raise CatalogueError(f"{s.id}: uses a data-event operation but its notes do not say data events are not logged by default")
+    return out
+
+
+def _read() -> dict:
+    return json.loads(resources.files("crosswitness").joinpath("data/scenarios.json").read_text(encoding="utf-8"))
+
+
 def load() -> dict[str, Scenario]:
-    text = resources.files("crosswitness").joinpath("data/scenarios.json").read_text(encoding="utf-8")
-    return parse(json.loads(text))
+    return parse(_read())
+
+
+def load_event_types() -> dict[str, str]:
+    """Map operation_key('aws', op) -> 'management' | 'data' for every AWS catalogue operation."""
+    return parse_event_types(_read())
+
+
+def logged_by_default(operation: str, event_types: dict[str, str] | None = None) -> bool:
+    """True if a default trail records this AWS catalogue operation (management event)."""
+    types = event_types if event_types is not None else load_event_types()
+    key = operation_key("aws", operation)
+    if key not in types:
+        raise CatalogueError(f"{operation} is not an AWS catalogue operation")
+    return types[key] == "management"
 
 
 def scenarios_for(provider: str, operation: str, catalogue: dict[str, Scenario] | None = None) -> list[Scenario]:

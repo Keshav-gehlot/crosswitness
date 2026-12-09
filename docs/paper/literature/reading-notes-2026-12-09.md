@@ -48,7 +48,7 @@ URL: https://unit42.paloaltonetworks.com/cloud-logging-defense-evasion/ · Autho
 - Detection remarks only (EventBridge alerting on creation events); no measurement of what is lost or how fast,
   and no GuardDuty claim.
 - **Use:** an industry source for the "not novel: detecting/performing log impairment" part of NOVELTY.md. The
-  KMS-key and log-bucket techniques are not in the catalogue yet (task 61).
+  KMS-key and log-bucket techniques are not in the catalogue yet (task 61). [10 Dec 2026: catalogued as V4 and V5; see reading-notes-2026-12-10.md.]
 
 ## 4. Abstract Security 2026 blog (the source NOVELTY.md credits for the Lake variants) – search-summary only
 - A web search returned a page at nhimg.org whose listing reads "Source: Abstract Security · Published March 31,
@@ -57,3 +57,5 @@ URL: https://unit42.paloaltonetworks.com/cloud-logging-defense-evasion/ · Autho
 - So the claim that this blog names UpdateEventDataStore, DeleteEventDataStore and DisableFederation is still
   unread at its source. Before the paper cites the blog, someone must open the original post and record its
   author, title, date and URL. Until then the paper should rely on the AWS API reference for the chain.
+- [10 Dec 2026: the original post was found and read in full – R. Das, Abstract Security (ASTRO), 31 Mar 2026; see
+  reading-notes-2026-12-10.md §1.]
