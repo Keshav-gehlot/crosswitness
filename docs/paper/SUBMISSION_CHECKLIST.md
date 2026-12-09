@@ -20,7 +20,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Abstract 100–200 words, no maths or references | ❌ task 45 |
 | AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
 | Anonymisation | ✅ not required – TDSC offers no double-anonymous review |
-| Novelty claim vs closest prior work | ❌ tasks 63, 18, 19, 22–25 (task 17 done 9 Dec: evasive variants V1–V3 catalogued; task 61 done 10 Dec: V4–V5 catalogued, every AWS operation labelled management or data event; tasks 21 and 62 Keshav) |
+| Novelty claim vs closest prior work | ❌ tasks 18, 19, 22–25 (task 17 done 9 Dec: evasive variants V1–V3 catalogued; task 61 done 10 Dec: V4–V5 catalogued, every AWS operation labelled management or data event; task 63 done 10 Dec: V6 Lake channel resource policy catalogued, PutInsightSelectors and DeregisterOrganizationDelegatedAdmin excluded with reasons; tasks 21 and 62 Keshav) |
 | Related work complete, references verified | ❌ tasks 16, 40 |
 | Threat model and assumptions | ❌ tasks 26, 28 |
 | Reproducible methodology (runbooks, Terraform) | ❌ tasks 6, 27, 29, 7, 8 |

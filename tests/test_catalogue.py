@@ -16,10 +16,20 @@ def cat():
 ROOT = Path(__file__).resolve().parents[1]
 NOVELTY = ROOT / "docs" / "NOVELTY.md"
 AUTOPILOT = ROOT / "AUTOPILOT.md"
-LAKE_OPS = ("EventDataStore", "Federation")
+# CloudTrail resource policies exist only on Lake resources (event data stores, dashboards, channels).
+LAKE_OPS = ("EventDataStore", "Federation", "ResourcePolicy")
 API_NAME = re.compile(r"\b(?:Update|Delete|Disable|Stop|Start|Put|Schedule|Create|Deregister|Enable)[A-Z][A-Za-z]+")
 # APIs a NOVELTY.md technique bullet may name without a catalogue scenario, each with the reason.
-NOT_CATALOGUED = {"CreateTrail": "creating a trail adds logging rather than impairing it (Unit 42's visibility technique)"}
+NOT_CATALOGUED = {
+    "CreateTrail": "creating a trail adds logging rather than impairing it (Unit 42's visibility technique)",
+    "PutInsightSelectors": "Insights events are computed from events the trail already logs; turning them off removes an "
+                           "anomaly-detection signal, and no recorded API call stops being collected (task 63)",
+    "DeregisterOrganizationDelegatedAdmin": "organisation trails and event data stores are not deleted and the management "
+                                            "account stays their owner; it removes a member account's admin access (task 63)",
+    "PutAuditEvents": "the ingestion call an integration source makes; V6 stops it succeeding, it impairs nothing itself",
+}
+# The further APIs the Abstract Security post names beyond the Lake chain (task 63).
+ABSTRACT_SECURITY_EXTRA = {"PutInsightSelectors", "DeleteResourcePolicy", "DeregisterOrganizationDelegatedAdmin"}
 
 
 def _bullet(marker):
@@ -35,9 +45,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v5_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v6_and_point_at_core_attacks(cat):
     variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3", "V4", "V5"]
+    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6"]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -64,16 +74,71 @@ def test_every_unit42_api_named_in_novelty_doc_is_catalogued_or_excluded_with_re
     assert not (set(NOT_CATALOGUED) & attacks), "an API in NOT_CATALOGUED is catalogued after all; drop it from the list"
 
 
-def test_untriaged_apis_point_at_an_open_queue_task_and_are_not_yet_catalogued(cat):
-    """APIs found but not yet triaged stay in their own NOVELTY.md bullet, tied to an unchecked AUTOPILOT task;
-    once one is catalogued it must leave that bullet."""
-    bullet = _bullet("not yet triaged (task")
-    task = re.search(r"not yet triaged \(task (\d+)\)", bullet).group(1)
-    queue = AUTOPILOT.read_text(encoding="utf-8")
-    assert re.search(rf"^- \[ \] {task}\. ", queue, re.M), f"task {task} is not an open queue task"
-    named = set(API_NAME.findall(bullet))
-    assert named, "the untriaged bullet names no API"
-    assert not (named & _op_names(cat, lambda s: True)), "a catalogued API is still listed as untriaged"
+def _untriaged_problems(novelty: str, queue: str, catalogued: set[str]) -> list[str]:
+    """APIs found but not yet triaged stay in a NOVELTY.md bullet saying 'not yet triaged (task N)', tied to an
+    unchecked AUTOPILOT task, and leave it once catalogued. No such bullet at all means everything is triaged."""
+    problems = []
+    for line in novelty.splitlines():
+        if "not yet triaged" not in line:
+            continue
+        m = re.search(r"not yet triaged \(task (\d+)\)", line)
+        if not m:
+            problems.append("an untriaged bullet names no task")
+            continue
+        if not re.search(rf"^- \[ \] {m.group(1)}\. ", queue, re.M):
+            problems.append(f"task {m.group(1)} is not an open queue task")
+        named = set(API_NAME.findall(line))
+        if not named:
+            problems.append("an untriaged bullet names no API")
+        if named & catalogued:
+            problems.append(f"catalogued but still listed as untriaged: {sorted(named & catalogued)}")
+    return problems
+
+
+def test_shipped_novelty_doc_has_no_stale_untriaged_bullet(cat):
+    novelty, queue = NOVELTY.read_text(encoding="utf-8"), AUTOPILOT.read_text(encoding="utf-8")
+    assert _untriaged_problems(novelty, queue, _op_names(cat, lambda s: True)) == []
+
+
+QUEUE = "- [x] 63. triage done\n- [ ] 64. open triage\n"
+
+
+@pytest.mark.parametrize("line, msg", [
+    ("- **More APIs, not yet triaged (task 63).** PutFooBar", "task 63 is not an open queue task"),
+    ("- **More APIs, not yet triaged (task 64).** DeleteResourcePolicy", "catalogued but still listed"),
+    ("- **More APIs, not yet triaged.** PutFooBar", "names no task"),
+    ("- **More APIs, not yet triaged (task 64).** none named", "names no API"),
+])
+def test_untriaged_check_rejects_planted_faults(cat, line, msg):
+    problems = _untriaged_problems(line, QUEUE, _op_names(cat, lambda s: True))
+    assert any(msg in p for p in problems), problems
+
+
+def test_untriaged_check_accepts_a_valid_open_bullet(cat):
+    line = "- **More APIs, not yet triaged (task 64).** PutFooBar"
+    assert _untriaged_problems(line, QUEUE, _op_names(cat, lambda s: True)) == []
+
+
+def test_every_further_abstract_security_api_is_catalogued_or_excluded_with_reason(cat):
+    """Task 63 triaged the three further APIs the Abstract Security post names; each API the triage bullet names
+    must be an attack operation or be listed in NOT_CATALOGUED with a reason."""
+    named = set(API_NAME.findall(_bullet("**Further APIs named by the Abstract Security post")))
+    assert ABSTRACT_SECURITY_EXTRA <= named
+    attacks = _op_names(cat, lambda s: s.kind == "attack")
+    missing = named - attacks - set(NOT_CATALOGUED)
+    assert not missing, f"named in the triage bullet but not catalogued and not excluded: {sorted(missing)}"
+    assert "DeleteResourcePolicy" in attacks
+    assert {"PutInsightSelectors", "DeregisterOrganizationDelegatedAdmin"} <= set(NOT_CATALOGUED) - attacks
+    assert all(reason.strip() for reason in NOT_CATALOGUED.values())
+
+
+def test_v6_is_the_lake_channel_policy_variant(cat):
+    v6, b11 = cat["V6"], cat["B11"]
+    assert set(v6.variant_of) == {"S1", "S2"} and v6.lookalikes == ("B11",)
+    assert set(v6.operations) == {"cloudtrail.amazonaws.com:DeleteResourcePolicy",
+                                  "cloudtrail.amazonaws.com:PutResourcePolicy"}
+    assert any(n.startswith("Only the channel target is an attack") for n in v6.notes)
+    assert any(f.startswith("ResourceArn names an event data store or a dashboard") for f in b11.distinguishing_features)
 
 
 def test_lake_scenarios_carry_the_availability_note(cat):
@@ -109,6 +174,8 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("s3.amazonaws.com:DeleteObjects", {"V5", "B10"}),
     ("s3.amazonaws.com:DeleteObject", {"V5", "B10"}),
     ("s3.amazonaws.com:PutObject", {"V5"}),
+    ("cloudtrail.amazonaws.com:DeleteResourcePolicy", {"V6", "B11"}),
+    ("cloudtrail.amazonaws.com:PutResourcePolicy", {"V6", "B11"}),
 ])
 def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected

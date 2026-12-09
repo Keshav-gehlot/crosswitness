@@ -106,3 +106,87 @@ URL: https://www.elastic.co/guide/en/security/master/aws-kms-customer-managed-ke
 ## 11. Unit 42, "Blinding the Watchmen" – Blocked this run
 The second fetch on 10 Dec 2026 was refused (fetch permission not answered). The 9 Dec reading (reading-notes-2026-12-09.md §3)
 stands; nothing new was read from it.
+
+---
+
+# Part 2 – provider sources for triaging three further Abstract Security APIs (10 Dec 2026, 05:07 IST paper run, task 63)
+
+An in-project AI reading made while doing task 63. It is not an outside review and not a literature search.
+All sources are AWS documentation. Pages were opened by a fetch agent that returned short verbatim quotes
+(under 125 characters each) from stored copies; the stored-copy date is given per page. Labels as in Part 1.
+
+## 12. PutInsightSelectors – CloudTrail Insights
+- **API reference (botocore 1.44.22) – repository.** "You also use PutInsightSelectors to turn off Insights event logging, by
+  passing an empty list of Insights types." Parameters: TrailName, InsightSelectors, EventDataStore, InsightsDestination – no
+  event selectors, so the call cannot change which management or data events a trail records (reasoning from the parameter list).
+  Same text on the web API reference page (read in full, stored copy 4 Dec 2026).
+- **User Guide, "Working with CloudTrail Insights" – read-directly (in full, stored copy 9 Dec 2026).**
+  https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html
+  "continuously analyzing CloudTrail management and data events"; "CloudTrail Insights analyzes your past management and data
+  events to establish your normal patterns of API call rates and API error rates"; "CloudTrail then generates Insights events when
+  the current API call rates or error rates deviate from the baseline"; purpose: "help AWS users identify and respond to unusual
+  activity". "Additional charges apply for Insights events."
+- **User Guide, "Costs for Insights events" – read-directly (in full, stored copy 5 Nov 2026).**
+  https://docs.aws.amazon.com/awscloudtrail/latest/userguide/insights-events-costs.html
+  The baseline uses "the past 28 days of management and data events" and "is recalculated every day".
+- **User Guide, "Understanding CloudTrail events" – read-directly, cut short (first ~40k of ~134k characters).**
+  "By default, trails and event data stores log management events, but not data events, network activity events, or Insights events."
+- Not stated on any page read: what happens to Insights events already delivered when Insights is turned off, and whether turning
+  it off and on resets the baseline. "Delivery of Insights events" was not opened.
+- **Verdict (reasoning):** Insights events are derived anomaly records computed from events the trail already holds; turning them
+  off loses no recorded API call, so it is detection impairment, not evidence loss in RQ0's sense. Not catalogued. The threat
+  model (task 26) lists it as out of scope.
+
+## 13. DeleteResourcePolicy (and PutResourcePolicy) – CloudTrail Lake resource policies
+- **API reference (botocore 1.44.22) – repository.** "Deletes the resource-based policy attached to the CloudTrail event data store,
+  dashboard, or channel." PutResourcePolicy "Attaches a resource-based permission policy to a CloudTrail event data store,
+  dashboard, or channel."
+- **User Guide, "AWS CloudTrail resource-based policy examples" – read-directly (in full, stored copy 17 Sep 2026).**
+  https://docs.aws.amazon.com/awscloudtrail/latest/userguide/security_iam_resource-based-policy-examples.html
+  Channels: "The resource-based policy for the channel defines which principal entities (accounts, users, roles, and federated
+  users) can call PutAuditEvents on the channel to deliver events to the destination event data store" (quote returned slightly
+  over the agent's length limit; wording as returned). Channels are "used for CloudTrail Lake integrations with event sources
+  outside of AWS". "For a direction integration, CloudTrail requires the policy to contain the partner's AWS account IDs."
+  "The channel owner can call the PutAuditEvents API on the channel unless the policy denies the owner access to the resource."
+  Event data stores: policies "provide cross-account access to allow selected principals to query your event data store"; the
+  listed actions are query actions and GetEventDataStore, not PutAuditEvents; organisation event data stores get "a default
+  resource-based policy that lists the actions that the delegated administrator accounts are allowed to perform".
+  Dashboards: the policy lets CloudTrail refresh a dashboard on a schedule (StartDashboardRefresh only).
+- **User Guide, "Create a custom integration with the console" (stored copy 30 Oct 2026) and "Create an integration to log events
+  from outside AWS with the AWS CLI" (stored copy 25 Oct 2026) – read-directly (in full).** Both: "If you do not create a resource
+  policy for the channel, only the channel owner can call the PutAuditEvents API on the channel."
+- **CloudFormation, "AWS::CloudTrail::ResourcePolicy" – read-directly (in full, stored copy 12 Nov 2026).** Nothing on deletion effects.
+- Not stated on any page read: what deleting a policy does (refused calls, lost events, stored events unaffected).
+- **Verdict (reasoning from the read-directly passages):** deleting a channel's policy, or replacing it with one that omits a
+  source's principal, should stop partner and other-account integration sources from delivering events into the Lake event data
+  store from that moment on. That is evidence collection stopping, so it is catalogued as V6 (variant_of S1, S2) with look-alike B11.
+  On event data stores and dashboards the policy grants only query or refresh actions, so no ingestion stops (B11). The Abstract
+  Security post's "breaks cross-account delivery" holds for channels only. All effects are hypotheses for RQ0; Lake availability
+  (task 62) applies.
+
+## 14. DeregisterOrganizationDelegatedAdmin – organisation delegated administrator
+- **API reference (botocore 1.44.22) – repository.** "Removes CloudTrail delegated administrator permissions from a member account in
+  an organization." Errors include NotOrganizationManagementAccountException.
+- **User Guide, "Organization delegated administrator" – read-directly (in full, stored copy 23 Nov 2026).**
+  https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-delegated-administrator.html
+  "Removing a delegated administrator account does not delete any CloudTrail organization resources they created."
+  "Organization trails and event data stores created by the delegated administrator are not deleted when you remove the delegated
+  administrator". "The organization's management account remains the owner of any CloudTrail organization resources". Capability
+  table: only the management account can "Add or remove delegated administrator accounts." A delegated administrator can create,
+  update and delete organisation trails and event data stores and "Start and stop event ingestion on an organization event data
+  store." "Adding a delegated administrator does not alter the management or operation of the organization's trails or event data
+  stores" (about adding, not removing).
+- **User Guide, "Remove a CloudTrail delegated administrator" – read-directly (in full, stored copy 16 Nov 2026).** Console and CLI
+  steps only; nothing on effects on logging.
+- **User Guide, "Creating a trail for an organization" – read-directly (in full, stored copy 8 Dec 2026).** "Organization trails log
+  events for the management account and all member accounts in the organization." Member accounts cannot "delete organization
+  trails, turn logging on or off, change what types of events are logged". (Removing the management account – a different case –
+  turns its organisation trails into non-organisation trails.)
+- Not stated: that organisation trails keep logging after a delegated administrator is removed.
+- **Verdict (reasoning):** removal deletes nothing and the management account stays owner, so no evidence is destroyed or stops
+  being collected; the post's "orphan organisation trails" claim is not supported by these pages. Not catalogued. The call removes
+  a member account's administrative and query access, which matters for where the defender's preservation identity sits (threat
+  model, task 26), not for RQ0.
+
+## Kill criterion
+None of these pages measures what any operation destroys or how fast; they are provider documentation. Not met.
