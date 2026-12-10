@@ -15,6 +15,7 @@ copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 | gap-report-for-guide-2026-12-09.pdf | Literature review and research-gap report prepared for the guide (9 Dec 2026) |
 | reading-notes-2026-12-09.md | Provider and industry sources behind the evasive variants V1–V3: AWS API reference, the CloudTrail Lake availability change, Unit 42 2026, the unread Abstract Security blog (9 Dec 2026 paper run; repo only, not in the claude.ai Project) |
 | reading-notes-2026-12-10.md | Sources behind the evasive variants V4–V5 and the default-logging labels: the Abstract Security post (now read in full), KMS, S3 and CloudTrail API reference and User Guide pages, the Elastic KMS rule (10 Dec 2026 paper run; repo only, not in the claude.ai Project) |
+| reading-notes-2026-12-11.md | Baseline detection rules pinned for task 18 (Elastic, Sigma, Sentinel, GuardDuty), the Park 2026 SSRN preprint abstract, and two new 2026 preprints found by the prior-art refresh (Nadeem, TraceForge), abstracts only (11 Dec 2026 paper run; repo only, not in the claude.ai Project) |
 
 All of these are in-project AI readings, not an independent audit. They do not validate the novelty claim
 or verify any reference at publisher level (see the INDEPENDENT AUDIT rule in AUTOPILOT.md's run instructions).
