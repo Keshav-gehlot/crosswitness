@@ -20,8 +20,8 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Abstract 100–200 words, no maths or references | ❌ task 45 |
 | AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
 | Anonymisation | ✅ not required – TDSC offers no double-anonymous review |
-| Novelty claim vs closest prior work | ❌ tasks 19, 22–25 (task 18 done 11 Dec: baseline rules pinned, Park 2026 full text still unread – task 64 Keshav; task 17 done 9 Dec: evasive variants V1–V3 catalogued; task 61 done 10 Dec: V4–V5 catalogued, every AWS operation labelled management or data event; task 63 done 10 Dec: V6 Lake channel resource policy catalogued, PutInsightSelectors and DeregisterOrganizationDelegatedAdmin excluded with reasons; tasks 21, 62 and 64 Keshav) |
-| Related work complete, references verified | ❌ tasks 16, 40 |
+| Novelty claim vs closest prior work | ❌ tasks 22–25 (task 19 done 11 Dec: Dhooghe et al. DSN 2026 read in full, kill criterion not met, contrasted in Related Work and a comparison table on the PR #1 branch; task 18 done 11 Dec: baseline rules pinned, Park 2026 full text still unread – task 64 Keshav; task 17 done 9 Dec: evasive variants V1–V3 catalogued; task 61 done 10 Dec: V4–V5 catalogued, every AWS operation labelled management or data event; task 63 done 10 Dec: V6 Lake channel resource policy catalogued, PutInsightSelectors and DeregisterOrganizationDelegatedAdmin excluded with reasons; tasks 21, 62 and 64 Keshav) |
+| Related work complete, references verified | ❌ tasks 16, 40 (11 Dec: tests/test_paper_citations.py checks that every \cite resolves, no duplicate keys or DOIs and bare DOIs – it does not check records against Crossref/OpenAlex; PR #1's copy passes it) |
 | Threat model and assumptions | ❌ tasks 26, 28 |
 | Reproducible methodology (runbooks, Terraform) | ❌ tasks 6, 27, 29, 7, 8 |
 | Baselines | ❌ tasks 14, 34 (task 18 done 11 Dec: 16 shipped rules pinned with IDs and versions in docs/BASELINES.md; not yet implemented or compared) |
@@ -33,7 +33,10 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Publication-quality figures | ❌ task 47 |
 | Title uses "Mitigating"; abstract within limit | ❌ task 45 (title already uses "Mitigating") |
 
+## Page counts (latest first)
+- 11 Dec 2026, PR #1 branch commit 162fa8a (task 19): full 7, condensed 7 (pdfinfo; pdflatex + bibtex, TeX Live 2023 with IEEEtran from texlive-publishers). The same toolchain gives 6 and 6 for the branch before this change (bdb376a), so the Dhooghe paragraph and the \longonly comparison table add one page to each build. Limits: full ≤11, condensed ≤8 – both within.
+- 3 Dec 2026, main: full 5, condensed 5 (compsoc journal template applied).
+
 ## Recorded 3 Dec 2026
-- Page counts: full 5, condensed 5 (compsoc journal template applied).
 - Abstract 167 words (TDSC 100–200), no maths or citations.
 - Pre-registration: EXPERIMENT_PLAN.md drafted 3 Dec 2026; not frozen (Keshav fills the [Keshav: …] fields, then records date + commit).
