@@ -1,4 +1,7 @@
-# SHA-256 of files from Zenodo 10.5281/zenodo.19228517 (v1.0.0); md5 matched Zenodo's listing on 2026-12-11
+# SHA-256 of all 6 files of Zenodo 10.5281/zenodo.19228517 (v1.0.0); md5 of each matched Zenodo's listing on 2026-12-11
+11d2d8e3f858abd0c36680f940a4e79156c283a005f2fc8003c3b0d3adb1b89a  README.md
 4599be3e224f3b9b43e76ab4ec1bfa8e3b209ebe529fb218ae4e65dd22417900  attack_scripts.zip
 f75046f8660e648981040d5180950867a7e82cb8b799708ff572a927d2d35f5b  aws_logs_redacted.zip
 5a94d05e4877593bad1602a68a6f4e775f72323e9e408ae0d0480d7126789dee  azure_logs_redacted.zip
+2765fedd91ce6a03c9a8d156a3d83e34dd493e7a366d0b38abd88a00ad10c5a4  gcp_logs_redacted.zip
+23b41863cc2ece4936277a1ee1fc6f64b4fea9f3c0f698cefbf5626eeca00fcf  log_analysis.zip
