@@ -44,3 +44,10 @@
 ## Deviations log
 | Date | Change | Reason | Effect on results |
 |---|---|---|---|
+
+## Additions, 11 Dec 2026 (before any measurement; from an external review of the draft)
+- Recovery windows: markers still retrievable at the last offset are right-censored; report minimum, median and empirical distribution per cell with the number of trials and of censored trials. The minimum observed window is a conservative deadline, not a guaranteed lower bound.
+- n = 39 applies to every cell separately; intervals are per cell; Holm correction across defences as above.
+- TEDD sensitivity: report the RQ1 ranking with all discounts set to one and with each discount halved and doubled (descriptive, not a hypothesis test).
+- Configuration κ records, per trial: whether an EBS Recycle Bin retention rule matches (S6), other snapshots of the same volume (S6), Azure resource-log categories and Activity Log export destinations (S3), and S3 server access logging on the bucket (S4).
+- VEPA gap: computed against the exact optimum of the same generated instances, across budgets, deadlines and copy durations.

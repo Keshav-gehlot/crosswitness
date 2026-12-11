@@ -3,198 +3,498 @@
   "aws_cloudtrail_event_type": {
     "_source": "Data: Amazon S3 User Guide, 'Amazon S3 CloudTrail events' ('By default, CloudTrail doesn't log data events'; PutObject, DeleteObject and DeleteObjects are in the AWS::S3::Object data-API table) and CloudTrail User Guide, 'Logging data events' ('By default, trails and event data stores do not log data events'). Management: CloudTrail User Guide, 'Logging management events' ('By default, trails and event data stores log management events and don't include data or Insights events'); KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail' ('CloudTrail logs all AWS KMS operations'); the S3 page lists DeleteBucket and the lifecycle calls among bucket-level actions and says S3 'logs all control plane operations as management events'. All pages read 10 Dec 2026. Classing the CloudTrail, CloudWatch Logs, EC2 and S3 bucket-level operations as management events is our reading of these general statements, not a per-operation table; RQ0 records each event's eventCategory and managementEvent fields to confirm it.",
     "management": [
-      "cloudtrail.amazonaws.com:PutEventSelectors", "cloudtrail.amazonaws.com:StopLogging", "cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail",
-      "cloudtrail.amazonaws.com:StopEventDataStoreIngestion", "cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:UpdateEventDataStore", "cloudtrail.amazonaws.com:DeleteEventDataStore",
-      "cloudtrail.amazonaws.com:DeleteResourcePolicy", "cloudtrail.amazonaws.com:PutResourcePolicy",
-      "logs.amazonaws.com:PutRetentionPolicy", "logs.amazonaws.com:DeleteLogGroup",
-      "s3.amazonaws.com:PutBucketLifecycle", "s3.amazonaws.com:PutBucketLifecycleConfiguration", "s3.amazonaws.com:DeleteBucket",
-      "ec2.amazonaws.com:DeleteSnapshot", "ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances",
-      "kms.amazonaws.com:PutKeyPolicy", "kms.amazonaws.com:DisableKey", "kms.amazonaws.com:ScheduleKeyDeletion"
+      "cloudtrail.amazonaws.com:PutEventSelectors",
+      "cloudtrail.amazonaws.com:StopLogging",
+      "cloudtrail.amazonaws.com:DeleteTrail",
+      "cloudtrail.amazonaws.com:UpdateTrail",
+      "cloudtrail.amazonaws.com:StopEventDataStoreIngestion",
+      "cloudtrail.amazonaws.com:DisableFederation",
+      "cloudtrail.amazonaws.com:UpdateEventDataStore",
+      "cloudtrail.amazonaws.com:DeleteEventDataStore",
+      "cloudtrail.amazonaws.com:DeleteResourcePolicy",
+      "cloudtrail.amazonaws.com:PutResourcePolicy",
+      "logs.amazonaws.com:PutRetentionPolicy",
+      "logs.amazonaws.com:DeleteLogGroup",
+      "s3.amazonaws.com:PutBucketLifecycle",
+      "s3.amazonaws.com:PutBucketLifecycleConfiguration",
+      "s3.amazonaws.com:DeleteBucket",
+      "ec2.amazonaws.com:DeleteSnapshot",
+      "ec2.amazonaws.com:TerminateInstances",
+      "ec2.amazonaws.com:StopInstances",
+      "kms.amazonaws.com:PutKeyPolicy",
+      "kms.amazonaws.com:DisableKey",
+      "kms.amazonaws.com:ScheduleKeyDeletion"
     ],
     "data": [
-      "s3.amazonaws.com:PutObject", "s3.amazonaws.com:DeleteObject", "s3.amazonaws.com:DeleteObjects"
+      "s3.amazonaws.com:PutObject",
+      "s3.amazonaws.com:DeleteObject",
+      "s3.amazonaws.com:DeleteObjects"
     ]
   },
   "scenarios": [
     {
-      "id": "S1", "kind": "attack", "provider": "aws",
+      "id": "S1",
+      "kind": "attack",
+      "provider": "aws",
       "title": "CloudTrail event-selector narrowing (basic or advanced selectors, both set via PutEventSelectors)",
-      "operations": ["cloudtrail.amazonaws.com:PutEventSelectors"],
-      "evidence_at_risk": ["Management or data events excluded by the new selectors stop being recorded from the change onward"],
-      "lookalikes": ["B1"]
+      "operations": [
+        "cloudtrail.amazonaws.com:PutEventSelectors"
+      ],
+      "evidence_at_risk": [
+        "Management or data events excluded by the new selectors stop being recorded from the change onward"
+      ],
+      "lookalikes": [
+        "B1"
+      ]
     },
     {
-      "id": "S2", "kind": "attack", "provider": "aws",
+      "id": "S2",
+      "kind": "attack",
+      "provider": "aws",
       "title": "CloudTrail logging stopped, trail deleted or redirected",
-      "operations": ["cloudtrail.amazonaws.com:StopLogging", "cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail"],
-      "evidence_at_risk": ["Events after the change are not delivered to the original trail destination"],
-      "lookalikes": ["B2"]
+      "operations": [
+        "cloudtrail.amazonaws.com:StopLogging",
+        "cloudtrail.amazonaws.com:DeleteTrail",
+        "cloudtrail.amazonaws.com:UpdateTrail"
+      ],
+      "evidence_at_risk": [
+        "Events after the change are not delivered to the original trail destination"
+      ],
+      "lookalikes": [
+        "B2"
+      ]
     },
     {
-      "id": "S3", "kind": "attack", "provider": "azure",
+      "id": "S3",
+      "kind": "attack",
+      "provider": "azure",
       "title": "Azure diagnostic setting deleted",
-      "operations": ["Microsoft.Insights/diagnosticSettings/delete"],
-      "evidence_at_risk": ["Resource or subscription logs stop flowing to the Log Analytics / storage / Event Hub sink"],
-      "lookalikes": ["B2"]
+      "operations": [
+        "Microsoft.Insights/diagnosticSettings/delete"
+      ],
+      "evidence_at_risk": [
+        "Resource logs are no longer collected at all (they exist only through a diagnostic setting)",
+        "Exported subscription Activity Log copy stops flowing to the Log Analytics / storage / Event Hub sink; the native Activity Log itself is kept for 90 days and cannot be changed or deleted by customers, so it remains a witness"
+      ],
+      "lookalikes": [
+        "B2"
+      ]
     },
     {
-      "id": "S4", "kind": "attack", "provider": "aws",
+      "id": "S4",
+      "kind": "attack",
+      "provider": "aws",
       "title": "AWS log retention or lifecycle shortened",
-      "operations": ["logs.amazonaws.com:PutRetentionPolicy", "logs.amazonaws.com:DeleteLogGroup", "s3.amazonaws.com:PutBucketLifecycle", "s3.amazonaws.com:PutBucketLifecycleConfiguration"],
-      "evidence_at_risk": ["Older log data becomes eligible for expiry earlier than before"],
-      "lookalikes": ["B3"]
+      "operations": [
+        "logs.amazonaws.com:PutRetentionPolicy",
+        "logs.amazonaws.com:DeleteLogGroup",
+        "s3.amazonaws.com:PutBucketLifecycle",
+        "s3.amazonaws.com:PutBucketLifecycleConfiguration"
+      ],
+      "evidence_at_risk": [
+        "Older log data becomes eligible for expiry earlier than before"
+      ],
+      "lookalikes": [
+        "B3"
+      ]
     },
     {
-      "id": "S5", "kind": "attack", "provider": "azure",
+      "id": "S5",
+      "kind": "attack",
+      "provider": "azure",
       "title": "Azure retention or storage lifecycle shortened",
-      "operations": ["Microsoft.OperationalInsights/workspaces/write", "Microsoft.OperationalInsights/workspaces/tables/write", "Microsoft.Storage/storageAccounts/managementPolicies/write"],
-      "evidence_at_risk": ["Workspace or blob data becomes eligible for deletion earlier than before"],
-      "lookalikes": ["B3"]
+      "operations": [
+        "Microsoft.OperationalInsights/workspaces/write",
+        "Microsoft.OperationalInsights/workspaces/tables/write",
+        "Microsoft.Storage/storageAccounts/managementPolicies/write"
+      ],
+      "evidence_at_risk": [
+        "Workspace or blob data becomes eligible for deletion earlier than before"
+      ],
+      "lookalikes": [
+        "B3"
+      ]
     },
     {
-      "id": "S6", "kind": "attack", "provider": "aws",
+      "id": "S6",
+      "kind": "attack",
+      "provider": "aws",
       "title": "EBS snapshot deletion",
-      "operations": ["ec2.amazonaws.com:DeleteSnapshot"],
-      "evidence_at_risk": ["Point-in-time disk state held only in the snapshot"],
-      "lookalikes": ["B4"]
+      "operations": [
+        "ec2.amazonaws.com:DeleteSnapshot"
+      ],
+      "evidence_at_risk": [
+        "Blocks referenced only by the deleted snapshot (blocks shared with other snapshots of the volume survive)",
+        "If a Recycle Bin retention rule matches, the snapshot stays restorable until the rule's period ends; restoring is a write, so for the read-only defender it is inaccessible rather than deleted"
+      ],
+      "lookalikes": [
+        "B4"
+      ]
     },
     {
-      "id": "S7", "kind": "attack", "provider": "azure",
+      "id": "S7",
+      "kind": "attack",
+      "provider": "azure",
       "title": "Azure snapshot or managed disk deletion",
-      "operations": ["Microsoft.Compute/snapshots/delete", "Microsoft.Compute/disks/delete"],
-      "evidence_at_risk": ["Point-in-time disk state held only in the snapshot or disk"],
-      "lookalikes": ["B4"]
+      "operations": [
+        "Microsoft.Compute/snapshots/delete",
+        "Microsoft.Compute/disks/delete"
+      ],
+      "evidence_at_risk": [
+        "Point-in-time disk state held only in the snapshot or disk"
+      ],
+      "lookalikes": [
+        "B4"
+      ]
     },
     {
-      "id": "S8", "kind": "attack", "provider": "multi",
+      "id": "S8",
+      "kind": "attack",
+      "provider": "multi",
       "title": "Workload deallocation or termination",
-      "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action", "Microsoft.Compute/virtualMachines/delete"],
-      "evidence_at_risk": ["Volatile state (memory, instance-store / temp disk) lost; ephemeral disks deleted with the instance"],
-      "lookalikes": ["B5"]
+      "operations": [
+        "ec2.amazonaws.com:TerminateInstances",
+        "ec2.amazonaws.com:StopInstances",
+        "Microsoft.Compute/virtualMachines/deallocate/action",
+        "Microsoft.Compute/virtualMachines/delete"
+      ],
+      "evidence_at_risk": [
+        "Volatile state (memory, instance-store / temp disk) lost; ephemeral disks deleted with the instance"
+      ],
+      "lookalikes": [
+        "B5"
+      ]
     },
     {
-      "id": "V1", "kind": "attack", "provider": "aws", "variant_of": ["S2"],
+      "id": "V1",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S2"
+      ],
       "title": "CloudTrail Lake event data store ingestion stopped (the Lake counterpart of StopLogging)",
-      "operations": ["cloudtrail.amazonaws.com:StopEventDataStoreIngestion"],
-      "evidence_at_risk": ["Live events are no longer ingested into the event data store from the stop onward (API reference)", "Hypothesis: events already in the store stay queryable", "Hypothesis: whether the same events still reach a trail depends on the account's other logging, which RQ0 records per run"],
-      "lookalikes": ["B6"],
-      "notes": ["CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+      "operations": [
+        "cloudtrail.amazonaws.com:StopEventDataStoreIngestion"
+      ],
+      "evidence_at_risk": [
+        "Live events are no longer ingested into the event data store from the stop onward (API reference)",
+        "Hypothesis: events already in the store stay queryable",
+        "Hypothesis: whether the same events still reach a trail depends on the account's other logging, which RQ0 records per run"
+      ],
+      "lookalikes": [
+        "B6"
+      ],
+      "notes": [
+        "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."
+      ]
     },
     {
-      "id": "V2", "kind": "attack", "provider": "aws", "variant_of": ["S2"],
+      "id": "V2",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S2"
+      ],
       "title": "CloudTrail Lake event data store deleted after Lake query federation is disabled and termination protection is turned off",
-      "operations": ["cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:UpdateEventDataStore", "cloudtrail.amazonaws.com:DeleteEventDataStore"],
-      "evidence_at_risk": ["Hypothesis: the store enters PENDING_DELETION, its events can no longer be queried, and they are deleted for good after the seven-day wait unless RestoreEventDataStore is called within it (wait period from the API reference; the measured loss window is an RQ0 output)", "DisableFederation alone deletes no event data but removes the Glue, Lake Formation and Athena query path to the store (API reference)"],
-      "lookalikes": ["B7"],
-      "notes": ["Order matters: DeleteEventDataStore is refused while TerminationProtectionEnabled is true or FederationStatus is ENABLED (API reference), so an attacker first calls DisableFederation and UpdateEventDataStore with TerminationProtectionEnabled=false.", "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+      "operations": [
+        "cloudtrail.amazonaws.com:DisableFederation",
+        "cloudtrail.amazonaws.com:UpdateEventDataStore",
+        "cloudtrail.amazonaws.com:DeleteEventDataStore"
+      ],
+      "evidence_at_risk": [
+        "Hypothesis: the store enters PENDING_DELETION, its events can no longer be queried, and they are deleted for good after the seven-day wait unless RestoreEventDataStore is called within it (wait period from the API reference; the measured loss window is an RQ0 output)",
+        "DisableFederation alone deletes no event data but removes the Glue, Lake Formation and Athena query path to the store (API reference)"
+      ],
+      "lookalikes": [
+        "B7"
+      ],
+      "notes": [
+        "Order matters: DeleteEventDataStore is refused while TerminationProtectionEnabled is true or FederationStatus is ENABLED (API reference), so an attacker first calls DisableFederation and UpdateEventDataStore with TerminationProtectionEnabled=false.",
+        "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."
+      ]
     },
     {
-      "id": "V3", "kind": "attack", "provider": "aws", "variant_of": ["S1", "S4"],
+      "id": "V3",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S1",
+        "S4"
+      ],
       "title": "CloudTrail Lake event data store narrowed or its retention shortened (UpdateEventDataStore)",
-      "operations": ["cloudtrail.amazonaws.com:UpdateEventDataStore"],
-      "evidence_at_risk": ["Hypothesis: events excluded by the new AdvancedEventSelectors stop being ingested from the change onward", "Hypothesis: events older than the new RetentionPeriod (minimum 7 days per the API reference) become eligible for deletion earlier than before"],
-      "lookalikes": ["B8"],
-      "notes": ["CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."]
+      "operations": [
+        "cloudtrail.amazonaws.com:UpdateEventDataStore"
+      ],
+      "evidence_at_risk": [
+        "Hypothesis: events excluded by the new AdvancedEventSelectors stop being ingested from the change onward",
+        "Hypothesis: events older than the new RetentionPeriod (minimum 7 days per the API reference) become eligible for deletion earlier than before"
+      ],
+      "lookalikes": [
+        "B8"
+      ],
+      "notes": [
+        "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."
+      ]
     },
     {
-      "id": "V4", "kind": "attack", "provider": "aws", "variant_of": ["S2", "S4"],
+      "id": "V4",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S2",
+        "S4"
+      ],
       "title": "Trail log encryption impaired through its KMS key (UpdateTrail to an attacker-controlled key, then CloudTrail's access removed; or the current key's policy changed, the key disabled or its deletion scheduled)",
-      "operations": ["cloudtrail.amazonaws.com:UpdateTrail", "kms.amazonaws.com:PutKeyPolicy", "kms.amazonaws.com:DisableKey", "kms.amazonaws.com:ScheduleKeyDeletion"],
-      "evidence_at_risk": ["Hypothesis: once CloudTrail can no longer use the key, new log and digest files stop reaching the trail's bucket (the AWS pages read on 10 Dec 2026 document only that a trail cannot be saved with a disabled or pending-deletion key, not what delivery does afterwards; RQ0 measures it)", "Hypothesis: log and digest files already encrypted under the key cannot be read while it is disabled or pending deletion, because reading a file makes S3 call KMS Decrypt on the reader's behalf (CloudTrail User Guide, 'How AWS CloudTrail uses AWS KMS')", "After ScheduleKeyDeletion's waiting period (7-30 days, default 30) KMS deletes the key and all data encrypted under it is unrecoverable; CancelKeyDeletion within the period returns the key in the Disabled state (KMS API reference via botocore 1.44.22). The documented loss window for files encrypted under the key is therefore the waiting period; the measured one is an RQ0 output"],
-      "lookalikes": ["B9"],
-      "notes": ["Source of the technique: Unit 42, 'Blinding the Watchmen' (Y. Festinger, 9 Jun 2026; read 9 Dec 2026, a second fetch on 10 Dec 2026 was refused).", "A trail may use a KMS key from another account (CloudTrail User Guide, 'Updating a resource to use your KMS key'). If the key is the attacker's, the key-policy change, DisableKey or ScheduleKeyDeletion happen and are recorded in the attacker's account, not the victim's (PutKeyPolicy, DisableKey and ScheduleKeyDeletion are not cross-account operations per the KMS API reference). Our reading (unmeasured) is that the victim then sees UpdateTrail and at most CloudTrail's own denied KMS requests, since denied cross-account KMS requests are logged only in the caller's account (KMS Developer Guide); RQ0 records what actually appears. The three KMS operations listed here are the ones the victim records when the impaired key is in the victim account.", "Default logging: all four operations are management events, which trails log by default. A trail set to exclude AWS KMS events (ExcludeManagementEventSources = kms.amazonaws.com, set through PutEventSelectors, an S1 operation) drops every KMS event including these, and the KMS events missed while the exclusion was on cannot be recovered; Event history cannot exclude KMS events (KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail'; CloudTrail User Guide, 'Logging management events'; read 10 Dec 2026)."]
+      "operations": [
+        "cloudtrail.amazonaws.com:UpdateTrail",
+        "kms.amazonaws.com:PutKeyPolicy",
+        "kms.amazonaws.com:DisableKey",
+        "kms.amazonaws.com:ScheduleKeyDeletion"
+      ],
+      "evidence_at_risk": [
+        "Hypothesis: once CloudTrail can no longer use the key, new log and digest files stop reaching the trail's bucket (the AWS pages read on 10 Dec 2026 document only that a trail cannot be saved with a disabled or pending-deletion key, not what delivery does afterwards; RQ0 measures it)",
+        "Hypothesis: log and digest files already encrypted under the key cannot be read while it is disabled or pending deletion, because reading a file makes S3 call KMS Decrypt on the reader's behalf (CloudTrail User Guide, 'How AWS CloudTrail uses AWS KMS')",
+        "After ScheduleKeyDeletion's waiting period (7-30 days, default 30) KMS deletes the key and all data encrypted under it is unrecoverable; CancelKeyDeletion within the period returns the key in the Disabled state (KMS API reference via botocore 1.44.22). The documented loss window for files encrypted under the key is therefore the waiting period; the measured one is an RQ0 output"
+      ],
+      "lookalikes": [
+        "B9"
+      ],
+      "notes": [
+        "Source of the technique: Unit 42, 'Blinding the Watchmen' (Y. Festinger, 9 Jun 2026; read 9 Dec 2026, a second fetch on 10 Dec 2026 was refused).",
+        "A trail may use a KMS key from another account (CloudTrail User Guide, 'Updating a resource to use your KMS key'). If the key is the attacker's, the key-policy change, DisableKey or ScheduleKeyDeletion happen and are recorded in the attacker's account, not the victim's (PutKeyPolicy, DisableKey and ScheduleKeyDeletion are not cross-account operations per the KMS API reference). Our reading (unmeasured) is that the victim then sees UpdateTrail and at most CloudTrail's own denied KMS requests, since denied cross-account KMS requests are logged only in the caller's account (KMS Developer Guide); RQ0 records what actually appears. The three KMS operations listed here are the ones the victim records when the impaired key is in the victim account.",
+        "Default logging: all four operations are management events, which trails log by default. A trail set to exclude AWS KMS events (ExcludeManagementEventSources = kms.amazonaws.com, set through PutEventSelectors, an S1 operation) drops every KMS event including these, and the KMS events missed while the exclusion was on cannot be recovered; Event history cannot exclude KMS events (KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail'; CloudTrail User Guide, 'Logging management events'; read 10 Dec 2026)."
+      ]
     },
     {
-      "id": "V5", "kind": "attack", "provider": "aws", "variant_of": ["S2", "S4"],
+      "id": "V5",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S2",
+        "S4"
+      ],
       "title": "Trail log bucket emptied and deleted, or log files overwritten in place",
-      "operations": ["s3.amazonaws.com:DeleteObject", "s3.amazonaws.com:DeleteObjects", "s3.amazonaws.com:DeleteBucket", "s3.amazonaws.com:PutObject"],
-      "evidence_at_risk": ["Hypothesis: every log and digest file deleted from the bucket is lost unless a copy exists elsewhere (earlier object versions, Object Lock, replication, or an organisation trail's own bucket); RQ0 records which copies exist in each run", "DeleteBucket succeeds only after every object, object version and delete marker in the bucket is deleted (S3 API reference via botocore 1.44.22)", "Hypothesis: while the bucket does not exist, CloudTrail cannot deliver new log files to the trail's destination", "Hypothesis: an overwritten log file replaces the recorded events with attacker-chosen content; with log file integrity validation on (off by default per the UpdateTrail API reference), digest files let an investigator detect the change for the files they cover"],
-      "lookalikes": ["B10"],
-      "notes": ["Source of the technique: Unit 42, 'Blinding the Watchmen' (Y. Festinger, 9 Jun 2026; read 9 Dec 2026, a second fetch on 10 Dec 2026 was refused).", "Default logging: DeleteBucket is a bucket-level (management) operation, so trails and Event history record it by default. PutObject, DeleteObject and DeleteObjects are S3 data events, which are not logged by default; a DeleteObjects data event record includes a DeleteObject event for each deleted object (Amazon S3 User Guide, 'Amazon S3 CloudTrail events', read 10 Dec 2026). Without data events on the log bucket, CloudTrail records only DeleteBucket and nothing of an overwrite; S3 server access logs, where enabled, are another record of object-level requests.", "These operations are attacks only when the target bucket receives CloudTrail log or digest files; PutObject and DeleteObject on other buckets are routine and out of scope, so a detector must compare the bucket with the trail configuration.", "One scenario covers deletion and overwrite because the task that added it (task 61) groups them; the runbook (task 27) measures them as separate arms."]
+      "operations": [
+        "s3.amazonaws.com:DeleteObject",
+        "s3.amazonaws.com:DeleteObjects",
+        "s3.amazonaws.com:DeleteBucket",
+        "s3.amazonaws.com:PutObject"
+      ],
+      "evidence_at_risk": [
+        "Hypothesis: every log and digest file deleted from the bucket is lost unless a copy exists elsewhere (earlier object versions, Object Lock, replication, or an organisation trail's own bucket); RQ0 records which copies exist in each run",
+        "DeleteBucket succeeds only after every object, object version and delete marker in the bucket is deleted (S3 API reference via botocore 1.44.22)",
+        "Hypothesis: while the bucket does not exist, CloudTrail cannot deliver new log files to the trail's destination",
+        "Hypothesis: an overwritten log file replaces the recorded events with attacker-chosen content; with log file integrity validation on (off by default per the UpdateTrail API reference), digest files let an investigator detect the change for the files they cover"
+      ],
+      "lookalikes": [
+        "B10"
+      ],
+      "notes": [
+        "Source of the technique: Unit 42, 'Blinding the Watchmen' (Y. Festinger, 9 Jun 2026; read 9 Dec 2026, a second fetch on 10 Dec 2026 was refused).",
+        "Default logging: DeleteBucket is a bucket-level (management) operation, so trails and Event history record it by default. PutObject, DeleteObject and DeleteObjects are S3 data events, which are not logged by default; a DeleteObjects data event record includes a DeleteObject event for each deleted object (Amazon S3 User Guide, 'Amazon S3 CloudTrail events', read 10 Dec 2026). Without data events on the log bucket, CloudTrail records only DeleteBucket and nothing of an overwrite; S3 server access logs, where enabled, are another record of object-level requests.",
+        "These operations are attacks only when the target bucket receives CloudTrail log or digest files; PutObject and DeleteObject on other buckets are routine and out of scope, so a detector must compare the bucket with the trail configuration.",
+        "One scenario covers deletion and overwrite because the task that added it (task 61) groups them; the runbook (task 27) measures them as separate arms."
+      ]
     },
     {
-      "id": "V6", "kind": "attack", "provider": "aws", "variant_of": ["S1", "S2"],
+      "id": "V6",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S1",
+        "S2"
+      ],
       "title": "CloudTrail Lake integration channel's resource policy deleted, or replaced by one that drops a delivering source, so events from outside AWS stop reaching the event data store",
-      "operations": ["cloudtrail.amazonaws.com:DeleteResourcePolicy", "cloudtrail.amazonaws.com:PutResourcePolicy"],
-      "evidence_at_risk": ["Hypothesis: from the change onward, PutAuditEvents calls from principals the policy no longer names (partner accounts, other accounts of a custom integration) are refused, so their events stop reaching the channel's destination event data store. Basis: the channel policy 'defines which principal entities ... can call PutAuditEvents on the channel', and without a channel policy 'only the channel owner can call the PutAuditEvents API' (CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples' and 'Create a custom integration with the console'); the pages read on 10 Dec 2026 do not say what deleting the policy does, so RQ0 measures it", "Hypothesis: events already in the event data store are not affected", "Hypothesis: whether refused events are lost or delivered later depends on the source's retry behaviour, which RQ0 records per run"],
-      "lookalikes": ["B11"],
-      "notes": ["Only the channel target is an attack. DeleteResourcePolicy and PutResourcePolicy also act on event data stores and dashboards, whose policies grant query and dashboard-refresh actions (and, on an organisation event data store, the delegated administrator's actions), not PutAuditEvents; on those targets no events stop being ingested (our reading of the action lists on the resource-policy page). A detector has to look at the ResourceArn (channel/, eventdatastore/ or dashboard/).", "Source of the technique: R. Das, Abstract Security ASTRO blog, 31 Mar 2026 (read in full 10 Dec 2026), which names DeleteResourcePolicy and says it breaks cross-account delivery; the AWS pages read support that for channels only. PutResourcePolicy is added by our reasoning: replacing the channel policy with one that omits a source's principal has the same effect for that source as deleting it.", "Default logging: both operations are CloudTrail management events, which trails log by default (our reading; see aws_cloudtrail_event_type). The channel owner's own PutAuditEvents calls still succeed unless a policy denies the owner.", "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake, with a custom integration whose source is a second test account."]
+      "operations": [
+        "cloudtrail.amazonaws.com:DeleteResourcePolicy",
+        "cloudtrail.amazonaws.com:PutResourcePolicy"
+      ],
+      "evidence_at_risk": [
+        "Hypothesis: from the change onward, PutAuditEvents calls from principals the policy no longer names (partner accounts, other accounts of a custom integration) are refused, so their events stop reaching the channel's destination event data store. Basis: the channel policy 'defines which principal entities ... can call PutAuditEvents on the channel', and without a channel policy 'only the channel owner can call the PutAuditEvents API' (CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples' and 'Create a custom integration with the console'); the pages read on 10 Dec 2026 do not say what deleting the policy does, so RQ0 measures it",
+        "Hypothesis: events already in the event data store are not affected",
+        "Hypothesis: whether refused events are lost or delivered later depends on the source's retry behaviour, which RQ0 records per run"
+      ],
+      "lookalikes": [
+        "B11"
+      ],
+      "notes": [
+        "Only the channel target is an attack. DeleteResourcePolicy and PutResourcePolicy also act on event data stores and dashboards, whose policies grant query and dashboard-refresh actions (and, on an organisation event data store, the delegated administrator's actions), not PutAuditEvents; on those targets no events stop being ingested (our reading of the action lists on the resource-policy page). A detector has to look at the ResourceArn (channel/, eventdatastore/ or dashboard/).",
+        "Source of the technique: R. Das, Abstract Security ASTRO blog, 31 Mar 2026 (read in full 10 Dec 2026), which names DeleteResourcePolicy and says it breaks cross-account delivery; the AWS pages read support that for channels only. PutResourcePolicy is added by our reasoning: replacing the channel policy with one that omits a source's principal has the same effect for that source as deleting it.",
+        "Default logging: both operations are CloudTrail management events, which trails log by default (our reading; see aws_cloudtrail_event_type). The channel owner's own PutAuditEvents calls still succeed unless a policy denies the owner.",
+        "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake, with a custom integration whose source is a second test account."
+      ]
     },
     {
-      "id": "B1", "kind": "benign", "provider": "aws",
+      "id": "B1",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Routine selector update that keeps or widens coverage",
-      "operations": ["cloudtrail.amazonaws.com:PutEventSelectors"],
-      "distinguishing_features": ["New selectors are a superset of the old ones", "Change made by an infrastructure-as-code pipeline role"],
+      "operations": [
+        "cloudtrail.amazonaws.com:PutEventSelectors"
+      ],
+      "distinguishing_features": [
+        "New selectors are a superset of the old ones",
+        "Change made by an infrastructure-as-code pipeline role"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B2", "kind": "benign", "provider": "multi",
+      "id": "B2",
+      "kind": "benign",
+      "provider": "multi",
       "title": "Planned logging migration (new sink created before old one removed)",
-      "operations": ["cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail", "Microsoft.Insights/diagnosticSettings/delete"],
-      "distinguishing_features": ["Equivalent trail or diagnostic setting created shortly before the removal", "No gap in delivered events"],
+      "operations": [
+        "cloudtrail.amazonaws.com:DeleteTrail",
+        "cloudtrail.amazonaws.com:UpdateTrail",
+        "Microsoft.Insights/diagnosticSettings/delete"
+      ],
+      "distinguishing_features": [
+        "Equivalent trail or diagnostic setting created shortly before the removal",
+        "No gap in delivered events"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B3", "kind": "benign", "provider": "multi",
+      "id": "B3",
+      "kind": "benign",
+      "provider": "multi",
       "title": "Retention increased or cost-driven change that keeps the policy minimum",
-      "operations": ["logs.amazonaws.com:PutRetentionPolicy", "s3.amazonaws.com:PutBucketLifecycleConfiguration", "Microsoft.OperationalInsights/workspaces/write"],
-      "distinguishing_features": ["New retention is greater than or equal to the old one or the organisation's minimum"],
+      "operations": [
+        "logs.amazonaws.com:PutRetentionPolicy",
+        "s3.amazonaws.com:PutBucketLifecycleConfiguration",
+        "Microsoft.OperationalInsights/workspaces/write"
+      ],
+      "distinguishing_features": [
+        "New retention is greater than or equal to the old one or the organisation's minimum"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B4", "kind": "benign", "provider": "multi",
+      "id": "B4",
+      "kind": "benign",
+      "provider": "multi",
       "title": "Scheduled snapshot rotation by a backup policy",
-      "operations": ["ec2.amazonaws.com:DeleteSnapshot", "Microsoft.Compute/snapshots/delete"],
-      "distinguishing_features": ["Actor is the backup service (e.g. Data Lifecycle Manager, Azure Backup)", "A newer snapshot of the same volume exists"],
+      "operations": [
+        "ec2.amazonaws.com:DeleteSnapshot",
+        "Microsoft.Compute/snapshots/delete"
+      ],
+      "distinguishing_features": [
+        "Actor is the backup service (e.g. Data Lifecycle Manager, Azure Backup)",
+        "A newer snapshot of the same volume exists"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B5", "kind": "benign", "provider": "multi",
+      "id": "B5",
+      "kind": "benign",
+      "provider": "multi",
       "title": "Autoscaling scale-in or scheduled shutdown",
-      "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action"],
-      "distinguishing_features": ["Actor is the autoscaling service or a scheduler", "Instance belongs to a scaling group with matching policy"],
+      "operations": [
+        "ec2.amazonaws.com:TerminateInstances",
+        "ec2.amazonaws.com:StopInstances",
+        "Microsoft.Compute/virtualMachines/deallocate/action"
+      ],
+      "distinguishing_features": [
+        "Actor is the autoscaling service or a scheduler",
+        "Instance belongs to a scaling group with matching policy"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B6", "kind": "benign", "provider": "aws",
+      "id": "B6",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Lake ingestion paused for cost control or during a planned migration while other logging keeps recording",
-      "operations": ["cloudtrail.amazonaws.com:StopEventDataStoreIngestion"],
-      "distinguishing_features": ["A trail or another event data store records the same event categories throughout the pause", "StartEventDataStoreIngestion follows, or a change record names the pause", "Actor is an infrastructure-as-code or cost-management role"],
+      "operations": [
+        "cloudtrail.amazonaws.com:StopEventDataStoreIngestion"
+      ],
+      "distinguishing_features": [
+        "A trail or another event data store records the same event categories throughout the pause",
+        "StartEventDataStoreIngestion follows, or a change record names the pause",
+        "Actor is an infrastructure-as-code or cost-management role"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B7", "kind": "benign", "provider": "aws",
+      "id": "B7",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Planned retirement of an event data store after its events were migrated or a replacement exists",
-      "operations": ["cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:UpdateEventDataStore", "cloudtrail.amazonaws.com:DeleteEventDataStore"],
-      "distinguishing_features": ["A replacement store, trail or CloudWatch destination covering the same events exists before the deletion (AWS recommends migrating Lake data to CloudWatch; our unmeasured expectation is that such retirements become common)", "Change made by an infrastructure-as-code pipeline role under a change record"],
+      "operations": [
+        "cloudtrail.amazonaws.com:DisableFederation",
+        "cloudtrail.amazonaws.com:UpdateEventDataStore",
+        "cloudtrail.amazonaws.com:DeleteEventDataStore"
+      ],
+      "distinguishing_features": [
+        "A replacement store, trail or CloudWatch destination covering the same events exists before the deletion (AWS recommends migrating Lake data to CloudWatch; our unmeasured expectation is that such retirements become common)",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B8", "kind": "benign", "provider": "aws",
+      "id": "B8",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Routine event data store update that keeps or widens selectors and keeps or lengthens retention",
-      "operations": ["cloudtrail.amazonaws.com:UpdateEventDataStore"],
-      "distinguishing_features": ["New AdvancedEventSelectors are a superset of the old ones", "New RetentionPeriod is at least the old one or the organisation's minimum", "TerminationProtectionEnabled is not switched off"],
+      "operations": [
+        "cloudtrail.amazonaws.com:UpdateEventDataStore"
+      ],
+      "distinguishing_features": [
+        "New AdvancedEventSelectors are a superset of the old ones",
+        "New RetentionPeriod is at least the old one or the organisation's minimum",
+        "TerminationProtectionEnabled is not switched off"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B9", "kind": "benign", "provider": "aws",
+      "id": "B9",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Planned change of the trail's KMS key or key policy, or retirement of an old key, that keeps every retained log file readable",
-      "operations": ["cloudtrail.amazonaws.com:UpdateTrail", "kms.amazonaws.com:PutKeyPolicy", "kms.amazonaws.com:ScheduleKeyDeletion"],
-      "distinguishing_features": ["The new key is in the same account or organisation and its key policy lets CloudTrail encrypt and the log readers decrypt (CloudTrail checks the encrypt permission with GenerateDataKey when the trail is updated)", "A key-policy update keeps CloudTrail's permissions and the readers' decrypt permissions", "An old key is disabled or scheduled for deletion only after every log and digest file encrypted under it is past the retention period or re-encrypted", "Change made by an infrastructure-as-code pipeline role under a change record"],
+      "operations": [
+        "cloudtrail.amazonaws.com:UpdateTrail",
+        "kms.amazonaws.com:PutKeyPolicy",
+        "kms.amazonaws.com:ScheduleKeyDeletion"
+      ],
+      "distinguishing_features": [
+        "The new key is in the same account or organisation and its key policy lets CloudTrail encrypt and the log readers decrypt (CloudTrail checks the encrypt permission with GenerateDataKey when the trail is updated)",
+        "A key-policy update keeps CloudTrail's permissions and the readers' decrypt permissions",
+        "An old key is disabled or scheduled for deletion only after every log and digest file encrypted under it is past the retention period or re-encrypted",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B10", "kind": "benign", "provider": "aws",
+      "id": "B10",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Planned decommission of a log bucket after its log files were archived and every trail was moved to a new bucket",
-      "operations": ["s3.amazonaws.com:DeleteObject", "s3.amazonaws.com:DeleteObjects", "s3.amazonaws.com:DeleteBucket"],
-      "distinguishing_features": ["No trail names the bucket as its destination when the deletion starts (an UpdateTrail to the new bucket came first)", "Every deleted log and digest file has a retained copy elsewhere or is past the organisation's retention period", "Change made by an infrastructure-as-code or clean-up role under a change record"],
+      "operations": [
+        "s3.amazonaws.com:DeleteObject",
+        "s3.amazonaws.com:DeleteObjects",
+        "s3.amazonaws.com:DeleteBucket"
+      ],
+      "distinguishing_features": [
+        "No trail names the bucket as its destination when the deletion starts (an UpdateTrail to the new bucket came first)",
+        "Every deleted log and digest file has a retained copy elsewhere or is past the organisation's retention period",
+        "Change made by an infrastructure-as-code or clean-up role under a change record"
+      ],
       "lookalikes": []
     },
     {
-      "id": "B11", "kind": "benign", "provider": "aws",
+      "id": "B11",
+      "kind": "benign",
+      "provider": "aws",
       "title": "Resource policy deleted or replaced on an event data store or dashboard, or on a channel whose integration was retired or moved",
-      "operations": ["cloudtrail.amazonaws.com:DeleteResourcePolicy", "cloudtrail.amazonaws.com:PutResourcePolicy"],
-      "distinguishing_features": ["ResourceArn names an event data store or a dashboard: those policies grant query and dashboard-refresh actions, not PutAuditEvents, so no events stop being ingested (CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples')", "For a channel: the channel is deleted soon after, or a replacement channel with the same sources exists, or the new policy keeps every principal that delivered events in the preceding period", "Change made by an infrastructure-as-code pipeline role under a change record"],
+      "operations": [
+        "cloudtrail.amazonaws.com:DeleteResourcePolicy",
+        "cloudtrail.amazonaws.com:PutResourcePolicy"
+      ],
+      "distinguishing_features": [
+        "ResourceArn names an event data store or a dashboard: those policies grant query and dashboard-refresh actions, not PutAuditEvents, so no events stop being ingested (CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples')",
+        "For a channel: the channel is deleted soon after, or a replacement channel with the same sources exists, or the new policy keeps every principal that delivered events in the preceding period",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
       "lookalikes": []
     }
   ]

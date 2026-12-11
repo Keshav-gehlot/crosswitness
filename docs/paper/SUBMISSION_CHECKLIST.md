@@ -34,6 +34,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Title uses "Mitigating"; abstract within limit | ✅ |
 
 ## Page counts (latest first)
+- 11 Dec 2026 late evening, after the external-review fixes (Acknowledgments hidden): full 9, condensed 8, supplement 2; no overfull boxes or undefined references. Within limits.
 - 11 Dec 2026 evening, after the pipeline figure and the related-work rewording: full 8, condensed 8, supplement 2 (local pdflatex, TeX Live 2023 + texlive-publishers; no undefined references, no overfull boxes in the main paper). Within limits (full ≤11, condensed 7–8).
 - 11 Dec 2026, main after the sections were aligned with the implementation (tasks 28–46): full 8, condensed 7, supplement 2 (pdfinfo in the CI `paper` job, Ubuntu texlive-publishers; no undefined references). Limits: full ≤11, condensed ≤8 – both within, so no cut was needed. The PDFs are the job's `paper-pdfs` artifact; the PDFs committed in docs/paper/ are older.
 - 11 Dec 2026, PR #1 branch commit 162fa8a (task 19): full 7, condensed 7 (pdfinfo; pdflatex + bibtex, TeX Live 2023 with IEEEtran from texlive-publishers). The same toolchain gives 6 and 6 for the branch before this change (bdb376a), so the Dhooghe paragraph and the \longonly comparison table add one page to each build. Limits: full ≤11, condensed ≤8 – both within.
