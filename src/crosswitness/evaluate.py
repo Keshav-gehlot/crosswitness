@@ -1,0 +1,386 @@
+"""Evaluation harness (tasks 14 and 36): one command regenerates every table and figure.
+
+    python -m crosswitness.evaluate run RESULTS_DIR OUT_DIR     # tables + figures from a results directory
+    python -m crosswitness.evaluate synth RESULTS_DIR            # write a SYNTHETIC results directory
+
+A results directory holds:
+
+* ``meta.json`` – {"provenance": "measured" | "synthetic", "note": str, "budget_per_alert": float,
+  "budgets": [float, ...], "tedd_threshold": float, "copy_cost": float, "copy_duration_s": float}
+* ``graph.json`` – the evidence dependency graph (see :mod:`crosswitness.graph`)
+* ``runs.jsonl`` – one scenario run per line: scenario, label ("attack" | "benign"), config, signals,
+  event (CloudEvent fields, ISO time) and markers. Each marker: id, source, lost (bool: the original
+  ended deleted / not collected / not recovered), deadline_s (seconds after the event by which a
+  read-only copy still obtained it, null if no copy could), witness (source name or null),
+  witness_survives (bool), integrity_verified (bool or null), complete (bool), independence_group.
+
+For every attack run and every defence, the harness works out which markers survive (original, a
+witness, or a vault copy VEPA finished before the marker's deadline), scores the run with ECAL, and
+compares defences in evidence-survived terms. The budget is per alert, so a defence that alerts on
+everything preserves at least as much as one that ranks; what ranking saves is the copy cost spent on
+benign changes, reported as ``copy_cost_benign`` next to coverage. Read the two together. Defences: no response; each pinned baseline rule with
+its shipped response (alert only) and with VEPA started at the rule's alert time; TEDD + VEPA. Alert
+counts are reported separately as detection rates.
+
+If the provenance is "synthetic", every output carries "SYNTHETIC – not a measured result". The
+figure/table → function map is ``OUTPUTS`` and is written to ``OUT_DIR/MANIFEST.md``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import random
+import sys
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from pathlib import Path
+from statistics import fmean
+
+from . import stats, vepa
+from .baseline_engine import APPROXIMATIONS, BaselineEngine
+from .ecal import Recovery, profile
+from .graph import EvidenceGraph, dump, load as load_graph
+from .schema import CloudEvent
+from .synthetic import SYNTHETIC_STAMP, synthetic_graph, synthetic_runs
+from .tedd import TEDD
+
+OUTPUTS = {
+    "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
+    "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
+    "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: coverage difference, Cliff's delta, Holm-adjusted p",
+    "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum",
+    "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
+    "fig_coverage.png": "fig_coverage – coverage per defence (needs matplotlib)",
+    "fig_budget.png": "fig_budget – coverage against budget (needs matplotlib)",
+}
+
+
+class EvalError(ValueError):
+    pass
+
+
+# --- loading ---------------------------------------------------------------------------------------
+
+def _event(d: dict) -> CloudEvent:
+    return CloudEvent(**{**d, "timestamp": datetime.fromisoformat(d["timestamp"])})
+
+
+def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
+    p = Path(path)
+    meta = json.loads((p / "meta.json").read_text(encoding="utf-8"))
+    if meta.get("provenance") not in ("measured", "synthetic"):
+        raise EvalError("meta.json provenance must be 'measured' or 'synthetic'")
+    g = load_graph(p / "graph.json")
+    if (meta["provenance"] == "synthetic") != g.synthetic:
+        raise EvalError("meta.json and graph.json disagree on provenance")
+    runs = []
+    for line in (p / "runs.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            r = json.loads(line)
+            r["event"] = _event(r["event"])
+            if r["label"] not in ("attack", "benign"):
+                raise EvalError(f"bad label {r['label']!r}")
+            runs.append(r)
+    if not runs:
+        raise EvalError("no runs")
+    return meta, g, runs
+
+
+def write_synthetic(path, seed: int = 3, runs_per_scenario: int = 12) -> None:
+    """A complete SYNTHETIC results directory: invented graph, runs and marker outcomes."""
+    p = Path(path)
+    p.mkdir(parents=True, exist_ok=True)
+    g = synthetic_graph(seed=seed)
+    rng = random.Random(seed)
+    lines = []
+    for run in synthetic_runs(runs_per_scenario=runs_per_scenario, seed=seed + 1):
+        risk = {r.source: r for r in g.at_risk(run.event.operation, run.config, run.event.timestamp)}
+        markers = []
+        for src, ids in run.markers.items():
+            r = risk.get(src)
+            for mid in ids:
+                lost = run.label == "attack" and r is not None and rng.random() < r.p_loss
+                dl = (r.deadline - run.event.timestamp).total_seconds() if r else None
+                wit = r.witnesses[0] if (r and r.witnesses) else None
+                markers.append({"id": mid, "source": src, "lost": lost,
+                                "deadline_s": (dl + rng.uniform(0, 600)) if (lost and dl) else (None if lost else dl),
+                                "witness": wit, "witness_survives": bool(wit) and rng.random() < 0.4,
+                                "integrity_verified": True if src.startswith("aws:cloudtrail") else None,
+                                "complete": rng.random() < 0.95, "independence_group": src})
+        ev = asdict(run.event)
+        ev["timestamp"] = run.event.timestamp.isoformat()
+        if run.event.operation.endswith(":DeleteBucket"):
+            ev["attributes"]["isTrailLogBucket"] = True
+        lines.append(json.dumps({"scenario": run.scenario, "label": run.label, "config": run.config,
+                                 "signals": list(run.signals), "event": ev, "markers": markers}))
+    (p / "runs.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (p / "graph.json").write_text(json.dumps(dump(g), indent=1), encoding="utf-8")
+    meta = {"provenance": "synthetic", "note": f"{SYNTHETIC_STAMP}. Generated by crosswitness.evaluate synth (seed {seed}).",
+            "budget_per_alert": 3.0, "budgets": [0, 1, 2, 3, 5, 8], "tedd_threshold": 0.5,
+            "copy_cost": 1.0, "copy_duration_s": 30.0}
+    (p / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+
+
+# --- one run under one defence ---------------------------------------------------------------------
+
+def _copies(g: EvidenceGraph, run: dict, start: datetime, meta: dict) -> list:
+    ev = run["event"]
+    risk = g.at_risk(ev.operation, run["config"], ev.timestamp)
+    by_src: dict[str, list[str]] = {}
+    for m in run["markers"]:
+        by_src.setdefault(m["source"], []).append(m["id"])
+    return vepa.copies_from_risk(risk, by_src, start, cost_of=lambda s: meta["copy_cost"],
+                                 duration_of=lambda s: meta["copy_duration_s"])
+
+
+def preserved(g: EvidenceGraph, run: dict, start: datetime | None, budget: float, meta: dict) -> dict:
+    """Marker id -> time its vault copy finished, for VEPA started at ``start`` (None = no response)."""
+    if start is None or budget <= 0:
+        return {}
+    plan = vepa.greedy(_copies(g, run, start, meta), start, budget)
+    t, out = start, {}
+    ev_t = run["event"].timestamp
+    deadline = {m["id"]: m["deadline_s"] for m in run["markers"]}
+    for c in plan.copies:
+        t = t + timedelta(seconds=c.duration_s)
+        for mid in c.markers:
+            d = deadline[mid]
+            if d is not None and t <= ev_t + timedelta(seconds=d):
+                out[mid] = t
+    return out
+
+
+def run_profile(run: dict, vault: dict):
+    ev_t = run["event"].timestamp
+    recs = []
+    for m in run["markers"]:
+        if not m["lost"]:
+            recs.append(Recovery(m["id"], m["source"], "original", m["independence_group"],
+                                 m.get("integrity_verified"), m.get("complete", True)))
+        if m.get("witness") and m.get("witness_survives"):
+            recs.append(Recovery(m["id"], m["witness"], "witness", m["witness"], None, True))
+        if m["id"] in vault:
+            recs.append(Recovery(m["id"], "vault:" + m["source"], "vault", m["independence_group"],
+                                 True, m.get("complete", True), vault[m["id"]]))
+    return profile([m["id"] for m in run["markers"]], recs, ev_t)
+
+
+# --- the evaluation --------------------------------------------------------------------------------
+
+def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
+    eng = BaselineEngine()
+    tedd = TEDD(g)
+    tau, B = meta["tedd_threshold"], meta["budget_per_alert"]
+    alerts = eng.run([r["event"] for r in runs])
+    first: dict[tuple, datetime] = {}
+    for a in alerts:
+        k = (a.rule, id(a.event))
+        first[k] = min(first.get(k, a.time), a.time)
+    dets = {id(r["event"]): tedd.score(r["event"], r["config"], r["signals"]) for r in runs}
+
+    def alert_time(det: str, r: dict):
+        if det == "TEDD":
+            d = dets[id(r["event"])]
+            return r["event"].timestamp if d.score >= tau else None
+        return first.get((det, id(r["event"])))
+
+    detectors = ["TEDD"] + eng.keys
+    detection = []
+    for det in detectors:
+        row = {"detector": det}
+        for lab in ("attack", "benign"):
+            rs = [r for r in runs if r["label"] == lab]
+            k = sum(alert_time(det, r) is not None for r in rs)
+            lo, hi = stats.wilson(k, len(rs))
+            row.update({f"{lab}_alerted": k, f"{lab}_runs": len(rs), f"{lab}_rate": k / len(rs),
+                        f"{lab}_ci_low": lo, f"{lab}_ci_high": hi})
+        detection.append(row)
+
+    attacks = [r for r in runs if r["label"] == "attack"]
+    defences = {"no response": lambda r: None, "TEDD+VEPA": lambda r: alert_time("TEDD", r)}
+    for k in eng.keys:
+        defences[f"{k}+VEPA"] = (lambda kk: lambda r: alert_time(kk, r))(k)
+    cov: dict[str, list[float]] = {}
+    ecal_rows = []
+    benign = [r for r in runs if r["label"] == "benign"]
+
+    def spent(r, start):
+        if start is None or B <= 0:
+            return 0.0
+        return vepa.greedy(_copies(g, r, start, meta), start, B).cost
+
+    for name, when in defences.items():
+        profs = [run_profile(r, preserved(g, r, when(r), B, meta)) for r in attacks]
+        cost_attack = sum(spent(r, when(r)) for r in attacks)
+        cost_benign = sum(spent(r, when(r)) for r in benign)
+        cov[name] = [p.coverage for p in profs]
+        iv = stats.bootstrap_ci(cov[name], resamples=2000)
+        mean_or_none = lambda xs: fmean(xs) if xs else None
+        ecal_rows.append({
+            "defence": name, "runs": len(profs), "coverage": iv.estimate, "coverage_ci_low": iv.low,
+            "coverage_ci_high": iv.high,
+            "integrity": mean_or_none([p.integrity for p in profs if p.integrity is not None]),
+            "completeness": mean_or_none([p.completeness for p in profs if p.completeness is not None]),
+            "corroboration": mean_or_none([p.corroboration for p in profs if p.corroboration is not None]),
+            "preserved_markers": sum(len(p.time_to_preservation_s) for p in profs),
+            "median_time_to_preservation_s": mean_or_none(
+                [p.median_time_to_preservation_s for p in profs if p.median_time_to_preservation_s is not None]),
+            "copy_cost_attack": cost_attack, "copy_cost_benign": cost_benign,
+        })
+    # alert-only responses preserve nothing: identical to "no response" by construction of ECAL
+    for k in eng.keys:
+        ecal_rows.append(dict(ecal_rows[0], defence=f"{k} (alert only)", copy_cost_attack=0.0, copy_cost_benign=0.0))
+
+    effects, pvals = [], {}
+    for k in eng.keys:
+        a, b = cov["TEDD+VEPA"], cov[f"{k}+VEPA"]
+        d = stats.bootstrap_diff_ci(a, b, resamples=2000)
+        pvals[k] = stats.permutation_pvalue(a, b, resamples=2000)
+        effects.append({"baseline": f"{k}+VEPA", "coverage_diff": d.estimate, "diff_ci_low": d.low,
+                        "diff_ci_high": d.high, "cliffs_delta": stats.cliffs_delta(a, b),
+                        "magnitude": stats.cliffs_magnitude(stats.cliffs_delta(a, b)), "p": pvals[k]})
+    adj = stats.holm(pvals)
+    for e in effects:
+        e["p_holm"] = adj[e["baseline"].removesuffix("+VEPA")]
+
+    gaps = []
+    for r in attacks:
+        start = r["event"].timestamp
+        cs = _copies(g, r, start, meta)
+        if not cs or len(cs) > vepa.MAX_EXACT:
+            continue
+        opt = vepa.exact(cs, start, B)
+        if opt.value > 0:
+            gaps.append({"greedy": vepa.optimality_gap(vepa.greedy(cs, start, B), opt),
+                         "edf": vepa.optimality_gap(vepa.edf(cs, start, B), opt)})
+    gap_rows = [{"planner": p, "instances": len(gaps),
+                 "mean_gap": fmean(x[p] for x in gaps) if gaps else None,
+                 "max_gap": max((x[p] for x in gaps), default=None)} for p in ("greedy", "edf")]
+
+    budget_rows = []
+    for b in meta.get("budgets", [B]):
+        c = [run_profile(r, preserved(g, r, alert_time("TEDD", r), b, meta)).coverage for r in attacks]
+        iv = stats.bootstrap_ci(c, resamples=2000)
+        budget_rows.append({"budget": b, "coverage": iv.estimate, "ci_low": iv.low, "ci_high": iv.high})
+
+    return {"detection": detection, "ecal": ecal_rows, "effects": effects, "vepa_gap": gap_rows,
+            "budget": budget_rows, "tedd_rule_version": tedd.rules.version}
+
+
+# --- writing ---------------------------------------------------------------------------------------
+
+def _fmt(v):
+    if v is None:
+        return "–"
+    if isinstance(v, float):
+        return f"{v:.3f}"
+    return str(v)
+
+
+def _write_table(out: Path, name: str, rows: list[dict], caption: str, stamp: str | None, tex: bool = True):
+    cols = list(rows[0]) if rows else []
+    with open(out / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
+        if stamp:
+            f.write(f"# {stamp}\n")
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+    if tex:
+        esc = lambda s: str(s).replace("_", r"\_").replace("%", r"\%").replace("&", r"\&")
+        cap = esc(caption) + (f" \\textbf{{{esc(stamp)}.}}" if stamp else "")
+        lines = [r"\begin{table}[t]", rf"\caption{{{cap}}}\label{{tab:{name}}}", r"\centering\footnotesize",
+                 rf"\begin{{tabular}}{{@{{}}{'l' * len(cols)}@{{}}}}", r"\toprule",
+                 " & ".join(esc(c) for c in cols) + r"\\", r"\midrule"]
+        lines += [" & ".join(esc(_fmt(r[c])) for c in cols) + r"\\" for r in rows]
+        lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+        (out / f"{name}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _figures(out: Path, res: dict, stamp: str | None) -> list[str]:
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return []
+    made = []
+    rows = [r for r in res["ecal"] if "alert only" not in r["defence"]]
+    rows.sort(key=lambda r: r["coverage"])
+    fig, ax = plt.subplots(figsize=(6, 0.28 * len(rows) + 1.2))
+    y = range(len(rows))
+    ax.barh(list(y), [r["coverage"] for r in rows], color="#4C72B0",
+            xerr=[[r["coverage"] - r["coverage_ci_low"] for r in rows],
+                  [r["coverage_ci_high"] - r["coverage"] for r in rows]])
+    ax.set_yticks(list(y), [r["defence"] for r in rows], fontsize=7)
+    ax.set_xlabel("ECAL coverage (attack runs, 95% CI)")
+    ax.set_xlim(0, 1)
+    if stamp:
+        ax.set_title(stamp, color="#C44E52", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out / "fig_coverage.png", dpi=300)
+    plt.close(fig)
+    made.append("fig_coverage.png")
+    b = res["budget"]
+    fig, ax = plt.subplots(figsize=(4.5, 3))
+    ax.errorbar([r["budget"] for r in b], [r["coverage"] for r in b],
+                yerr=[[r["coverage"] - r["ci_low"] for r in b], [r["ci_high"] - r["coverage"] for r in b]],
+                marker="o", color="#4C72B0", capsize=3)
+    ax.set_xlabel("Budget per alert (copy units)")
+    ax.set_ylabel("ECAL coverage, TEDD+VEPA")
+    ax.set_ylim(0, 1)
+    if stamp:
+        ax.set_title(stamp, color="#C44E52", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out / "fig_budget.png", dpi=300)
+    plt.close(fig)
+    made.append("fig_budget.png")
+    return made
+
+
+def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = SYNTHETIC_STAMP if provenance == "synthetic" else None
+    _write_table(out, "table_detection", res["detection"], "Alert rates on attack and benign runs (Wilson 95% CIs).", stamp)
+    _write_table(out, "table_ecal", res["ecal"], "ECAL profile per defence over attack runs (bootstrap 95% CIs).", stamp)
+    _write_table(out, "table_effects", res["effects"],
+                 "TEDD+VEPA against each baseline with VEPA: coverage difference, Cliff's delta, Holm-adjusted p.", stamp)
+    _write_table(out, "table_vepa_gap", res["vepa_gap"], "VEPA planners' optimality gap against the exact optimum.", stamp)
+    _write_table(out, "table_budget", res["budget"], "TEDD+VEPA coverage per budget.", stamp, tex=False)
+    figs = _figures(out, res, stamp)
+    manifest = ["# Evaluation outputs", "", f"Provenance: **{provenance}**. {note}".strip(),
+                f"TEDD rule set: {res['tedd_rule_version']}.", "",
+                "| Output | Made by |", "|---|---|"] + [f"| {k} | {v} |" for k, v in OUTPUTS.items()]
+    manifest += ["", "Baseline approximations:", ""] + [f"- {k}: {v}" for k, v in APPROXIMATIONS.items()]
+    if not figs:
+        manifest += ["", "Figures not made: matplotlib is not installed."]
+    if stamp:
+        manifest.insert(0, f"**{stamp}**\n")
+    (out / "MANIFEST.md").write_text("\n".join(manifest) + "\n", encoding="utf-8")
+    return sorted(p.name for p in out.iterdir())
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m crosswitness.evaluate")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("results")
+    r.add_argument("out")
+    s = sub.add_parser("synth")
+    s.add_argument("results")
+    s.add_argument("--seed", type=int, default=3)
+    a = ap.parse_args(argv)
+    if a.cmd == "synth":
+        write_synthetic(a.results, seed=a.seed)
+        print(f"wrote SYNTHETIC results to {a.results}")
+        return 0
+    meta, g, runs = load_results(a.results)
+    files = write_outputs(evaluate(meta, g, runs), a.out, meta["provenance"], meta.get("note", ""))
+    print(("SYNTHETIC – " if meta["provenance"] == "synthetic" else "") + f"wrote {len(files)} files to {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
