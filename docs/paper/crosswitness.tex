@@ -247,6 +247,9 @@ CROSSWITNESS & AWS, Azure & Isolated test accounts; sample size fixed in advance
 \section{Conclusion}
 CROSSWITNESS treats cloud log impairment as an evidence-loss problem rather than an alerting problem. For RQ0, it defines how to measure what each operation destroys, how fast and what survives, \TBM{with the measured answer}. For RQ1, it ranks events by measured evidence at risk, \TBM{with TEDD's separation of attack and look-alike runs against the pinned rules}. For RQ2, it preserves evidence read-only inside the measured windows, \TBM{with the coverage and cost against budget}. For RQ3, \TBM{the cost of each component}. The measurement campaign in isolated accounts is the next step.
 
+% Acknowledgments hidden for the 12 Dec 2026 guide draft at Keshav's request.
+% RESTORE BEFORE SUBMISSION: IEEE requires the AI-use disclosure, funding and COI statements.
+\iffalse
 \ifCLASSOPTIONcompsoc
 \section*{Acknowledgments}
 \else
@@ -255,6 +258,7 @@ CROSSWITNESS treats cloud log impairment as an evidence-loss problem rather than
 \textbf{Use of AI-generated content.} Claude (Anthropic) was used to draft the text of every section of this manuscript from the author's project notes, to search and summarise the literature, and to write most of the CROSSWITNESS code, tests, runbooks and Terraform. The author directed the work, reviewed and edited all of it, and takes responsibility for all content. \KG{confirm and adjust before submission.}
 
 \textbf{Funding and competing interests.} This work received no external funding. The author declares no conflicts of interest.
+\fi
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

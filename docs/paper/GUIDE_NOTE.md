@@ -17,6 +17,4 @@
 ## Open items on my side
 Author block and e-mail, the experiment pre-registration freeze, reading two Springer papers through the SRM library, a similarity check through SRMIST before submission, and rewriting the introduction and conclusion in my own words.
 
-AI use is disclosed in the Acknowledgments, as IEEE requires.
-
 Code and documents: github.com/Keshav-gehlot/crosswitness
