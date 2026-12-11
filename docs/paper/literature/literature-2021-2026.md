@@ -20,7 +20,7 @@ Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in 
 
 | ★ | Year | Paper | Venue | ID |
 |---|---|---|---|---|
-| ★★ | 2026 | Y. Park, M. Kim, T. Kim, J. Lee, D. Jeong, "A forensic investigation framework for desktop-as-a-service in cloud environments" (journal and SSRN-preprint abstracts read 9 and 11 Dec; full text unread, task 64; no anti-forensic attacker in either abstract) | FSI: Digital Investigation 58; preprint SSRN 10.2139/ssrn.6249338 | 10.1016/j.fsidi.2026.302146 |
+| ★★ | 2026 | Y. Park, M. Kim, T. Kim, J. Lee, D. Jeong, "A forensic investigation framework for desktop-as-a-service in cloud environments" (read in full 11 Dec 2026 from the published PDF: five-layer evidence model, DaaS attribution; no anti-forensic attacker; kill criterion not met; reading-notes-2026-12-11.md §10) | FSI: Digital Investigation 58; preprint SSRN 10.2139/ssrn.6249338 | 10.1016/j.fsidi.2026.302146 |
 | ★★ | 2026 | N. Padghan, T. Kalariya, P. Mahadik, S. Abhale, "TraceForge: Evidence-Driven Incident Reconstruction and Forensic Gap Detection" (abstract read 11 Dec; endpoint artifacts, hash-chained custody record, expected-vs-observed evidence gaps, no results; does not meet the kill criterion) | Zenodo preprint | 10.5281/zenodo.24977817 |
 | ★ | 2026 | B. Nadeem, Noor ul ain, "AWS Cloud Security Detection: A Comparative Evaluation of Rule-Based and Machine Learning Methods" (abstract read 11 Dec; synthetic-data caution, no log impairment) | Zenodo preprint | 10.5281/zenodo.22237447 |
 | ★★ | 2026 | P. Sanda, D. Pawar, R. Vedala, K. Shrivas, "A Comprehensive Workflow for Cloud Forensics" | IFIP AICT (Springer) | 10.1007/978-3-032-09802-3_9 |
