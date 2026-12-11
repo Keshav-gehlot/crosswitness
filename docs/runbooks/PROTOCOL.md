@@ -1,0 +1,113 @@
+# RQ0 measurement protocol (task 6)
+
+How every RQ0 trial is run, observed, classified and recorded. The per-scenario runbooks in this folder
+(`S1.md` … `S8.md`, `V1.md` … `V6.md`, `B1.md` … `B11.md`) give the operation-specific steps and refer
+back to the sections here as **P1–P10**. Nothing here has been run yet; the campaign is queue task 9.
+Commands are written for AWS CLI v2 and Azure CLI 2.x; check every flag against `--help` on the
+first pilot run and record the CLI versions.
+
+## P1. Preconditions (every session)
+1. The accounts are the isolated test accounts named in `allowed_account_ids` /
+   `allowed_subscription_ids`; `terraform plan` in `infra/aws` or `infra/azure` passes its isolation
+   guard. **If the guard fails, stop.**
+2. The experiment plan is frozen (`docs/paper/EXPERIMENT_PLAN.md`, task 52) and its commit is recorded
+   in the session log.
+3. The baseline is deployed and unchanged: `terraform plan` shows no changes.
+4. The measurement host's clock is NTP-synchronised; record `chronyc tracking` (or `w32tm /query
+   /status`) at the start and end of the session (assumption A2).
+5. A new custody log is opened for the session (`crosswitness.custody.CustodyLog`), and its head hash
+   from the previous session is copied into the vault (anchor).
+6. Three identities are configured and named in the session log: the **operator** (runs the scenario
+   operation, holds exactly the threat model's §2 permissions for it), the **reader** (the defender's
+   read-only role) and the **vault writer**. Observation commands run only as the reader.
+
+## P2. Marker workload
+Every trial uses ground-truth markers: actions whose every record carries a unique id
+`cw-<trial>-<n>`.
+- **AWS management marker** (logged by default): `aws s3api put-bucket-tagging --bucket <marker-bucket>
+  --tagging 'TagSet=[{Key=cwmarker,Value=<id>}]'`.
+- **AWS data marker** (logged only where data events are enabled): `aws s3api put-object --bucket
+  <marker-bucket> --key markers/<id> --body /dev/null`.
+- **Azure marker** (Activity Log): `az tag update --resource-id <marker-rg-id> --operation Merge --tags
+  cwmarker=<id>`.
+
+Markers run every 60 s from t0 − 10 min to t0 + 60 min, then every 15 min to the horizon. Markers
+before t0 test what the operation removes from the past; markers after t0 test what stops being
+collected. The marker bucket and marker resource group are part of the baseline and are never the
+target of an operation.
+
+## P3. Timing points
+t0 is the provider event time of the scenario operation (from the record the reader finds, not the
+operator's clock). Each evidence source is queried at offsets
+
+    −5 min, +0, +5 min, +15 min, +30 min, +1 h, +2 h, +6 h, +24 h
+
+and, where a runbook says so, at its extra offsets (retention expiry, KMS and Lake waiting periods).
+The **horizon** is the last offset. CloudTrail delivers log files typically within minutes but without
+a guarantee, so the +5 and +15 min points separate *delayed* from *not collected*.
+
+## P4. Evidence states
+For each (marker, source, offset) the reader records one state:
+
+| State | Rule |
+|---|---|
+| not generated | the provider produced no record of the marker in any source, including the control runs (P5) |
+| not collected | the record exists in another source, but never appears in this source by the horizon although it appears there in every control run within the control's maximum delay |
+| delayed | not retrievable at this offset, retrievable at a later one |
+| deleted | retrievable here at an earlier offset, not retrievable now |
+| inaccessible | the source shows it exists (listing, metadata) but the reader cannot retrieve its content (e.g. KMS decrypt refused) |
+| not recovered | lost, and no listed recovery method (runbook "Observations") retrieved it by the horizon |
+| surviving | retrievable here, or (for the survivor set) in another source |
+
+The **observed recovery window** w for a lost marker is the last offset at which a listed read-only
+recovery method still retrieved it. Only read-only methods count; restoring configuration is clean-up,
+not recovery.
+
+## P5. Control runs and non-determinism
+Each scenario's trials are interleaved with **control runs**: the same marker workload and queries,
+without the operation. Following Dhooghe et al. (DSN 2026), a marker's absence in a trial counts as an
+effect of the operation only if the marker appears in the union of the control runs within the same
+time window. Azure sometimes writes separate BeginRequest and EndRequest records (or only one) for an
+operation; Dhooghe et al. kept the first record per `operationId`. The Azure runbooks record which
+records were observed per run and keep the first per `operationId` for timing.
+
+## P6. Design and sample size
+- Cells: scenario operation × configuration κ × evidence source. Benign look-alikes run the same
+  number of trials as their attack.
+- Timing pilot: 3 trials per cell, used only to size the main campaign and fix the offsets.
+- Main campaign: n trials per cell, fixed before data collection in the pre-registration. For a 95%
+  Wilson half-width ≤ 0.15 at p = 0.5, n = 39 (`crosswitness.stats.wilson_trials_needed(0.15)`); the
+  paper's "about 43" is the Wald figure (queue task 29 fixes the sentence).
+- Order of scenarios within a session is randomised (seeded; seed in the session log). Region, time
+  and CLI and provider API versions are recorded per trial.
+
+## P7. Custody
+Every query result (raw JSON, log file, query output) is saved under `raw/<trial>/` in the vault and
+appended to the custody log with the reader's identity, the command, the source and the SHA-256 of the
+saved bytes. Raw data never goes into git.
+
+## P8. Stop conditions (every runbook adds its own)
+Stop the session, record why, and run clean-up if any of these happens:
+1. An action touches a resource or account outside the isolated test account.
+2. The isolation guard, the reader's read-only check, or the custody log's `verify()` fails.
+3. Spend exceeds the session's budget cap (set in the session log; AWS Budgets / Azure cost alert).
+4. The marker workload fails three times in a row, or the operation returns an error not listed in the
+   runbook.
+5. Anything resembling a provider vulnerability appears: stop, preserve the evidence, and follow
+   `docs/paper/LEGAL_NOTES.md` (coordinated disclosure, task 55) before any further run.
+
+## P9. Clean-up (every runbook adds its own)
+1. Restore the configuration the operation changed, with the operator identity, using the runbook's
+   commands; then `terraform plan` must show no changes.
+2. Delete markers older than the session (bucket objects, tags) only after their records are in the
+   vault.
+3. Close the custody log, verify it, and store its head hash in the vault.
+
+## P10. Recording results
+Each trial writes, for `crosswitness.evaluate` and `crosswitness.graph.from_trials`:
+- one `Trial(operation, config, source, lost, recovery_window_s, measured_on)` per (operation, κ,
+  source) – `lost` true when the source's markers ended *deleted*, *not collected* or *not recovered*;
+- one line of `runs.jsonl` with the event as normalised (`crosswitness.normalise`), the signals the
+  look-alike checks found (`crosswitness.tedd`), and every marker's id, source, `lost`, `deadline_s`,
+  witness, `witness_survives`, `integrity_verified`, `complete` and independence group.
+`meta.json` carries `"provenance": "measured"`. The format is in `src/crosswitness/evaluate.py`.
