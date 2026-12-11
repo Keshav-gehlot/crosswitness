@@ -255,10 +255,10 @@ data "aws_ssm_parameter" "al2023" {
 }
 
 resource "aws_instance" "workload" {
-  count                  = var.create_instance ? 1 : 0
-  ami                    = data.aws_ssm_parameter.al2023[0].value
-  instance_type          = "t3.micro"
-  availability_zone      = data.aws_availability_zones.available.names[0]
+  count             = var.create_instance ? 1 : 0
+  ami               = data.aws_ssm_parameter.al2023[0].value
+  instance_type     = "t3.micro"
+  availability_zone = data.aws_availability_zones.available.names[0]
   metadata_options {
     http_tokens = "required"
   }
