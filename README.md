@@ -13,6 +13,25 @@ detection) → VEPA (read-only, budgeted evidence acquisition) → ECAL (evidenc
   resource policy) and benign look-alikes B1–B11, plus the CloudTrail event type (management = logged by default, data = not) of every AWS
   operation. The "evidence at risk" entries are hypotheses until measured; no measured results exist yet.
 - `src/crosswitness/normalise.py` — raw CloudTrail and Azure Activity Log records → `CloudEvent`.
+- `src/crosswitness/custody.py` — append-only custody log, SHA-256 hash chain, `verify()` (anchor the head hash to catch truncation).
+- `src/crosswitness/graph.py` — evidence dependency graph: loss arcs (o, κ, e, w, p̂, I) and witness arcs, built from RQ0 trials.
+- `src/crosswitness/tedd.py` + `data/tedd_rules.json` — TEDD v1: score = Σ value(e)·p̂·ρ(o), look-alike signals discount risk but never clear it.
+- `src/crosswitness/vepa.py` — VEPA v1: read-only, budgeted copy planner (greedy, EDF, exact for the optimality gap); simulation only.
+- `src/crosswitness/ecal.py` — ECAL profile: coverage, integrity, completeness, corroboration, time to preservation.
+- `src/crosswitness/baseline_engine.py` — runs the 16 pinned rules (Elastic, Sigma, Sentinel, GuardDuty) plus ANY / ANY-SUCCESS.
+- `src/crosswitness/stats.py` — Wilson and bootstrap 95% intervals, Newcombe risk difference, Cliff's delta, permutation test, Holm.
+- `src/crosswitness/evaluate.py` — regenerates every table and figure from a results directory (see below).
+- `src/crosswitness/synthetic.py` — SYNTHETIC inputs for testing only; never cite a number made from them.
+- `infra/aws`, `infra/azure` — Terraform baselines for isolated test accounts; CI runs `terraform validate` only, and a precondition refuses any account not listed.
+
+## Regenerate the paper's tables and figures
+```
+python -m crosswitness.evaluate run RESULTS_DIR OUT_DIR     # from measured (or synthetic) results
+python -m crosswitness.evaluate synth RESULTS_DIR            # write a SYNTHETIC results directory to try it
+```
+The results-directory format and the output → function map are in `src/crosswitness/evaluate.py`
+(`OUTPUTS`, also written to `OUT_DIR/MANIFEST.md`). Synthetic inputs stamp "SYNTHETIC – not a measured
+result" on every table and figure.
 
 ## Develop
 ```

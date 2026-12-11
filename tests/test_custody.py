@@ -128,3 +128,13 @@ def test_extra_field_rejected(tmp_path):
     e["note"] = "added later"
     e["entry_hash"] = entry_hash(e)
     assert not verify_lines([json.dumps(e)]).ok
+
+
+def test_renumbered_last_entry_detected(tmp_path):
+    """Changing the last entry's seq and recomputing its hash keeps the chain; the seq check catches it."""
+    log = _log(tmp_path, 3)
+    entries = [json.loads(x) for x in _lines(log)]
+    entries[-1]["seq"] = 7
+    entries[-1]["entry_hash"] = entry_hash(entries[-1])
+    _write(log, [json.dumps(e, sort_keys=True, separators=(",", ":")) for e in entries])
+    assert not verify(log.path).ok
