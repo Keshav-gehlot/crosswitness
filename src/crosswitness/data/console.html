@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CROSSWITNESS console</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root{
+  color-scheme:light;
+  --ground:#f3f4f6; --surface:#ffffff; --raised:#f8f9fa; --ink:#15181d; --ink-2:#4a525d; --ink-3:#59616d;
+  --line:#dde0e5; --accent:#0a6e8a; --accent-ink:#ffffff; --accent-soft:#e3f1f5; --sel:#d9edf3;
+  --crit:#b3261e; --crit-soft:#fbe9e8; --warn-ink:#5c3d00; --warn-soft:#fbe7b5; --good:#1e7b45; --good-soft:#e4f4ea;
+  --s1:#257de0; --s2:#f47230; --grid:#e8eaee;
+  --r:6px; --fs-0:12px; --fs-1:13.5px; --fs-2:15px; --fs-3:19px; --fs-4:30px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --code:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){
+  color-scheme:dark;
+  --ground:#0f1216; --surface:#161a20; --raised:#1c2128; --ink:#e8eaed; --ink-2:#b4bcc7; --ink-3:#9aa3af;
+  --line:#2a3038; --accent:#5bc0de; --accent-ink:#0c1a20; --accent-soft:#16303a; --sel:#1c3640;
+  --crit:#ff7b72; --crit-soft:#3a1d1c; --warn-ink:#f8d58a; --warn-soft:#3a2d10; --good:#56d364; --good-soft:#15301d;
+  --s1:#338ced; --s2:#e76624; --grid:#232931;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ground:#0f1216; --surface:#161a20; --raised:#1c2128; --ink:#e8eaed; --ink-2:#b4bcc7; --ink-3:#9aa3af;
+  --line:#2a3038; --accent:#5bc0de; --accent-ink:#0c1a20; --accent-soft:#16303a; --sel:#1c3640;
+  --crit:#ff7b72; --crit-soft:#3a1d1c; --warn-ink:#f8d58a; --warn-soft:#3a2d10; --good:#56d364; --good-soft:#15301d;
+  --s1:#338ced; --s2:#e76624; --grid:#232931;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--ground);color:var(--ink);font:400 var(--fs-2)/1.5 var(--font);font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;caret-color:var(--accent)}
+::selection{background:var(--accent);color:var(--accent-ink)}
+a{color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+button,input,select{font:inherit;color:inherit}
+code,.id{font-family:var(--code);font-size:.92em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip:focus{position:fixed;left:12px;top:12px;width:auto;height:auto;clip:auto;padding:10px 14px;background:var(--accent);color:var(--accent-ink);z-index:30;border-radius:var(--r)}
+*{scrollbar-color:var(--line) transparent}
+
+/* Top bar */
+.bar{display:flex;align-items:center;gap:24px;padding:0 24px;height:56px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.mark{font-weight:700;letter-spacing:.06em;font-size:var(--fs-2);margin:0}
+.mark small{font-weight:500;letter-spacing:0;color:var(--ink-3);margin-left:8px}
+nav.tabs{display:flex;gap:4px;height:100%}
+nav.tabs button{background:none;border:0;padding:0 14px;height:100%;cursor:pointer;color:var(--ink-2);border-bottom:2px solid transparent;font-weight:500}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button:hover{color:var(--ink)}
+.budget{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--ink-2);font-size:var(--fs-1)}
+.budget output{color:var(--ink);font-weight:600;min-width:2ch;text-align:right}
+input[type=range]{accent-color:var(--accent);width:140px;height:44px}
+.theme{background:none;border:1px solid var(--line);border-radius:var(--r);height:32px;padding:0 10px;cursor:pointer;color:var(--ink-2)}
+
+.stamp{background:var(--warn-soft);color:var(--warn-ink);padding:10px 24px;font-size:var(--fs-1)}
+.stamp strong{font-weight:700}
+
+main{padding:20px 24px 48px;max-width:1600px;margin:0 auto}
+[hidden]{display:none!important}
+
+/* Status strip */
+.status{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+.status div{background:var(--surface);padding:14px 16px}
+.status b{display:block;font-size:var(--fs-4);font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.status span{color:var(--ink-2);font-size:var(--fs-1)}
+
+/* Filters */
+.filters{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:0 12px;height:34px;cursor:pointer;color:var(--ink-2);font-size:var(--fs-1)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+.filters label{font-size:var(--fs-1);color:var(--ink-2);display:flex;align-items:center;gap:8px}
+.filters input[type=search],.filters select{height:34px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:0 10px;min-width:0}
+.filters input[type=search]{width:240px}
+.count{color:var(--ink-3);font-size:var(--fs-1);margin:0 0 8px}
+.fwrap>summary{display:none}
+
+/* Queue + detail */
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr);gap:16px;align-items:start}
+.panel{background:var(--surface);border-radius:var(--r);box-shadow:0 0 0 1px var(--grid)}
+.tablewrap{max-height:calc(100dvh - 300px);overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-1)}
+th{position:sticky;top:0;background:var(--raised);text-align:left;font-weight:600;color:var(--ink-2);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--grid);vertical-align:middle}
+td.num,th.num{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--raised)}
+tbody tr[aria-selected="true"]{background:var(--sel)}
+tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.scorecell{display:flex;align-items:center;gap:8px;min-width:84px;justify-content:flex-end}
+.scorebar{flex:0 0 40px;height:6px;background:var(--grid);border-radius:3px;overflow:hidden}
+.scorebar i{display:block;height:100%;background:var(--ink-3);border-radius:3px}
+.hot{font-weight:650}.hot .scorebar i{background:var(--crit)}
+.op{font-family:var(--code);font-size:var(--fs-1)}
+td .op{display:inline-block;max-width:270px;line-height:1.35}
+.muted{color:var(--ink-3)}
+.tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap}
+.tag.flag{background:var(--crit-soft);border-color:transparent;color:var(--crit);font-weight:600}
+.tag.attack{border-color:var(--s2);color:var(--ink)}
+.tag.benign{border-color:var(--s1);color:var(--ink)}
+.empty{padding:40px 20px;text-align:center;color:var(--ink-2)}
+
+.detail{padding:20px 22px;position:sticky;top:76px;max-height:calc(100dvh - 96px);overflow:auto}
+.detail h2{font-size:var(--fs-3);margin:0 0 4px;font-weight:600;letter-spacing:-.01em;word-break:break-word}
+.detail h3{font-size:var(--fs-2);margin:22px 0 8px;font-weight:600}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:var(--fs-1);margin:12px 0 0}
+.meta dt{color:var(--ink-3)}
+.meta dd{margin:0;word-break:break-all}
+.formula{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;background:var(--raised);border-radius:var(--r);padding:12px 14px;font-size:var(--fs-1)}
+.formula b{font-size:var(--fs-3);font-weight:600}
+.sig{list-style:none;margin:8px 0 0;padding:0;font-size:var(--fs-1)}
+.sig li{padding:6px 0;border-top:1px solid var(--grid)}
+.sig li:first-child{border-top:0}
+.verdict{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--r);font-size:var(--fs-1);margin-top:10px}
+.verdict.crit{background:var(--crit-soft)} .verdict.good{background:var(--good-soft)}
+.verdict svg{flex:0 0 16px;margin-top:2px}
+.back{display:none}
+
+/* Timeline */
+.tl{width:100%;height:auto;display:block;overflow:visible}
+.tl text{fill:var(--ink-2);font-size:12px;font-family:var(--font)}
+.tl .axis{stroke:var(--line)}
+.tl .win{fill:var(--accent);opacity:.18}
+.tl .winedge{stroke:var(--accent);stroke-width:2}
+.tl .lost{fill:var(--crit)}
+.tl .copy{fill:var(--good)}
+.tl .alert{stroke:var(--ink-2);stroke-width:1.5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--ink-2);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* Evaluation */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{padding:18px 20px}
+.card h2{margin:0 0 2px;font-size:var(--fs-3);font-weight:600}
+.card p.lede{margin:0 0 14px;color:var(--ink-2);font-size:var(--fs-1);max-width:72ch}
+.chart{width:100%;height:auto;display:block;max-width:100%}
+.chart text{fill:var(--ink-2);font-size:12px;font-family:var(--font)}
+.chart .gl{stroke:var(--grid)}
+.chart .bar1{fill:var(--s1)} .chart .bar2{fill:var(--s2)} .chart .acc{fill:var(--accent)}
+.chart .ci{stroke:var(--ink);stroke-width:1.5}
+.chart .hit{fill:transparent}
+.chart .hit:hover+.mark,.chart g:hover .markd{opacity:.8}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:6px 8px;border-radius:4px;z-index:20;max-width:280px;line-height:1.35}
+details.tbl summary{cursor:pointer;color:var(--accent);font-size:var(--fs-1);margin-top:10px}
+.wide{grid-column:1/-1}
+
+/* Custody */
+.ok{color:var(--good);font-weight:600} .bad{color:var(--crit);font-weight:600}
+
+@media (max-width:1000px){.bar{flex-wrap:wrap;height:auto;min-height:56px;gap:8px 20px;padding:8px 24px}.budget{margin-left:0}}
+@media (max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}.detail{position:static;max-height:none}.status{grid-template-columns:repeat(3,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){
+  .bar{gap:12px;padding:0 14px;height:auto;min-height:56px;flex-wrap:wrap}
+  .mark small{display:none}
+  .budget{margin-left:0;width:100%;padding-bottom:6px}
+  input[type=range]{flex:1}
+  main{padding:14px 14px 40px}
+  .stamp{padding:10px 14px}
+  .status{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .status b{font-size:24px}
+  .status div{padding:10px 12px}.status div:last-child{grid-column:1/-1}
+  .fwrap>summary{display:flex;align-items:center;height:44px;cursor:pointer;color:var(--accent);font-weight:600}
+  .fwrap{margin-bottom:6px}
+  .filters input[type=search]{width:100%}
+  .filters label{width:100%}
+  .count{margin-left:0}
+  .col-time,.col-sig,.col-scn{display:none}
+  .tablewrap{max-height:none}
+  .split.open .queue{display:none}
+  body.sheet .status,body.sheet .fwrap,body.sheet .count{display:none}
+  .split:not(.open) .detail{display:none}
+  .back{display:inline-flex;align-items:center;gap:6px;height:44px;border:0;background:none;color:var(--accent);padding:0;cursor:pointer;font-weight:600}
+  nav.tabs button{padding:0 10px}
+}
+@media (prefers-reduced-motion:no-preference){tbody tr,.seg button,nav.tabs button{transition:background-color .12s ease,color .12s ease}}
+@media (forced-colors:active){.scorebar i,.tl .win{forced-color-adjust:none}}
+</style>
+</head>
+<body>
+<a class="sr skip" href="#main">Skip to content</a>
+<header class="bar">
+  <h1 class="mark">CROSSWITNESS<small>Evidence-loss console</small></h1>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="t-queue" aria-controls="v-queue" aria-selected="true">Queue</button>
+    <button role="tab" id="t-eval" aria-controls="v-eval" aria-selected="false" tabindex="-1">Evaluation</button>
+    <button role="tab" id="t-custody" aria-controls="v-custody" aria-selected="false" tabindex="-1">Custody</button>
+  </nav>
+  <div class="budget">
+    <label for="budget">VEPA budget per alert</label>
+    <input type="range" id="budget" min="0" max="0" step="1" value="0" aria-describedby="budget-help">
+    <output id="budget-out" for="budget">0</output>
+    <span id="budget-help" class="sr">Copy units VEPA may spend on each flagged event. Changes what is preserved across every view.</span>
+    <button class="theme" id="theme" type="button" aria-label="Switch colour theme">Theme</button>
+  </div>
+</header>
+<aside class="stamp" id="stamp" aria-label="Data provenance" hidden></aside>
+<main id="main">
+  <section id="v-queue" role="tabpanel" aria-labelledby="t-queue">
+    <div class="status" id="status" aria-live="polite"></div>
+    <details class="fwrap" id="fwrap" open><summary>Filters and sort</summary><div class="filters" role="group" aria-label="Filter the queue">
+      <div class="seg" id="f-flag" role="group" aria-label="TEDD decision">
+        <button aria-pressed="true" data-v="all">All events</button><button aria-pressed="false" data-v="flag">Flagged</button><button aria-pressed="false" data-v="noflag">Not flagged</button>
+      </div>
+      <div class="seg" id="f-label" role="group" aria-label="Run label, known only in evaluation">
+        <button aria-pressed="true" data-v="all">Any label</button><button aria-pressed="false" data-v="attack">Attack runs</button><button aria-pressed="false" data-v="benign">Benign runs</button>
+      </div>
+      <label>Provider <select id="f-prov"><option value="all">AWS and Azure</option><option value="aws">AWS</option><option value="azure">Azure</option></select></label>
+      <label>Sort <select id="f-sort"><option value="score">Highest score</option><option value="deadline">Earliest deadline</option><option value="time">Newest</option></select></label>
+      <label><span class="sr">Search</span><input type="search" id="f-q" placeholder="Search operation, scenario, actor" autocomplete="off"></label>
+    </div></details>
+    <p class="count" id="count"></p>
+    <div class="split" id="split">
+      <div class="panel queue">
+        <div class="tablewrap">
+          <table aria-describedby="count">
+            <caption class="sr">Events ranked by evidence at risk. Use the arrow keys to move, Enter to open.</caption>
+            <thead><tr><th class="num" title="Red bar: at or above τ, flagged">Score</th><th>Operation</th><th class="col-scn">Scenario</th><th class="col-time">Time (UTC)</th><th class="num">Rules fired</th><th class="num">Preserved</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="noresults" hidden>No event matches these filters. <button class="seg" style="padding:6px 10px;cursor:pointer" id="clear">Clear filters</button></div>
+        </div>
+      </div>
+      <article class="panel detail" id="detail" aria-live="polite" tabindex="-1"></article>
+    </div>
+  </section>
+
+  <section id="v-eval" role="tabpanel" aria-labelledby="t-eval" hidden>
+    <div class="grid2">
+      <div class="panel card wide">
+        <h2>Evidence kept, by defence</h2>
+        <p class="lede">Share of ground-truth markers still recoverable at the end of the window (ECAL coverage) over attack runs, with 95% bootstrap intervals, at the evaluation budget. Alert-only responses keep exactly what “no response” keeps. Read coverage together with the copy cost spent on benign changes.</p>
+        <div id="c-ecal"></div>
+      </div>
+      <div class="panel card">
+        <h2>Coverage against budget</h2>
+        <p class="lede">TEDD + VEPA, attack runs. The marked point follows the budget slider.</p>
+        <div id="c-budget"></div>
+      </div>
+      <div class="panel card">
+        <h2>Alert rates</h2>
+        <p class="lede">Share of attack and benign runs each detector alerted on, with Wilson 95% intervals.</p>
+        <div id="c-detect"></div>
+      </div>
+      <div class="panel card wide">
+        <h2>TEDD + VEPA against each baseline with VEPA</h2>
+        <p class="lede">Difference in coverage (bootstrap 95% CI), Cliff’s delta and Holm-adjusted p over the baselines.</p>
+        <div id="t-effects"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-custody" role="tabpanel" aria-labelledby="t-custody" hidden>
+    <div class="panel card" id="custody"></div>
+  </section>
+</main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script type="application/json" id="cw-data">{}</script>
+<script>
+(() => {
+"use strict";
+const D = JSON.parse(document.getElementById("cw-data").textContent || "{}");
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (x, d = 2) => x == null ? "–" : Number(x).toFixed(d);
+const pct = x => x == null ? "–" : Math.round(x * 100) + "%";
+const dur = s => { if (s == null) return "–"; s = Math.max(0, s); if (s < 90) return Math.round(s) + " s"; if (s < 5400) return Math.round(s / 60) + " min"; if (s < 172800) return (s / 3600).toFixed(s < 36000 ? 1 : 0) + " h"; return (s / 86400).toFixed(1) + " d"; };
+const tShort = iso => iso.replace("T", " ").slice(0, 16);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+
+if (!D.runs) { document.getElementById("main").innerHTML = '<div class="empty">No data in this page. Build it with <code>python -m crosswitness.console build RESULTS_DIR OUT.html</code>.</div>'; return; }
+
+// Theme
+const theme = store.get("cw-theme"); if (theme) document.documentElement.dataset.theme = theme;
+$("#theme").addEventListener("click", () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cur = document.documentElement.dataset.theme || (dark ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; store.set("cw-theme", next); renderEval();
+});
+
+// Provenance stamp
+if (D.provenance === "synthetic") {
+  const s = $("#stamp"); s.hidden = false;
+  s.innerHTML = `<strong>${esc(D.stamp)}.</strong> Invented trials for testing the pipeline. No number on this page is a finding.`;
+  document.title = "SYNTHETIC – CROSSWITNESS console";
+}
+
+// Budget control
+const B = D.budgets; const bIn = $("#budget"), bOut = $("#budget-out");
+bIn.max = B.length - 1; bIn.value = Math.max(0, B.indexOf(D.defaultBudget));
+const budget = () => B[+bIn.value];
+const ariaB = () => bIn.setAttribute("aria-valuetext", `${budget()} copy units`);
+bIn.addEventListener("input", () => { bOut.textContent = budget(); ariaB(); renderStatus(); renderRows(); renderDetail(); drawBudget(); });
+bOut.textContent = budget(); ariaB();
+
+// Tabs
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function selectTab(t, focus) {
+  tabs.forEach(x => { const on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute("aria-controls")).hidden = !on; });
+  if (focus) t.focus(); history.replaceState(null, "", "#" + t.id.slice(2)); if (t.id === "t-eval") renderEval();
+}
+tabs.forEach((t, i) => { t.addEventListener("click", () => selectTab(t)); t.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); selectTab(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true); } }); });
+
+// Derived per run
+const R = D.runs.map(r => ({ ...r, t: Date.parse(r.time), firstDl: r.atRisk.length ? Math.min(...r.atRisk.map(a => Date.parse(a.deadline))) : Infinity }));
+const maxScore = Math.max(1e-9, ...R.map(r => r.score));
+const pres = r => r.preservation[String(budget())] || { preserved: [], coverage: r.noResponseCoverage };
+
+// Filters
+const F = { flag: "all", label: "all", prov: "all", sort: "score", q: "" };
+function seg(id, key) { const g = $(id); g.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); F[key] = b.dataset.v; renderRows(); }); }
+seg("#f-flag", "flag"); seg("#f-label", "label");
+$("#f-prov").addEventListener("change", e => { F.prov = e.target.value; renderRows(); });
+$("#f-sort").addEventListener("change", e => { F.sort = e.target.value; renderRows(); });
+let qt; $("#f-q").addEventListener("input", e => { clearTimeout(qt); qt = setTimeout(() => { F.q = e.target.value.trim().toLowerCase(); renderRows(); }, 120); });
+$("#clear").addEventListener("click", () => { Object.assign(F, { flag: "all", label: "all", prov: "all", q: "" }); $("#f-q").value = ""; $("#f-prov").value = "all";
+  ["#f-flag", "#f-label"].forEach(id => $(id).querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", i === 0))); renderRows(); });
+
+function visible() {
+  let v = R.filter(r => (F.flag === "all" || (F.flag === "flag") === r.flagged) && (F.label === "all" || r.label === F.label) &&
+    (F.prov === "all" || r.provider === F.prov) && (!F.q || (r.operation + " " + r.scenario + " " + r.actor + " " + r.resource).toLowerCase().includes(F.q)));
+  const by = { score: (a, b) => b.score - a.score || b.t - a.t, deadline: (a, b) => a.firstDl - b.firstDl || b.score - a.score, time: (a, b) => b.t - a.t };
+  return v.sort(by[F.sort]);
+}
+
+// Status strip
+function renderStatus() {
+  const flagged = R.filter(r => r.flagged);
+  const atRisk = R.reduce((n, r) => n + r.markers.filter(m => m.lost).length, 0);
+  const kept = R.reduce((n, r) => n + pres(r).preserved.length, 0);
+  const rulesHit = R.filter(r => r.rules.length).length;
+  const cells = [[R.length, "events in this window"], [flagged.length, `flagged by TEDD (τ = ${D.threshold})`],
+    [atRisk, "evidence markers lost without action"], [kept, `preserved by VEPA at budget ${budget()}`], [rulesHit, "events a shipped rule alerted on"]];
+  $("#status").innerHTML = cells.map(([n, l]) => `<div><b>${n.toLocaleString()}</b><span>${esc(l)}</span></div>`).join("");
+}
+
+// Rows
+let cur = null; let list = [];
+function renderRows() {
+  list = visible();
+  $("#count").textContent = `${list.length} of ${R.length} events`;
+  $("#noresults").hidden = list.length > 0;
+  const tb = $("#rows");
+  tb.innerHTML = list.map(r => {
+    const p = pres(r).preserved.length, n = r.markers.filter(m => m.lost).length;
+    return `<tr tabindex="${r === cur ? 0 : -1}" data-i="${r.i}" aria-selected="${r === cur}">
+      <td class="num"><div class="scorecell${r.flagged ? " hot" : ""}"><span class="scorebar" aria-hidden="true"><i style="width:${(r.score / maxScore * 100).toFixed(1)}%"></i></span>${fmt(r.score)}${r.flagged ? '<span class="sr"> flagged</span>' : ""}</div></td>
+      <td><span class="op">${esc(r.op).replace(/\//g, "/<wbr>")}</span>${r.outcome === "failure" ? ' <span class="tag">failed call</span>' : ""}</td>
+      <td class="col-scn" style="white-space:nowrap">${esc(r.scenario)} <span class="tag ${r.label}">${r.label}</span>${r.signals.length ? ` <span class="muted" title="look-alike signals">· ${r.signals.length} sig</span>` : ""}</td>
+      <td class="col-time muted" style="white-space:nowrap">${tShort(r.time).slice(5)}</td>
+      <td class="num">${r.rules.length || '<span class="muted">0</span>'}</td>
+      <td class="num">${n ? `${p}/${n}` : '<span class="muted">–</span>'}</td></tr>`;
+  }).join("");
+  if (!cur || !list.includes(cur)) cur = list[0] || null;
+  if (cur) { const tr = tb.querySelector(`tr[data-i="${cur.i}"]`); tr.tabIndex = 0; tr.setAttribute("aria-selected", "true"); }
+  renderDetail();
+}
+function select(r, focusRow) {
+  cur = r; const tb = $("#rows");
+  tb.querySelectorAll("tr").forEach(tr => { const on = +tr.dataset.i === r.i; tr.setAttribute("aria-selected", on); tr.tabIndex = on ? 0 : -1; if (on && focusRow) tr.focus(); });
+  renderDetail();
+}
+$("#rows").addEventListener("click", e => { const tr = e.target.closest("tr"); if (!tr) return; select(R[+tr.dataset.i]); if (matchMedia("(max-width:700px)").matches) openSheet(); });
+$("#rows").addEventListener("keydown", e => {
+  const k = list.indexOf(cur); if (k < 0) return;
+  if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); if (k < list.length - 1) select(list[k + 1], true); }
+  if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); if (k > 0) select(list[k - 1], true); }
+  if (e.key === "Home") { e.preventDefault(); select(list[0], true); }
+  if (e.key === "End") { e.preventDefault(); select(list[list.length - 1], true); }
+  if (e.key === "Enter") { e.preventDefault(); openSheet(); $("#detail").focus(); }
+});
+function openSheet() { $("#split").classList.add("open"); document.body.classList.add("sheet"); renderDetail(); scrollTo(0, 0); }
+function closeSheet() { $("#split").classList.remove("open"); document.body.classList.remove("sheet"); const tr = $("#rows").querySelector('tr[aria-selected="true"]'); if (tr) tr.focus(); }
+
+// Detail
+const ICON_X = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M5.5 5.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.6"/></svg>';
+const ICON_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
+function renderDetail() {
+  const el = $("#detail");
+  if (!cur) { el.innerHTML = '<div class="empty">Select an event to see what it puts at risk.</div>'; return; }
+  const r = cur, p = pres(r), kept = new Set(p.preserved);
+  const lost = r.markers.filter(m => m.lost), saved = lost.filter(m => kept.has(m.id)).length;
+  const sig = r.signals.map(s => `<li><b>${esc(s)}</b> · ×${D.signals[s].discount}<br><span class="muted">${esc(D.signals[s].meaning)}</span></li>`).join("");
+  const rules = r.rules.map(a => `<li><b>${esc(a.rule)}</b> ${esc(D.rules[a.rule]?.name || "")} <span class="muted">· v${esc(D.rules[a.rule]?.version || "?")} · alert ${a.delayS ? "after " + dur(a.delayS) : "at once"}</span></li>`).join("");
+  const verdict = !lost.length ? `<div class="verdict good" style="color:var(--good)">${ICON_OK}<span style="color:var(--ink)">No marker in this run was lost.</span></div>`
+    : `<div class="verdict ${saved === lost.length ? "good" : "crit"}" style="color:${saved === lost.length ? "var(--good)" : "var(--crit)"}">${saved === lost.length ? ICON_OK : ICON_X}<span style="color:var(--ink)">${saved} of ${lost.length} lost markers preserved at budget ${budget()}; ECAL coverage ${pct(p.coverage)} (no response: ${pct(r.noResponseCoverage)}).</span></div>`;
+  el.innerHTML = `
+    <button class="back" type="button" id="back">← Queue</button>
+    <h2><span class="op" style="font-size:inherit">${esc(r.op)}</span></h2>
+    <div class="muted" style="font-size:var(--fs-1)">${esc(r.scenario)} · <span class="tag ${r.label}">${r.label} run</span> · ${r.provider.toUpperCase()} · ${esc(r.outcome)}</div>
+    <dl class="meta"><dt>Time</dt><dd>${esc(r.time)}</dd><dt>Actor</dt><dd>${esc(r.actor)}</dd><dt>Resource</dt><dd>${esc(r.resource)}</dd>${r.userAgent ? `<dt>User agent</dt><dd>${esc(r.userAgent)}</dd>` : ""}</dl>
+    <h3>Why this score</h3>
+    <div class="formula"><span>Σ value·p̂ =</span><b>${fmt(r.raw)}</b><span>× ρ</span><b>${fmt(r.rho)}</b><span>=</span><b>${fmt(r.score)}</b>
+      <span class="muted">${r.flagged ? `at or above τ = ${D.threshold}: flagged` : `below τ = ${D.threshold}`} · ${esc(D.ruleVersion)}</span></div>
+    ${r.noArc ? '<p class="muted" style="font-size:var(--fs-1)">No measured arc for this operation and configuration, so TEDD scores it 0 rather than guess.</p>' : ""}
+    ${sig ? `<ul class="sig" aria-label="Look-alike signals present">${sig}</ul>` : '<p class="muted" style="font-size:var(--fs-1);margin:8px 0 0">No look-alike signal lowered the risk.</p>'}
+    <h3>Evidence at risk</h3>
+    ${timeline(r, kept)}
+    ${verdict}
+    <h3>Shipped rules</h3>
+    ${rules ? `<ul class="sig">${rules}</ul>` : '<p class="muted" style="font-size:var(--fs-1);margin:0">No pinned rule alerted on this event.</p>'}
+    <details class="tbl"><summary>Markers (${r.markers.length})</summary>
+      <table><thead><tr><th>Marker</th><th>Source</th><th>Outcome</th></tr></thead><tbody>
+      ${r.markers.map(m => `<tr><td class="id">${esc(m.id.split("-").slice(-1)[0])}</td><td>${esc(m.source)}</td><td>${!m.lost ? "kept in source" : kept.has(m.id) ? "lost, preserved in vault" : m.witnessSurvives ? "lost, seen in " + esc(m.witness) : "lost"}</td></tr>`).join("")}
+      </tbody></table></details>`;
+  const b = $("#back"); if (b) b.addEventListener("click", closeSheet);
+}
+function timeline(r, kept) {
+  if (!r.atRisk.length) return '<p class="muted" style="font-size:var(--fs-1);margin:0">The graph lists no evidence this operation puts at risk.</p>';
+  const W = Math.max(280, ($("#detail").clientWidth || Math.min(innerWidth - 28, 600)) - 44), rowH = 34, left = W < 440 ? 124 : 196, right = 16, top = 22;
+  const t0 = r.t; const ends = r.atRisk.map(a => Date.parse(a.deadline) - t0).concat(r.rules.map(a => a.delayS * 1000), [3600e3]);
+  const span = Math.max(...ends) * 1.08; const x = ms => left + (W - left - right) * Math.min(1, ms / span);
+  const H = top + rowH * r.atRisk.length + 22;
+  const ticks = (W < 440 ? [0, span / 2] : [0, span / 4, span / 2, 3 * span / 4]).map(ms => `<line class="axis" x1="${x(ms)}" x2="${x(ms)}" y1="${top - 6}" y2="${H - 18}" stroke-dasharray="2 3"/><text x="${x(ms)}" y="${H - 4}" text-anchor="middle">${ms ? "+" + dur(ms / 1000) : "t0"}</text>`).join("");
+  const rows = r.atRisk.map((a, i) => {
+    const y = top + i * rowH, dl = Date.parse(a.deadline) - t0;
+    const lost = r.markers.filter(m => m.source === a.source && m.lost);
+    const copied = lost.filter(m => kept.has(m.id)).length;
+    const winRect = dl > 0 ? `<rect class="win" x="${x(0)}" y="${y + 6}" width="${x(dl) - x(0)}" height="14" rx="2"/><line class="winedge" x1="${x(dl)}" x2="${x(dl)}" y1="${y + 3}" y2="${y + 23}"/>`
+      : `<rect class="lost" x="${x(0) - 1}" y="${y + 6}" width="3" height="14"/>`;
+    const raw = a.source.split(":").slice(1).join(":"); const cap = left < 150 ? 18 : 28; const lbl = esc(raw.length > cap ? raw.slice(0, cap - 1) + "…" : raw);
+    return `<g><title>${esc(a.source)}: p̂ ${a.p} (95% CI ${a.ci[0]}–${a.ci[1]}); window ${dur(dl / 1000)}; ${copied}/${lost.length} lost markers preserved${a.witnesses.length ? "; witness: " + a.witnesses.join(", ") : ""}</title>
+      <text x="0" y="${y + 13}" style="fill:var(--ink)">${lbl}</text><text x="0" y="${y + 26}">p̂ ${a.p} · ${dl > 0 ? "window " + dur(dl / 1000) : "lost at t0"}</text>
+      ${winRect}${copied ? `<circle class="copy" cx="${x(Math.min(dl, 30e3 * (i + 1)))}" cy="${y + 13}" r="4.5"/>` : ""}</g>`;
+  }).join("");
+  const alerts = r.rules.map(a => `<line class="alert" x1="${x(a.delayS * 1000)}" x2="${x(a.delayS * 1000)}" y1="${top - 10}" y2="${top - 2}"><title>${esc(a.rule)} alert ${a.delayS ? "after " + dur(a.delayS) : "at t0"}</title></line>`).join("");
+  return `<svg class="tl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Recovery windows of the at-risk sources after the operation">${ticks}${alerts}${rows}</svg>
+    <div class="legend"><span><i class="sw" style="background:var(--accent);opacity:.35"></i>time left to copy</span><span><i class="sw" style="background:var(--crit)"></i>lost immediately</span><span><i class="sw" style="background:var(--good);border-radius:50%"></i>VEPA copy finished</span><span><i class="sw" style="background:var(--ink-2);width:2px"></i>shipped-rule alert</span></div>`;
+}
+
+// Evaluation charts
+const tip = $("#tip");
+function bindTips(root) {
+  root.querySelectorAll("[data-tip]").forEach(n => {
+    const show = e => { tip.hidden = false; tip.textContent = n.dataset.tip; const b = n.getBoundingClientRect();
+      const px = e && e.clientX ? e.clientX : b.left + b.width / 2, py = e && e.clientY ? e.clientY : b.top;
+      tip.style.left = Math.min(innerWidth - 290, px + 12) + "px"; tip.style.top = (py + 14) + "px"; };
+    n.addEventListener("mousemove", show); n.addEventListener("focus", () => show()); n.addEventListener("mouseleave", () => tip.hidden = true); n.addEventListener("blur", () => tip.hidden = true);
+  });
+}
+function table(rows, cols) {
+  return `<table><thead><tr>${cols.map(c => `<th class="${c[2] || ""}">${esc(c[1])}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c[2] || ""}">${c[3] ? c[3](r[c[0]], r) : esc(r[c[0]])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function drawEcal() {
+  const rows = D.evaluation.ecal.filter(r => !r.defence.includes("alert only")).sort((a, b) => b.coverage - a.coverage);
+  const W = Math.max(520, $("#c-ecal").clientWidth || 900), rh = 24, left = 150, right = 170, top = 20, H = top + rh * rows.length + 24;
+  const x = v => left + (W - left - right) * v;
+  const g = [0, .25, .5, .75, 1].map(v => `<line class="gl" x1="${x(v)}" x2="${x(v)}" y1="${top - 6}" y2="${H - 20}"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${pct(v)}</text>`).join("");
+  const bars = rows.map((r, i) => { const y = top + i * rh; const hl = r.defence === "TEDD+VEPA" || r.defence === "no response";
+    return `<g tabindex="0" data-tip="${esc(r.defence)}: coverage ${pct(r.coverage)} (95% CI ${pct(r.coverage_ci_low)}–${pct(r.coverage_ci_high)}); copy cost on attack runs ${r.copy_cost_attack}, on benign runs ${r.copy_cost_benign}">
+      <text x="${left - 8}" y="${y + 14}" text-anchor="end" style="fill:var(--ink);${hl ? "font-weight:600" : ""}">${esc(r.defence)}</text>
+      <rect class="${r.defence === "TEDD+VEPA" ? "acc" : "bar1"}" x="${x(0)}" y="${y + 5}" width="${Math.max(1, x(r.coverage) - x(0))}" height="12" rx="2" opacity="${hl ? 1 : .55}"/>
+      <line class="ci" x1="${x(r.coverage_ci_low)}" x2="${x(r.coverage_ci_high)}" y1="${y + 11}" y2="${y + 11}"/>
+      <text x="${W - right + 10}" y="${y + 14}">${pct(r.coverage)} · cost on benign ${r.copy_cost_benign}</text></g>`; }).join("");
+  $("#c-ecal").innerHTML = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="ECAL coverage per defence with 95% intervals">${g}${bars}</svg>
+    <details class="tbl"><summary>Table</summary>${table(D.evaluation.ecal, [["defence","Defence"],["coverage","Coverage","num",v=>pct(v)],["coverage_ci_low","CI low","num",v=>pct(v)],["coverage_ci_high","CI high","num",v=>pct(v)],["integrity","Integrity","num",v=>pct(v)],["corroboration","Corroboration","num",v=>pct(v)],["preserved_markers","Preserved","num"],["copy_cost_benign","Cost on benign","num"]])}</details>`;
+  bindTips($("#c-ecal"));
+}
+function drawBudget() {
+  if ($("#v-eval").hidden) return;
+  const rows = D.evaluation.budget; const W = Math.max(300, $("#c-budget").clientWidth || 440), H = 250, l = 44, rr = 14, t = 14, b = 44;
+  const xs = rows.map(r => r.budget), xmax = Math.max(...xs) || 1;
+  const x = v => l + (W - l - rr) * v / xmax, y = v => t + (H - t - b) * (1 - v);
+  const path = rows.map((r, i) => (i ? "L" : "M") + x(r.budget) + " " + y(r.coverage)).join(" ");
+  const band = rows.map((r, i) => (i ? "L" : "M") + x(r.budget) + " " + y(r.ci_high)).join(" ") + " " + rows.slice().reverse().map(r => "L" + x(r.budget) + " " + y(r.ci_low)).join(" ") + " Z";
+  const cur = rows.find(r => r.budget === budget());
+  const g = [0, .25, .5, .75, 1].map(v => `<line class="gl" x1="${l}" x2="${W - rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${pct(v)}</text>`).join("") +
+    xs.map(v => `<text x="${x(v)}" y="${H - 24}" text-anchor="middle">${v}</text>`).join("") + `<text x="${(W + l) / 2}" y="${H - 2}" text-anchor="middle">budget per alert (copy units)</text>`;
+  $("#c-budget").innerHTML = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Coverage against budget">${g}
+    <path d="${band}" fill="var(--accent)" opacity=".14"/><path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    ${rows.map(r => `<circle tabindex="0" data-tip="budget ${r.budget}: coverage ${pct(r.coverage)} (95% CI ${pct(r.ci_low)}–${pct(r.ci_high)})" cx="${x(r.budget)}" cy="${y(r.coverage)}" r="${cur === r ? 6 : 4}" fill="${cur === r ? "var(--accent)" : "var(--surface)"}" stroke="var(--accent)" stroke-width="2"/>`).join("")}</svg>
+    <details class="tbl"><summary>Table</summary>${table(rows, [["budget","Budget","num"],["coverage","Coverage","num",v=>pct(v)],["ci_low","CI low","num",v=>pct(v)],["ci_high","CI high","num",v=>pct(v)]])}</details>`;
+  bindTips($("#c-budget"));
+}
+function drawDetect() {
+  const rows = D.evaluation.detection; const W = Math.max(300, $("#c-detect").clientWidth || 440), rh = 26, l = 96, rr = 26, t = 26, H = t + rh * rows.length + 22;
+  const x = v => l + (W - l - rr) * v;
+  const g = [0, .5, 1].map(v => `<line class="gl" x1="${x(v)}" x2="${x(v)}" y1="${t - 6}" y2="${H - 20}"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${pct(v)}</text>`).join("");
+  const leg = `<g><rect x="${l}" y="2" width="10" height="10" rx="2" class="bar2"/><text x="${l + 14}" y="11" style="fill:var(--ink)">attack runs</text><rect x="${l + 100}" y="2" width="10" height="10" rx="2" class="bar1"/><text x="${l + 114}" y="11" style="fill:var(--ink)">benign runs</text></g>`;
+  const dots = rows.map((r, i) => { const yy = t + i * rh;
+    return `<g tabindex="0" data-tip="${esc(r.detector)}: attack ${pct(r.attack_rate)} (${pct(r.attack_ci_low)}–${pct(r.attack_ci_high)}), benign ${pct(r.benign_rate)} (${pct(r.benign_ci_low)}–${pct(r.benign_ci_high)})">
+      <text x="${l - 8}" y="${yy + 12}" text-anchor="end" style="fill:var(--ink);${r.detector === "TEDD" ? "font-weight:600" : ""}">${esc(r.detector)}</text>
+      <line class="ci" x1="${x(r.attack_ci_low)}" x2="${x(r.attack_ci_high)}" y1="${yy + 6}" y2="${yy + 6}" opacity=".6"/><circle class="bar2" cx="${x(r.attack_rate)}" cy="${yy + 6}" r="4.5" stroke="var(--surface)" stroke-width="2"/>
+      <line class="ci" x1="${x(r.benign_ci_low)}" x2="${x(r.benign_ci_high)}" y1="${yy + 15}" y2="${yy + 15}" opacity=".6"/><circle class="bar1" cx="${x(r.benign_rate)}" cy="${yy + 15}" r="4.5" stroke="var(--surface)" stroke-width="2"/></g>`; }).join("");
+  $("#c-detect").innerHTML = `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Alert rates on attack and benign runs">${leg}${g}${dots}</svg>
+    <details class="tbl"><summary>Table</summary>${table(rows, [["detector","Detector"],["attack_rate","Attack","num",v=>pct(v)],["benign_rate","Benign","num",v=>pct(v)],["attack_alerted","Attack alerts","num"],["benign_alerted","Benign alerts","num"]])}</details>`;
+  bindTips($("#c-detect"));
+}
+function renderEval() {
+  if ($("#v-eval").hidden) return;
+  drawEcal(); drawBudget(); drawDetect();
+  $("#t-effects").innerHTML = table(D.evaluation.effects, [["baseline","Baseline"],["coverage_diff","Δ coverage","num",v=>fmt(v,3)],["diff_ci_low","CI low","num",v=>fmt(v,3)],["diff_ci_high","CI high","num",v=>fmt(v,3)],["cliffs_delta","Cliff’s δ","num",v=>fmt(v,3)],["magnitude","Size"],["p_holm","Holm p","num",v=>fmt(v,3)]]) +
+    `<p class="muted" style="font-size:var(--fs-1)">Baseline approximations: ${Object.entries(D.approximations).map(([k, v]) => `<b>${esc(k)}</b> ${esc(v)}`).join("; ")}.</p>`;
+}
+
+// Custody
+function renderCustody() {
+  const c = D.custody;
+  $("#custody").innerHTML = `<h2>Custody log</h2>
+    <p class="lede">${c.simulated ? "Simulated: VEPA's copies at the evaluation budget, replayed into a fresh log. No cloud call was made." : "The custody log given to the console build."}</p>
+    <div class="verdict ${c.ok ? "good" : "crit"}" style="color:${c.ok ? "var(--good)" : "var(--crit)"}">${c.ok ? ICON_OK : ICON_X}<span style="color:var(--ink)">${c.ok ? `Chain verified: ${c.entries} entries, head <code>${esc(c.head.slice(0, 16))}…</code>. Anchor this head in the vault to detect truncation.` : "Chain broken: " + esc(c.problems.join("; "))}</span></div>
+    <h3 style="margin:20px 0 8px;font-size:var(--fs-2)">Latest entries</h3>
+    <div class="tablewrap" style="max-height:none">${c.recent.length ? table(c.recent, [["seq","#","num"],["time","Time (UTC)","",v=>esc(String(v).slice(0,19).replace("T"," "))],["action","Action"],["source","Source"],["source_sha256","Content SHA-256","",v=>`<code>${esc(v.slice(0,16))}…</code>`]]) : '<div class="empty">No copies were made at this budget, so the log is empty.</div>'}</div>`;
+}
+
+if (matchMedia("(max-width:700px)").matches) $("#fwrap").open = false;
+renderStatus(); renderRows(); renderCustody();
+const h = location.hash.slice(1); const t = tabs.find(x => x.id === "t-" + h); if (t) selectTab(t);
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { renderEval(); renderDetail(); }, 150); });
+addEventListener("keydown", e => { if (e.key === "Escape" && $("#split").classList.contains("open")) closeSheet(); });
+})();
+</script>
+</body>
+</html>

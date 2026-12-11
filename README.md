@@ -24,6 +24,16 @@ detection) → VEPA (read-only, budgeted evidence acquisition) → ECAL (evidenc
 - `src/crosswitness/synthetic.py` — SYNTHETIC inputs for testing only; never cite a number made from them.
 - `infra/aws`, `infra/azure` — Terraform baselines for isolated test accounts; CI runs `terraform validate` only, and a precondition refuses any account not listed.
 
+## Analyst console
+```
+python -m crosswitness.console build RESULTS_DIR console.html [--custody LOG.jsonl]
+```
+One self-contained HTML page (works offline, light and dark): events ranked by TEDD with the score's
+working shown, each event's at-risk sources against their recovery windows, which shipped rules
+alerted and when, what VEPA preserved under a budget slider that updates every view, the evaluation
+charts with table views, and the custody log's verification. Synthetic data is stamped on every view.
+Checked with axe-core (WCAG 2.1 AA, no violations) and at 1440, 768 and 390 px widths.
+
 ## Regenerate the paper's tables and figures
 ```
 python -m crosswitness.evaluate run RESULTS_DIR OUT_DIR     # from measured (or synthetic) results
