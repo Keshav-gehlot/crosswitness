@@ -6,34 +6,35 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 
 | Item | Status |
 |---|---|
-| Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk) | ❌ task 41 |
-| Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool | ❌ task 53 (Keshav: author list) / task 46 |
+| Ethics: every rule in ETHICS_AND_INTEGRITY.md §1 met; *Ethical considerations* section in the paper (authorisation, data, disclosure, residual risk) | ✅ section written (task 41); legal confirmation ❌ task 54 (Keshav) |
+| Author list and order agreed in writing (ICMJE); COI statement; AI-use statement naming every tool | ❌ task 53 (Keshav: author list); ✅ COI and AI-use statement (task 46) |
 | Coordinated disclosure done for any vulnerability or blind spot found (dates recorded), or N/A stated | ❌ task 55 (Keshav, after task 9) |
-| Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes | ❌ tasks 35, 52 (Keshav freezes) |
+| Pre-registered hypotheses and analysis plan before experiments; ≥3 independent runs; 95 % CIs and effect sizes; no benchmarking crimes | ✅ plan and analysis written (task 35); ❌ freeze task 52 (Keshav) |
 | Similarity check (Turnitin/iThenticate via SRMIST) run on the final PDF | ❌ task 58 (Keshav) |
 | Internal constructive + adversarial reading (labelled in-project) done and fixes re-read; human reader (supervisor) before submission | ❌ tasks 50, 51; supervisor task 59 |
 | Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide | ❌ Keshav – task 54 |
 | Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) | ❌ Keshav – task 59 |
-| Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ❌ tasks 36, 37; release + DOI task 57 (Keshav) |
+| Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ✅ harness and statement (tasks 36, 37); ❌ release + DOI task 57 (Keshav) |
 | Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ✅ 11 Dec: full 8, condensed 7 (CI builds both on every push; re-check after task 56 fills results) |
 | Template and page limit confirmed (TDSC: CS journal template; 12 pages incl. refs + bios, ≤18 with US$220/page charges) | ✅ docs/paper/IEEE_AUTHOR_GUIDELINES.md – apply in task 16 |
-| Abstract 100–200 words, no maths or references | ❌ task 45 |
-| AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
+| Abstract 100–200 words, no maths or references | ✅ 137 words, tested (task 45) |
+| AI-generated content disclosed in Acknowledgments (system, sections, how used) | ✅ task 46 (Keshav to confirm wording) |
 | Anonymisation | ✅ not required – TDSC offers no double-anonymous review |
 | Novelty claim vs closest prior work | ❌ tasks 22–25 (task 19 done 11 Dec: Dhooghe et al. DSN 2026 read in full, kill criterion not met, contrasted in Related Work and a comparison table on the PR #1 branch; task 18 done 11 Dec: baseline rules pinned, Park 2026 full text still unread – task 64 Keshav; task 17 done 9 Dec: evasive variants V1–V3 catalogued; task 61 done 10 Dec: V4–V5 catalogued, every AWS operation labelled management or data event; task 63 done 10 Dec: V6 Lake channel resource policy catalogued, PutInsightSelectors and DeregisterOrganizationDelegatedAdmin excluded with reasons; tasks 21, 62 and 64 Keshav) |
-| Related work complete, references verified | ❌ tasks 16, 40 (11 Dec: tests/test_paper_citations.py checks that every \cite resolves, no duplicate keys or DOIs and bare DOIs – it does not check records against Crossref/OpenAlex; PR #1's copy passes it) |
-| Threat model and assumptions | ❌ tasks 26, 28 |
-| Reproducible methodology (runbooks, Terraform) | ❌ tasks 6, 27, 29, 7, 8 |
-| Baselines | ❌ tasks 14, 34 (task 18 done 11 Dec: 16 shipped rules pinned with IDs and versions in docs/BASELINES.md; not yet implemented or compared) |
-| Statistics: 95% CIs, effect sizes, repeated runs | ❌ tasks 15, 35 |
+| Related work complete, references verified | ❌ task 40 (11 Dec evening: all 32 DOIs in references.bib resolved in OpenAlex with matching titles and years; 11 Dec: tests/test_paper_citations.py checks that every \cite resolves, no duplicate keys or DOIs and bare DOIs – it does not check records against Crossref/OpenAlex; PR #1's copy passes it) |
+| Threat model and assumptions | ✅ tasks 26, 28 |
+| Reproducible methodology (runbooks, Terraform) | ✅ tasks 6, 27, 29, 7, 8 |
+| Baselines | ✅ implemented and described (tasks 14, 34; task 18 done 11 Dec: 16 shipped rules pinned with IDs and versions in docs/BASELINES.md; not yet implemented or compared) |
+| Statistics: 95% CIs, effect sizes, repeated runs | ✅ design and code (tasks 15, 35); results ⏳ task 9 |
 | Measured results from real isolated accounts | ⏳ task 9 (Keshav), then task 56 |
-| Threats to validity and limitations | ❌ task 42 |
-| Ethics and legal statement (authorised test accounts only) | ❌ task 41 |
-| Data and code availability, reproducibility artifact | ❌ task 37 |
-| Publication-quality figures | ❌ task 47 |
-| Title uses "Mitigating"; abstract within limit | ❌ task 45 (title already uses "Mitigating") |
+| Threats to validity and limitations | ✅ task 42 |
+| Ethics and legal statement (authorised test accounts only) | ✅ task 41 |
+| Data and code availability, reproducibility artifact | ✅ statement (task 37); DOI ❌ task 57 |
+| Publication-quality figures | ⏳ pipeline figure added 11 Dec; data figures wait on task 9 (task 47) |
+| Title uses "Mitigating"; abstract within limit | ✅ |
 
 ## Page counts (latest first)
+- 11 Dec 2026 evening, after the pipeline figure and the related-work rewording: full 8, condensed 8, supplement 2 (local pdflatex, TeX Live 2023 + texlive-publishers; no undefined references, no overfull boxes in the main paper). Within limits (full ≤11, condensed 7–8).
 - 11 Dec 2026, main after the sections were aligned with the implementation (tasks 28–46): full 8, condensed 7, supplement 2 (pdfinfo in the CI `paper` job, Ubuntu texlive-publishers; no undefined references). Limits: full ≤11, condensed ≤8 – both within, so no cut was needed. The PDFs are the job's `paper-pdfs` artifact; the PDFs committed in docs/paper/ are older.
 - 11 Dec 2026, PR #1 branch commit 162fa8a (task 19): full 7, condensed 7 (pdfinfo; pdflatex + bibtex, TeX Live 2023 with IEEEtran from texlive-publishers). The same toolchain gives 6 and 6 for the branch before this change (bdb376a), so the Dhooghe paragraph and the \longonly comparison table add one page to each build. Limits: full ≤11, condensed ≤8 – both within.
 - 3 Dec 2026, main: full 5, condensed 5 (compsoc journal template applied).
