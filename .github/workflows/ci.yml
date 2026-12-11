@@ -29,3 +29,32 @@ jobs:
         working-directory: ${{ matrix.dir }}
       - run: terraform validate
         working-directory: ${{ matrix.dir }}
+  paper:
+    # Builds the full and condensed papers and the supplement; prints page counts (task 49).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q texlive-latex-recommended texlive-latex-extra texlive-publishers poppler-utils
+      - name: Build
+        working-directory: docs/paper
+        run: |
+          set -e
+          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
+          bibtex crosswitness
+          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
+          pdflatex -interaction=nonstopmode -halt-on-error crosswitness | tail -3
+          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
+          bibtex crosswitness-short
+          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
+          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" | tail -3
+          pdflatex -interaction=nonstopmode -halt-on-error supplement >/dev/null
+          pdflatex -interaction=nonstopmode -halt-on-error supplement | tail -2
+          for f in crosswitness crosswitness-short supplement; do echo "PAGES $f $(pdfinfo $f.pdf | awk '/^Pages/{print $2}')"; done
+          grep -h "Warning: Citation\|undefined" crosswitness.log crosswitness-short.log || echo "no undefined references"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-pdfs
+          path: |
+            docs/paper/crosswitness.pdf
+            docs/paper/crosswitness-short.pdf
+            docs/paper/supplement.pdf

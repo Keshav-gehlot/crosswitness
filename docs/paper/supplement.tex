@@ -1,0 +1,72 @@
+% CROSSWITNESS -- supplementary material (task 48). Builds with plain pdflatex (article class).
+\documentclass[10pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor}
+\newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
+\newtheorem{lemma}{Lemma}
+\title{Supplementary material for\\ \emph{Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears}}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\section{VEPA: feasibility and the greedy heuristic}
+VEPA runs copies on one worker, all available from the time $t$ at which TEDD flags the event. Copy $c$ takes $d_c$ and must finish by its deadline $D_c$.
+
+\begin{lemma}[Earliest-deadline order is exact]
+A set $C$ of copies can be run so that every copy finishes by its deadline if and only if running $C$ in non-decreasing deadline order does so.
+\end{lemma}
+\begin{proof}
+The ``if'' direction is immediate. For ``only if'', take any order in which every copy meets its deadline. If two adjacent copies $a$ then $b$ have $D_b < D_a$, swap them. Copy $b$ now finishes earlier than before. Copy $a$ now finishes when $b$ finished before, which was at most $D_b < D_a$. No other copy moves. Each swap removes one inversion, so after finitely many swaps the order is by deadline and every copy still meets its deadline.
+\end{proof}
+VEPA therefore tests a candidate set exactly: total cost within the budget $B$, and every copy finishing by its deadline in deadline order. This is the classical single-machine result often attributed to Jackson's rule; we give the argument to keep the supplement self-contained.
+
+\textbf{The heuristic is not optimal.} With $B=10$ and three copies of (value, cost) $(12,6)$, $(9,5)$, $(9,5)$, all with loose deadlines, value density picks the first (density 2.0 against 1.8) and then cannot afford either other copy, keeping 12; the optimum keeps the other two, 18. The optimality gap is $(18-12)/18=1/3$. The repository's tests check the exhaustive search against brute force on random instances and report the greedy and earliest-deadline gaps.
+
+\section{TEDD-v1.0.0 signals}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lllp{8.2cm}@{}}
+\toprule
+Signal & Discount & Look-alikes & Meaning\\
+\midrule
+selector\_superset & 0.25 & B1, B8 & New event selectors record everything the old ones recorded\\
+retention\_not\_reduced & 0.25 & B3, B8 & New retention at least the old one or the organisation's minimum\\
+matching\_replacement\_sink & 0.30 & B2, B6, B7, B10, B11 & A sink created before the removal matches in coverage, retention and readers, with no delivery gap\\
+backup\_service\_newer\_snapshot & 0.30 & B4 & Deletion by the backup service and a newer snapshot of the same volume exists\\
+key\_change\_keeps\_access & 0.30 & B9 & The key change keeps CloudTrail's encrypt and the readers' decrypt access\\
+policy\_not\_on\_channel & 0.25 & B11 & The resource policy belongs to a store or dashboard, not a channel\\
+autoscaling\_matching\_policy & 0.40 & B5 & Autoscaling or a scheduler acts under a matching policy\\
+iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11 & An infrastructure-as-code role with a change record (weak: an attacker in the pipeline produces it too)\\
+\bottomrule
+\end{tabular}\end{center}
+Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any measurement.
+
+\section{Runbook summary}
+One runbook per scenario is in \texttt{docs/runbooks/}; the common protocol is \texttt{PROTOCOL.md}.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lp{6cm}p{6.5cm}@{}}
+\toprule
+ID & Arms & Extra timing points\\
+\midrule
+S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & --\\
+S2 & stop logging; delete trail; redirect to another bucket & --\\
+S3 & subscription setting deleted; resource setting deleted & --\\
+S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48\,h, +72\,h\\
+S5 & workspace retention; table retention; storage lifecycle & +48\,h, +72\,h\\
+S6 & snapshot deleted; deleted with a Recycle Bin rule & +23\,h, +25\,h\\
+S7 & snapshot; disk; both & --\\
+S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h\\
+V1 & ingestion stopped & --\\
+V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h\\
+V3 & selectors narrowed; retention cut to 7 days & +48\,h\\
+V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6\,d, +7\,d\,1\,h\\
+V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & --\\
+V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & --\\
+\bottomrule
+\end{tabular}\end{center}
+Look-alike runbooks B1--B11 each add a control arm that lacks the distinguishing feature.
+
+\section{Additional results}
+\TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
+
+\end{document}
