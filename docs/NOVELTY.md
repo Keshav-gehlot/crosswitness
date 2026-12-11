@@ -41,7 +41,7 @@ In-project AI readings, not an independent audit. None of these validates the cl
 - **Badiujjaman & Alfa 2026 (Zenodo preprint).** Read in full. Local lab, object-level manipulations, one case per condition; log suppression and retention changes listed as future work. **Not met.**
 - **Lowetz et al. 2024 (ISDFS).** Read in full. Guest-disk anti-forensics on AWS, imaged immediately. **Not met.**
 - **Gupta et al. 2026 (CELF, MethodsX).** Read in full. Tests deletion of archived logs under Object Lock; never stops or narrows collection. **Not met.**
-- Still to read: Aboalenen et al. 2025 and Sanda et al. 2026 (Springer blocked); the Thakur 2026 manuscript (not found; artifact files restricted).
+- Still to read: Aboalenen et al. 2025 and Sanda et al. 2026 (Springer blocked); the Thakur 2026 manuscript (not found; artifact files restricted). 11 Dec 2026: the public re-implementation of Thakur's scheme (github.com/deep1789/cloud-forensic-provenance) was read: all 35 attack scenarios tamper with records after collection (modify, insert, delete, truncate, reorder, splice, withhold anchors, key compromise); none stops or narrows collection at the source – kill criterion not met (reading-notes-2026-12-11.md §8). Khan 2026 (Kubernetes 'evidence horizons') and Zhao et al. 2026 (HunterAgent) read at abstract level: neither measures cloud audit-log impairment – kill criterion not met (§9); Khan's horizons are the nearest idea and should be cited as benign, in-cluster evidence windows.
 
 ## Searches (7–10 Dec 2026)
 - **7 Dec:** OpenAlex, the Firecrawl research index (arXiv, PubMed Central) and web search for 2021–2026 work on cloud anti-forensics, audit-log tampering and evidence preservation (results in docs/paper/literature/literature-2021-2026.md).

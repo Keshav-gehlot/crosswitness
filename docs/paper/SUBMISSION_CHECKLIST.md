@@ -15,7 +15,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Legal points in LEGAL_NOTES.md confirmed in writing by SRMIST legal cell or guide | ❌ Keshav – task 54 |
 | Supervisor review reply recorded in SUPERVISOR_REVIEW.md (decision + must-fix list) | ❌ Keshav – task 59 |
 | Artifact: tagged release, pinned deps, one-command reproduction, figure/table → script map, DOI archive downloaded and checked | ❌ tasks 36, 37; release + DOI task 57 (Keshav) |
-| Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ❌ task 49 (counts recorded after every paper change) |
+| Length: full version ≤11 pages and condensed version 7–8 pages both build from one source (`\longonly`/`\shortonly`); page counts recorded here – see PAPER_LENGTH_PLAN.md | ✅ 11 Dec: full 8, condensed 7 (CI builds both on every push; re-check after task 56 fills results) |
 | Template and page limit confirmed (TDSC: CS journal template; 12 pages incl. refs + bios, ≤18 with US$220/page charges) | ✅ docs/paper/IEEE_AUTHOR_GUIDELINES.md – apply in task 16 |
 | Abstract 100–200 words, no maths or references | ❌ task 45 |
 | AI-generated content disclosed in Acknowledgments (system, sections, how used) | ❌ task 46 |
@@ -34,6 +34,7 @@ Venue changed 4 Dec 2026 (Keshav: all papers go to IEEE). Items that referred to
 | Title uses "Mitigating"; abstract within limit | ❌ task 45 (title already uses "Mitigating") |
 
 ## Page counts (latest first)
+- 11 Dec 2026, main after the sections were aligned with the implementation (tasks 28–46): full 8, condensed 7, supplement 2 (pdfinfo in the CI `paper` job, Ubuntu texlive-publishers; no undefined references). Limits: full ≤11, condensed ≤8 – both within, so no cut was needed. The PDFs are the job's `paper-pdfs` artifact; the PDFs committed in docs/paper/ are older.
 - 11 Dec 2026, PR #1 branch commit 162fa8a (task 19): full 7, condensed 7 (pdfinfo; pdflatex + bibtex, TeX Live 2023 with IEEEtran from texlive-publishers). The same toolchain gives 6 and 6 for the branch before this change (bdb376a), so the Dhooghe paragraph and the \longonly comparison table add one page to each build. Limits: full ≤11, condensed ≤8 – both within.
 - 3 Dec 2026, main: full 5, condensed 5 (compsoc journal template applied).
 
