@@ -1,7 +1,7 @@
 """Every search the paper names has a dated entry in docs/NOVELTY.md or docs/REFERENCES.md (task 22).
 
 The paper's "Novelty boundary" paragraph names the indexes searched, each followed by the
-date(s) of the search in parentheses, e.g. "OpenAlex and Crossref (2--11 Dec 2026)". Each
+date(s) of the search in parentheses, e.g. "OpenAlex and Crossref (2--12 Dec 2026)". Each
 index named before a date parenthetical (and after the previous one) must have at least one
 dated search entry whose date falls in that range and whose text names the index:
 
@@ -122,7 +122,7 @@ def test_paragraph_dates_parse_as_expected(texts):
     # Four dated groups; the year range "(2021--2026)" is not a search date.
     found = named_searches(novelty_paragraph(texts[0]))
     dates = sorted({(lo, hi) for _, lo, hi in found})
-    assert dates == [((12, 2), (12, 2)), ((12, 2), (12, 11)), ((12, 7), (12, 10)), ((12, 12), (12, 12))]
+    assert dates == [((12, 2), (12, 2)), ((12, 2), (12, 12)), ((12, 7), (12, 10)), ((12, 12), (12, 12))]
     names = {n for n, _, _ in found}
     assert {"OpenAlex", "Crossref", "IEEE Xplore", "ACM DL", "Google Scholar",
             "Digital Investigation", "forward citations", "vendor and practitioner sources"} <= names

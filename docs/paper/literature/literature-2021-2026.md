@@ -1,7 +1,7 @@
 # CROSSWITNESS — related papers, 2021–2026
 
 Searched 7 Dec 2026 in OpenAlex, the Firecrawl research index (arXiv and PubMed Central) and the web.
-Titles, authors, years, venues and DOIs come from those indexes. **Read in full so far (9 Dec 2026):** Lowetz 2024, AFTID 2025, FA-SEAL 2024, PQ-ABL 2026, BCFL 2021, plus Sanda 2022, Gulec 2025 and Kim 2026 (added below), Badiujjaman 2026 and Gupta 2026 (CELF). Dhooghe et al. DSN 2026 (added below) was read in part on 9 Dec and in full on 11 Dec 2026 (reading-notes-2026-12-11.md §5). Verdicts are in reading-notes-batch1-2026-12-09.md, reading-notes-batch2-2026-12-09.md and study-notes-2026-12-07.md. Everything else is still unread. Read each paper before citing it, and check the venue's indexing in Scopus or the Master Journal List.
+Titles, authors, years, venues and DOIs come from those indexes. **Read in full so far (9 Dec 2026):** Lowetz 2024, AFTID 2025, FA-SEAL 2024, PQ-ABL 2026, BCFL 2021, plus Sanda 2022, Gulec 2025 and Kim 2026 (added below), Badiujjaman 2026 and Gupta 2026 (CELF). Dhooghe et al. DSN 2026 (added below) was read in part on 9 Dec and in full on 11 Dec 2026 (reading-notes-2026-12-11.md §5). 12 Dec 2026 (task 24): Khan 2026 read in full and HunterAgent read except its method derivations; the ★★ papers the draft cites (Nitro, BiSHM, Morić, CIAF) checked against the citing sentences, plus Advocate's abstract (reading-notes-2026-12-12.md §8–10). Verdicts are in reading-notes-batch1-2026-12-09.md, reading-notes-batch2-2026-12-09.md and study-notes-2026-12-07.md. Everything else is still unread. Read each paper before citing it, and check the venue's indexing in Scopus or the Master Journal List.
 
 Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in related work, ★ = background only.
 
@@ -26,7 +26,7 @@ Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in 
 | ★★ | 2026 | N. Padghan, T. Kalariya, P. Mahadik, S. Abhale, "TraceForge: Evidence-Driven Incident Reconstruction and Forensic Gap Detection" (abstract read 11 Dec; endpoint artifacts, hash-chained custody record, expected-vs-observed evidence gaps, no results; does not meet the kill criterion) | Zenodo preprint | 10.5281/zenodo.24977817 |
 | ★ | 2026 | B. Nadeem, Noor ul ain, "AWS Cloud Security Detection: A Comparative Evaluation of Rule-Based and Machine Learning Methods" (abstract read 11 Dec; synthetic-data caution, no log impairment) | Zenodo preprint | 10.5281/zenodo.22237447 |
 | ★★ | 2026 | P. Sanda, D. Pawar, R. Vedala, K. Shrivas, "A Comprehensive Workflow for Cloud Forensics" | IFIP AICT (Springer) | 10.1007/978-3-032-09802-3_9 |
-| ★★ | 2024 | Z. Morić, V. Dakić, A. Kapulica, D. Regvart, "Forensic Investigation Capabilities of Microsoft Azure" | Electronics (MDPI) | 10.3390/electronics13224546 |
+| ★★ (abstract only, 12 Dec 2026: the draft's sentence is supported; no anti-forensic attacker; reading-notes-2026-12-12.md §10) | 2024 | Z. Morić, V. Dakić, A. Kapulica, D. Regvart, "Forensic Investigation Capabilities of Microsoft Azure" | Electronics (MDPI) | 10.3390/electronics13224546 |
 | ★★ | 2024 | A. W. Malik et al., "Cloud Digital Forensics: Beyond Tools, Techniques, and Challenges" | Sensors (MDPI) | 10.3390/s24020433 |
 | ★★ | 2024 | G. R. S. Weir, A. Aßmuth, "Strategies for Intrusion Monitoring in Cloud Services" | arXiv | 2405.02070 |
 | ★★ | 2024 | G. R. S. Weir, A. Aßmuth, N. Jäger, "Managing Forensic Recovery in the Cloud" | arXiv | 2405.06455 |
@@ -42,10 +42,10 @@ Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in 
 | ★ | Year | Paper | Venue | ID |
 |---|---|---|---|---|
 | ★★ | 2026 | S. Fugkeaw et al., "Optimized Post-Quantum Attribute-Based Logging for Real-Time and Tamper-Evident Cloud Forensics" | IEEE Trans. Cloud Computing | 10.1109/tcc.2026.3681599 |
-| ★★ | 2025 | R. Zhao, M. Shoaib, V. T. Hoang, W. U. Hassan, "Rethinking Tamper-Evident Logging: A High-Performance, Co-Designed Auditing System" | ACM CCS | 10.1145/3719027.3765024 |
+| ★★ (abstract, §1 and §6.2 read 12 Dec 2026: the cited 31–98 % overload loss is in §1 and Table 1; reading-notes-2026-12-12.md §10) | 2025 | R. Zhao, M. Shoaib, V. T. Hoang, W. U. Hassan, "Rethinking Tamper-Evident Logging: A High-Performance, Co-Designed Auditing System" | ACM CCS | 10.1145/3719027.3765024 |
 | ★★ | 2024 | B. Chaulagain, K. H. Lee, "FA-SEAL: Forensically Analyzable Symmetric Encryption for Audit Logs" | ACSAC | 10.1109/acsac63791.2024.00065 |
-| ★★ | 2024 | S. Werner et al., "Advocate: Trustworthy Evidence in Cloud Systems" | arXiv | 2410.13477 |
-| ★★ | 2022 | P. Purnaye, V. Y. Kulkarni, "BiSHM: Evidence detection and preservation model for cloud forensics" | Open Computer Science | 10.1515/comp-2022-0241 |
+| ★★ (abstract only, 12 Dec 2026: tamper-resistant evidence trails for cloud-native apps; no attacker who stops collection; not cited; §10) | 2024 | S. Werner et al., "Advocate: Trustworthy Evidence in Cloud Systems" | arXiv | 2410.13477 |
+| ★★ (abstract, §4 and §7 read 12 Dec 2026: hypervisor classifier triggers VM memory dumps on a private OpenNebula cloud; draft sentence supported; §10) | 2022 | P. Purnaye, V. Y. Kulkarni, "BiSHM: Evidence detection and preservation model for cloud forensics" | Open Computer Science | 10.1515/comp-2022-0241 |
 | ★★ | 2021 | K. Awuson-David et al., "BCFL logging: An approach to acquire and preserve admissible digital forensics evidence in cloud ecosystem" | Future Generation Computer Systems | 10.1016/j.future.2021.03.001 |
 | ★ | 2021 | M. S. Das, A. Govardhan, V. L. Doddapaneni, "A Model of Cloud Forensic Application With Assurance of Cloud Log" | Int. J. Digital Crime and Forensics | 10.4018/ijdcf.20210901.oa7 |
 | ★ | 2026 | A. Srinivasan, J. Paramadilok, "CUSTOS: Toward Forensic-Ready Zero Trust at the Capture-Containment Boundary" | arXiv | 2608.17068 |
@@ -56,8 +56,8 @@ Note: the 2026 zero-trust "CUSTOS" is a different system from Paccagnella et al.
 
 | ★ | Year | Paper | Venue | ID |
 |---|---|---|---|---|
-| ★★ | 2026 | G. Zhao et al., "HunterAgent: Neuro-Symbolic Attack Trace Reconstruction under Anti-Forensics" | arXiv | 2605.29269 |
-| ★★ | 2025 | D. Alharthi, I. R. K. Garcia, "Cloud Investigation Automation Framework (CIAF): An AI-Driven Approach to Cloud Forensics" (Azure case study) | arXiv | 2510.00452 |
+| ★★ (read 12 Dec 2026 except the method's derivations: endpoint trace reconstruction after simulated log wiping, assumes a surviving orthogonal source; kill criterion not met; §9) | 2026 | G. Zhao et al., "HunterAgent: Neuro-Symbolic Attack Trace Reconstruction under Anti-Forensics" | arXiv | 2605.29269 |
+| ★★ (abstract only, 12 Dec 2026: draft sentence supported; the bib's ICDF2C venue was wrong – the ICDF2C 2025 paper is a different, combined title, doi:10.1007/978-3-032-22545-0_23; §10) | 2025 | D. Alharthi, I. R. K. Garcia, "Cloud Investigation Automation Framework (CIAF): An AI-Driven Approach to Cloud Forensics" (Azure case study) | arXiv | 2510.00452 |
 | ★ | 2026 | D. Alharthi, I. R. K. Garcia, "Automating Cloud Security and Forensics Through a Secure-by-Design Generative AI Framework" | arXiv | 2604.03912 |
 | ★ | 2026 | M. Nandan, TJ Jaymes, M. Brautbar, E. Raff, "Towards Improved Anomaly Detection for Cloud Cybersecurity via Graph Neural Networks" | arXiv | 2606.28923 |
 | ★★ | 2025 | H. Gulec, M. A. Guvensan, "Novel LLM-Based Detection of Cloud Attacks: Ranking Attack Techniques and Building a Log Dataset Framework" (read; AWS only; Impair Defenses not in its top 10) | ICoABCD (IEEE) | 10.1109/ICOABCD67551.2025.11470869 |
@@ -69,7 +69,7 @@ Note: the 2026 zero-trust "CUSTOS" is a different system from Paccagnella et al.
 
 | ★ | Year | Paper | Venue | ID |
 |---|---|---|---|---|
-| ★★ | 2026 | S. Khan, "Operational Memory Architecture for Kubernetes: Evidence Horizon Taxonomy and Extended Causal Pattern Preservation" | arXiv | 2607.02528 |
+| ★★ (read in full 12 Dec 2026; published in IEEE Access: windows after which benign Kubernetes retention destroys evidence, preservation before them; no adversary, operator-caused loss excluded; kill criterion not met, but the loss-window concept is not ours; §8) | 2026 | S. Khan, "Operational Memory Architecture for Kubernetes: Evidence Horizon Taxonomy and Extended Causal Pattern Preservation" | IEEE Access 14:126393–126405 (preprint arXiv 2607.02528) | 10.1109/ACCESS.2026.3722848 |
 | ★ | 2025 | M. Franzil et al., "Sharpening Kubernetes Audit Logs with Context Awareness" | arXiv | 2506.16328 |
 
 ## 6. Low priority: weak venues
