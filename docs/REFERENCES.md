@@ -69,7 +69,7 @@ Google Scholar result pages were read through a web scraper; ACM DL was searched
 - Finding: Khan et al. (2016) is the main survey of cloud log forensics and should be cited in the background. Aboalenen et al. (2025) point out that CloudTrail delivery is typically ~5 min but not guaranteed, which RQ0's timing measurements must account for. Park et al. (2026, FSI:DI) use Azure Activity Logs and CloudTrail to investigate desktop-as-a-service but do not measure what control-plane operations destroy. None of these fills the CROSSWITNESS gap.
 
 ## Still to do before submission
-- [ ] Run a systematic search (Digital Investigation / FSI:DI, DFRWS, USENIX Security, CCS, NDSS, IEEE S&P, 2019–2026) for *cloud control-plane anti-forensics*, *CloudTrail tampering*, *Azure diagnostic settings* and *cloud log retention attacks* before claiming novelty.
+- [ ] Run a systematic search (Digital Investigation / FSI:DI, DFRWS, USENIX Security, CCS, NDSS, IEEE S&P, 2019–2026) for *cloud control-plane anti-forensics*, *CloudTrail tampering*, *Azure diagnostic settings* and *cloud log retention attacks* before claiming novelty. (12 Dec 2026, task 22: IEEE Xplore and ACM DL search interfaces, FSI: Digital Investigation 2021–2026 via OpenAlex and forward citations searched – dated record in docs/NOVELTY.md "Searches (7–12 Dec 2026)"; USENIX Security, IEEE S&P, CCS and NDSS were reached only through what the IEEE Xplore and ACM DL interfaces return, and Scopus / Web of Science not at all, so this stays open.)
 - [ ] Add provider documentation (AWS CloudTrail, Azure Monitor diagnostic settings) as web references when the paper cites specific behaviour.
 
 BibTeX for every paper above: `docs/paper/references.bib`.
