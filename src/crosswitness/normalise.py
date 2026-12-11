@@ -51,6 +51,19 @@ def _time(value) -> datetime:
     return ts
 
 
+def _request_flags(params) -> dict:
+    """Booleans that pinned baseline rules test, derived from requestParameters without copying them."""
+    if not isinstance(params, dict):
+        return {}
+    text = json.dumps(params, sort_keys=True).replace(" ", "").lower()
+    flags = {}
+    if '"includemanagementevents":false' in text:
+        flags["excludesManagementEvents"] = True       # Elastic ELA-04's test
+    if "expiration" in text:
+        flags["lifecycleHasExpiration"] = True         # Elastic ELA-08's test
+    return flags
+
+
 def from_cloudtrail(rec: dict) -> CloudEvent:
     source, name = rec.get("eventSource"), rec.get("eventName")
     if not source or not name:
@@ -68,7 +81,12 @@ def from_cloudtrail(rec: dict) -> CloudEvent:
         account=rec.get("recipientAccountId") or ident.get("accountId") or "",
         region=rec.get("awsRegion") or "",
         raw_ref=raw_ref(rec),
-        attributes={k: rec[k] for k in ("eventID", "errorCode", "readOnly") if k in rec},
+        attributes={
+            **{k: rec[k] for k in ("eventID", "errorCode", "readOnly", "userAgent", "sourceIPAddress") if k in rec},
+            **({"userIdentityType": ident["type"]} if ident.get("type") else {}),
+            # Derived flags that pinned detection rules test; the request parameters themselves are not copied.
+            **_request_flags(rec.get("requestParameters")),
+        },
     )
 
 
@@ -80,6 +98,14 @@ def _subscription(resource_id: str) -> str:
     parts = resource_id.split("/")
     for i, p in enumerate(parts[:-1]):
         if p.lower() == "subscriptions":
+            return parts[i + 1]
+    return ""
+
+
+def _resource_group(resource_id: str) -> str:
+    parts = resource_id.split("/")
+    for i, p in enumerate(parts[:-1]):
+        if p.lower() == "resourcegroups":
             return parts[i + 1]
     return ""
 
@@ -103,5 +129,7 @@ def from_azure_activity(rec: dict) -> CloudEvent:
         account=rec.get("subscriptionId") or _subscription(resource),
         region=rec.get("location") or "",
         raw_ref=raw_ref(rec),
-        attributes={"status": status, **{k: rec[k] for k in ("correlationId", "eventDataId") if k in rec}},
+        attributes={"status": status, **{k: rec[k] for k in ("correlationId", "eventDataId") if k in rec},
+                    **({"resourceGroup": _resource_group(resource)} if _resource_group(resource) else {}),
+                    **({"initiatedByUser": True} if rec.get("caller") and "@" in str(rec.get("caller")) else {})},
     )

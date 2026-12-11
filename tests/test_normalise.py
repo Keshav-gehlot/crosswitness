@@ -96,6 +96,19 @@ def test_event_does_not_carry_raw_payload():
     assert "do-not-copy" not in repr(from_cloudtrail(rec))
 
 
+def test_rule_flags_and_context_fields():
+    rec = cloudtrail_fixture("cloudtrail.amazonaws.com:PutEventSelectors")
+    rec.update(userAgent="APN/1.0 HashiCorp/1.0 Terraform/1.9.0", sourceIPAddress="203.0.113.5",
+               requestParameters={"trailName": "t", "eventSelectors": [{"includeManagementEvents": False}]})
+    rec.setdefault("userIdentity", {})["type"] = "AssumedRole"
+    a = from_cloudtrail(rec).attributes
+    assert a["excludesManagementEvents"] is True and "Terraform" in a["userAgent"]
+    assert a["sourceIPAddress"] == "203.0.113.5" and a["userIdentityType"] == "AssumedRole"
+    assert "requestParameters" not in a and "trailName" not in repr(a)
+    rec["requestParameters"] = {"lifecycleConfiguration": {"rules": [{"expiration": {"days": 1}}]}}
+    assert from_cloudtrail(rec).attributes["lifecycleHasExpiration"] is True
+
+
 @pytest.mark.parametrize("bad", [
     {"eventName": "X", "eventTime": "2026-12-01T10:00:00Z"},
     {"eventSource": "s3.amazonaws.com", "eventName": "X"},
