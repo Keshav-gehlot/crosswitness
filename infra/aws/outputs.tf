@@ -1,0 +1,27 @@
+output "trail_arn" {
+  value = aws_cloudtrail.main.arn
+}
+
+output "log_bucket" {
+  value = aws_s3_bucket.logs.id
+}
+
+output "log_group" {
+  value = aws_cloudwatch_log_group.trail.name
+}
+
+output "trail_kms_key_arn" {
+  value = aws_kms_key.trail.arn
+}
+
+output "volume_id" {
+  value = aws_ebs_volume.evidence.id
+}
+
+output "snapshot_id" {
+  value = aws_ebs_snapshot.evidence.id
+}
+
+output "reader_role_arn" {
+  value = aws_iam_role.reader.arn
+}
