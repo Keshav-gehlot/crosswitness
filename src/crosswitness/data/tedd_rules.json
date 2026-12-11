@@ -1,0 +1,31 @@
+{
+  "_note": "TEDD v1 rule set. Each signal comes from a benign look-alike's distinguishing features in scenarios.json and, when present, multiplies the event's risk by its discount. A discount is in (0, 1): no signal marks an event benign on its own, because a new sink or a newer snapshot need not match the old one in coverage, retention, access control, history or integrity. The discount values are design parameters chosen on 11 Dec 2026 before any measurement, not fitted to data; strong configuration checks discount more than actor or change-record signals, which an attacker can imitate. Signals combine by multiplication, and rho never falls below rho_floor.",
+  "version": "TEDD-v1.0.0",
+  "rho_floor": 0.05,
+  "signals": [
+    {"id": "selector_superset", "discount": 0.25, "lookalikes": ["B1", "B8"],
+     "operations": ["cloudtrail.amazonaws.com:PutEventSelectors", "cloudtrail.amazonaws.com:UpdateEventDataStore"],
+     "meaning": "The new event selectors record everything the old ones recorded (checked on the configuration before and after the change)."},
+    {"id": "retention_not_reduced", "discount": 0.25, "lookalikes": ["B3", "B8"],
+     "operations": ["logs.amazonaws.com:PutRetentionPolicy", "s3.amazonaws.com:PutBucketLifecycleConfiguration", "s3.amazonaws.com:PutBucketLifecycle", "Microsoft.OperationalInsights/workspaces/write", "Microsoft.OperationalInsights/workspaces/tables/write", "Microsoft.Storage/storageAccounts/managementPolicies/write", "cloudtrail.amazonaws.com:UpdateEventDataStore"],
+     "meaning": "The new retention is at least the old one or the organisation's minimum."},
+    {"id": "matching_replacement_sink", "discount": 0.3, "lookalikes": ["B2", "B6", "B7", "B10", "B11"],
+     "operations": ["cloudtrail.amazonaws.com:DeleteTrail", "cloudtrail.amazonaws.com:UpdateTrail", "cloudtrail.amazonaws.com:StopLogging", "Microsoft.Insights/diagnosticSettings/delete", "cloudtrail.amazonaws.com:StopEventDataStoreIngestion", "cloudtrail.amazonaws.com:DisableFederation", "cloudtrail.amazonaws.com:DeleteEventDataStore", "cloudtrail.amazonaws.com:UpdateEventDataStore", "s3.amazonaws.com:DeleteObject", "s3.amazonaws.com:DeleteObjects", "s3.amazonaws.com:DeleteBucket", "cloudtrail.amazonaws.com:DeleteResourcePolicy", "cloudtrail.amazonaws.com:PutResourcePolicy"],
+     "meaning": "Another sink, created before the removal, matches the removed one in event coverage, retention and read access, and delivered events show no gap."},
+    {"id": "backup_service_newer_snapshot", "discount": 0.3, "lookalikes": ["B4"],
+     "operations": ["ec2.amazonaws.com:DeleteSnapshot", "Microsoft.Compute/snapshots/delete"],
+     "meaning": "The deleting actor is the backup service and a newer snapshot of the same volume exists."},
+    {"id": "autoscaling_matching_policy", "discount": 0.4, "lookalikes": ["B5"],
+     "operations": ["ec2.amazonaws.com:TerminateInstances", "ec2.amazonaws.com:StopInstances", "Microsoft.Compute/virtualMachines/deallocate/action"],
+     "meaning": "The actor is the autoscaling service or a scheduler and the instance belongs to a scaling group or schedule whose policy matches the action."},
+    {"id": "key_change_keeps_access", "discount": 0.3, "lookalikes": ["B9"],
+     "operations": ["cloudtrail.amazonaws.com:UpdateTrail", "kms.amazonaws.com:PutKeyPolicy", "kms.amazonaws.com:ScheduleKeyDeletion"],
+     "meaning": "The new key or key policy keeps CloudTrail's encrypt permission and the readers' decrypt permission, and no key still protecting retained log files is disabled or scheduled for deletion."},
+    {"id": "policy_not_on_channel", "discount": 0.25, "lookalikes": ["B11"],
+     "operations": ["cloudtrail.amazonaws.com:DeleteResourcePolicy", "cloudtrail.amazonaws.com:PutResourcePolicy"],
+     "meaning": "The resource policy belongs to an event data store or dashboard, which grants query or refresh actions, not PutAuditEvents."},
+    {"id": "iac_role_with_change_record", "discount": 0.8, "lookalikes": ["B1", "B6", "B7", "B10", "B11"],
+     "operations": ["*"],
+     "meaning": "The actor is an infrastructure-as-code pipeline role and a change record names the change. Weak: an attacker who controls the pipeline produces the same signal."}
+  ]
+}

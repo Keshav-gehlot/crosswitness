@@ -1,0 +1,158 @@
+"""Statistics for the evaluation (task 15): Wilson and bootstrap 95% intervals, effect sizes, Holm.
+
+Only the standard library is used, so results do not depend on a numerical package's version.
+Bootstrap resampling is seeded; the seed is part of every result so a table can be regenerated
+exactly.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass
+from statistics import NormalDist, fmean
+
+
+def _z(confidence: float) -> float:
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be in (0, 1)")
+    return NormalDist().inv_cdf(0.5 + confidence / 2)
+
+
+def wilson(successes: int, n: int, confidence: float = 0.95) -> tuple[float, float]:
+    """Wilson score interval for a binomial proportion. n = 0 gives the uninformative (0, 1)."""
+    if n < 0 or not 0 <= successes <= n:
+        raise ValueError("need 0 <= successes <= n")
+    if n == 0:
+        return (0.0, 1.0)
+    z = _z(confidence)
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    lo = 0.0 if successes == 0 else max(0.0, centre - half)
+    hi = 1.0 if successes == n else min(1.0, centre + half)
+    return (lo, hi)
+
+
+def wilson_trials_needed(half_width: float, p: float = 0.5, confidence: float = 0.95) -> int:
+    """Smallest n whose Wilson interval at proportion p has half-width <= half_width.
+
+    For the paper's rule (±0.15 at p = 0.5) this gives 39. The paper's "about 43" is the Wald
+    (normal-approximation) figure, 1.96² · 0.25 / 0.15² ≈ 42.7; :func:`wald_trials_needed` gives it.
+    """
+    if not 0 < half_width < 0.5:
+        raise ValueError("half_width must be in (0, 0.5)")
+    n = 1
+    while True:
+        lo, hi = wilson(round(p * n), n, confidence)
+        if (hi - lo) / 2 <= half_width:
+            return n
+        n += 1
+
+
+def wald_trials_needed(half_width: float, p: float = 0.5, confidence: float = 0.95) -> int:
+    """Normal-approximation sample size, ceil(z² p (1 - p) / h²)."""
+    if not 0 < half_width < 0.5:
+        raise ValueError("half_width must be in (0, 0.5)")
+    return math.ceil(_z(confidence) ** 2 * p * (1 - p) / half_width ** 2)
+
+
+@dataclass(frozen=True)
+class Interval:
+    estimate: float
+    low: float
+    high: float
+    method: str
+    n: int
+    seed: int | None = None
+
+
+def bootstrap_ci(values, statistic=fmean, confidence: float = 0.95, resamples: int = 10_000,
+                 seed: int = 20261211) -> Interval:
+    """Percentile bootstrap interval of ``statistic`` over independent trials."""
+    xs = list(values)
+    if not xs:
+        raise ValueError("no values")
+    rng = random.Random(seed)
+    n = len(xs)
+    stats = sorted(statistic([xs[rng.randrange(n)] for _ in range(n)]) for _ in range(resamples))
+    a = (1 - confidence) / 2
+    lo = stats[max(0, math.floor(a * resamples))]
+    hi = stats[min(resamples - 1, math.ceil((1 - a) * resamples) - 1)]
+    return Interval(statistic(xs), lo, hi, "percentile bootstrap", n, seed)
+
+
+def bootstrap_diff_ci(a, b, statistic=fmean, confidence: float = 0.95, resamples: int = 10_000,
+                      seed: int = 20261211) -> Interval:
+    """Interval for statistic(a) - statistic(b), resampling each group independently."""
+    xa, xb = list(a), list(b)
+    if not xa or not xb:
+        raise ValueError("both groups need values")
+    rng = random.Random(seed)
+    diffs = sorted(
+        statistic([xa[rng.randrange(len(xa))] for _ in xa]) - statistic([xb[rng.randrange(len(xb))] for _ in xb])
+        for _ in range(resamples))
+    q = (1 - confidence) / 2
+    lo = diffs[max(0, math.floor(q * resamples))]
+    hi = diffs[min(resamples - 1, math.ceil((1 - q) * resamples) - 1)]
+    return Interval(statistic(xa) - statistic(xb), lo, hi, "percentile bootstrap (difference)",
+                    len(xa) + len(xb), seed)
+
+
+def cliffs_delta(a, b) -> float:
+    """Cliff's delta: P(A > B) - P(A < B); in [-1, 1], 0 = no difference."""
+    xa, xb = list(a), list(b)
+    if not xa or not xb:
+        raise ValueError("both groups need values")
+    gt = sum(1 for x in xa for y in xb if x > y)
+    lt = sum(1 for x in xa for y in xb if x < y)
+    return (gt - lt) / (len(xa) * len(xb))
+
+
+def cliffs_magnitude(delta: float) -> str:
+    """Romano et al. (2006) thresholds."""
+    d = abs(delta)
+    return "negligible" if d < 0.147 else "small" if d < 0.33 else "medium" if d < 0.474 else "large"
+
+
+def risk_difference(s1: int, n1: int, s2: int, n2: int, confidence: float = 0.95) -> Interval:
+    """Difference of two proportions with Newcombe's hybrid Wilson interval (method 10)."""
+    if n1 <= 0 or n2 <= 0:
+        raise ValueError("both groups need trials")
+    p1, p2 = s1 / n1, s2 / n2
+    l1, u1 = wilson(s1, n1, confidence)
+    l2, u2 = wilson(s2, n2, confidence)
+    d = p1 - p2
+    lo = d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2)
+    hi = d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
+    return Interval(d, max(-1.0, lo), min(1.0, hi), "Newcombe hybrid Wilson", n1 + n2)
+
+
+def holm(pvalues: dict) -> dict:
+    """Holm-Bonferroni adjusted p-values (step-down, monotone, capped at 1)."""
+    items = sorted(pvalues.items(), key=lambda kv: kv[1])
+    m = len(items)
+    out, running = {}, 0.0
+    for i, (k, p) in enumerate(items):
+        if not 0 <= p <= 1:
+            raise ValueError(f"p-value for {k} outside [0, 1]")
+        running = max(running, min(1.0, (m - i) * p))
+        out[k] = running
+    return out
+
+
+def permutation_pvalue(a, b, statistic=fmean, resamples: int = 10_000, seed: int = 20261211) -> float:
+    """Two-sided permutation test of statistic(a) - statistic(b) (add-one estimate)."""
+    xa, xb = list(a), list(b)
+    if not xa or not xb:
+        raise ValueError("both groups need values")
+    obs = abs(statistic(xa) - statistic(xb))
+    pool = xa + xb
+    rng = random.Random(seed)
+    hits = 0
+    for _ in range(resamples):
+        rng.shuffle(pool)
+        if abs(statistic(pool[:len(xa)]) - statistic(pool[len(xa):])) >= obs - 1e-12:
+            hits += 1
+    return (hits + 1) / (resamples + 1)

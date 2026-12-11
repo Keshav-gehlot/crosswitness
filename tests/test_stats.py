@@ -1,0 +1,66 @@
+import pytest
+
+from crosswitness import stats
+
+
+def test_wilson_reference_values():
+    # Reference: Newcombe (1998) Table I, 15/148 -> (0.0624, 0.1605); 0/20 -> (0, 0.1611).
+    lo, hi = stats.wilson(15, 148)
+    assert lo == pytest.approx(0.0624, abs=5e-4) and hi == pytest.approx(0.1605, abs=5e-4)
+    lo, hi = stats.wilson(0, 20)
+    assert lo == 0.0 and hi == pytest.approx(0.1611, abs=5e-4)
+    assert stats.wilson(0, 0) == (0.0, 1.0)
+
+
+def test_sample_size_rule_matches_paper():
+    # The paper says a Wilson half-width of at most 0.15 at p = 0.5 needs "about 43 trials".
+    # Wilson actually needs 39 (half-width 0.1497 at n = 39, 0.1515 at n = 38); 43 is the Wald figure.
+    n = stats.wilson_trials_needed(0.15)
+    assert n == 39
+    assert stats.wald_trials_needed(0.15) == 43
+    lo, hi = stats.wilson(round(0.5 * n), n)
+    assert (hi - lo) / 2 <= 0.15
+
+
+def test_newcombe_reference():
+    # Newcombe (1998) example (method 10): 56/70 vs 48/80 -> d = 0.2, CI (0.0524, 0.3339).
+    iv = stats.risk_difference(56, 70, 48, 80)
+    assert iv.estimate == pytest.approx(0.2)
+    assert iv.low == pytest.approx(0.0524, abs=1e-3) and iv.high == pytest.approx(0.3339, abs=1e-3)
+
+
+def test_holm():
+    adj = stats.holm({"a": 0.01, "b": 0.04, "c": 0.03})
+    assert adj == pytest.approx({"a": 0.03, "c": 0.06, "b": 0.06})
+    assert stats.holm({"x": 0.6, "y": 0.9}) == {"x": 1.0, "y": 1.0}
+
+
+def test_cliffs_delta():
+    assert stats.cliffs_delta([3, 4, 5], [1, 2]) == 1.0
+    assert stats.cliffs_delta([1, 2], [1, 2]) == 0.0
+    assert stats.cliffs_magnitude(0.5) == "large" and stats.cliffs_magnitude(0.1) == "negligible"
+
+
+def test_bootstrap_is_seeded_and_brackets_the_estimate():
+    xs = [0.2, 0.4, 0.5, 0.6, 0.9, 0.3, 0.7]
+    a = stats.bootstrap_ci(xs, resamples=2000)
+    b = stats.bootstrap_ci(xs, resamples=2000)
+    assert a == b and a.low <= a.estimate <= a.high and a.seed is not None
+    d = stats.bootstrap_diff_ci([1, 1, 1, 0.9], [0, 0.1, 0, 0.2], resamples=2000)
+    assert d.low > 0
+
+
+def test_permutation():
+    assert stats.permutation_pvalue([10, 11, 12, 13, 14], [0, 1, 2, 3, 4], resamples=2000) < 0.05
+    assert stats.permutation_pvalue([1, 2, 3], [1, 2, 3], resamples=500) > 0.5
+
+
+@pytest.mark.parametrize("bad", [
+    lambda: stats.wilson(5, 3), lambda: stats.wilson(1, 2, confidence=1.0),
+    lambda: stats.bootstrap_ci([]), lambda: stats.cliffs_delta([], [1]),
+    lambda: stats.holm({"a": 1.5}), lambda: stats.risk_difference(1, 0, 1, 1),
+    lambda: stats.wilson_trials_needed(0.6),
+])
+def test_bad_input(bad):
+    with pytest.raises(ValueError):
+        bad()
