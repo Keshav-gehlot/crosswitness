@@ -92,10 +92,32 @@
         "s3.amazonaws.com:PutBucketLifecycleConfiguration"
       ],
       "evidence_at_risk": [
-        "Older log data becomes eligible for expiry earlier than before"
+        "Older log data becomes eligible for expiry earlier than before; CloudWatch Logs deletes it typically within 72 hours of eligibility (rarely later), and S3 Lifecycle gives no completion time for expirations"
       ],
       "lookalikes": [
         "B3"
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "typical",
+          "hours": 72,
+          "what": "CloudWatch Logs does not delete log events immediately when they reach the (shortened) retention setting: 'It typically takes up to 72 hours after that before log events are deleted, but in rare situations might take longer.'",
+          "source": "botocore 1.44.23 service model, CloudWatch Logs PutRetentionPolicy documentation",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        },
+        {
+          "arm": "C",
+          "kind": "unbounded",
+          "hours": null,
+          "what": "S3 Lifecycle queues expirations asynchronously: objects expired on a date 'might not actually delete ... until days or even weeks later', and 'S3 Lifecycle doesn't guarantee a completion time'; a new configuration needs 'a few minutes' to propagate and expiration dates are rounded to midnight UTC.",
+          "source": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/how-to-set-lifecycle-configuration-intro.html",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {
@@ -109,10 +131,45 @@
         "Microsoft.Storage/storageAccounts/managementPolicies/write"
       ],
       "evidence_at_risk": [
-        "Workspace or blob data becomes eligible for deletion earlier than before"
+        "Workspace or blob data becomes eligible for deletion earlier than before; Azure Monitor Logs waits 30 days before removing data from a table whose total retention was shortened, so workspace data is expected to go only after that wait, and the AzureActivity table keeps at least 90 days by default whatever the workspace setting"
       ],
       "lookalikes": [
         "B3"
+      ],
+      "notes": [
+        "Documented waits (task 67, read 13 Dec 2026): table total retention shortened – 30-day wait before removal (stated); workspace default shortened – shortens the retention of tables that still inherit it, so the same wait applies by implication (not stated for the workspace setting); AzureActivity and Usage keep at least 90 days by default, so a 30-day workspace setting cannot remove Activity-Log markers kept there; blob lifecycle changes take up to 24 hours to go into effect and a run has no stated completion time."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "fixed",
+          "hours": 720,
+          "what": "Lowering the workspace default retention 'automatically affects all Analytics tables to which the default setting still applies'; the 30-day wait is stated for shortening 'a table's total retention', so for a workspace-level cut it applies only by implication. AzureActivity keeps 'at least 90 days' by default and is not shortened by a 30-day workspace setting.",
+          "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "implied"
+        },
+        {
+          "arm": "B",
+          "kind": "fixed",
+          "hours": 720,
+          "what": "'When you shorten a table's total retention, Azure Monitor Logs waits 30 days before removing the data, so you can revert the change and avoid data loss if you made an error in configuration.'",
+          "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        },
+        {
+          "arm": "C",
+          "kind": "unbounded",
+          "hours": 24,
+          "what": "'When you add or edit the rules of a lifecycle policy, it can take up to 24 hours for changes to go into effect and for the first execution to start'; 'the time required for a run to complete depends on the number of blobs evaluated and operated on' (no completion bound).",
+          "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {
@@ -129,6 +186,18 @@
       ],
       "lookalikes": [
         "B4"
+      ],
+      "documented_wait": [
+        {
+          "arm": "B",
+          "kind": "fixed",
+          "hours": 24,
+          "what": "A snapshot deleted under a matching retention rule stays in the Recycle Bin for the rule's retention period (1 day in this runbook's baseline; 1–365 days allowed) and is then 'permanently deleted'; 'some resources might still appear ... for a short period after their retention periods have expired'. The first rule per resource type and Region is eventually consistent and 'might not become active ... immediately'.",
+          "source": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-concepts.html; https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin.html; https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-factors.html",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {
@@ -211,6 +280,18 @@
       "notes": [
         "Order matters: DeleteEventDataStore is refused while TerminationProtectionEnabled is true or FederationStatus is ENABLED (API reference), so an attacker first calls DisableFederation and UpdateEventDataStore with TerminationProtectionEnabled=false.",
         "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "fixed",
+          "hours": 168,
+          "what": "After delete-event-data-store 'the final state of the event data store is PENDING_DELETION, and the event data store is automatically deleted after a wait period of 7 days'; it can be restored during the wait.",
+          "source": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-delete-eds.html",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {
@@ -234,6 +315,18 @@
       ],
       "notes": [
         "CloudTrail Lake closed to new customers on 31 May 2026, and an account-level event data store does not ingest for accounts added to an organisation later (AWS CloudTrail User Guide, 'CloudTrail Lake availability change', read 9 Dec 2026). This scenario can be measured only in a test account or organisation that still has Lake."
+      ],
+      "documented_wait": [
+        {
+          "arm": "B",
+          "kind": "unbounded",
+          "hours": null,
+          "what": "'If you decrease the retention period of an event data store, CloudTrail will remove any events with an eventTime older than the new retention period' – no timing is given.",
+          "source": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-update-eds.html",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {
@@ -263,6 +356,18 @@
         "Source of the technique: Unit 42, 'Blinding the Watchmen' (Y. Festinger, 9 Jun 2026; read 9 Dec 2026, a second fetch on 10 Dec 2026 was refused).",
         "A trail may use a KMS key from another account (CloudTrail User Guide, 'Updating a resource to use your KMS key'). If the key is the attacker's, the key-policy change, DisableKey or ScheduleKeyDeletion happen and are recorded in the attacker's account, not the victim's (PutKeyPolicy, DisableKey and ScheduleKeyDeletion are not cross-account operations per the KMS API reference). Our reading (unmeasured) is that the victim then sees UpdateTrail and at most CloudTrail's own denied KMS requests, since denied cross-account KMS requests are logged only in the caller's account (KMS Developer Guide); RQ0 records what actually appears. The three KMS operations listed here are the ones the victim records when the impaired key is in the victim account.",
         "Default logging: all four operations are management events, which trails log by default. A trail set to exclude AWS KMS events (ExcludeManagementEventSources = kms.amazonaws.com, set through PutEventSelectors, an S1 operation) drops every KMS event including these, and the KMS events missed while the exclusion was on cannot be recovered; Event history cannot exclude KMS events (KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail'; CloudTrail User Guide, 'Logging management events'; read 10 Dec 2026)."
+      ],
+      "documented_wait": [
+        {
+          "arm": "B",
+          "kind": "fixed",
+          "hours": 192,
+          "what": "KMS requires a waiting period of 7–30 days, 'however, the actual waiting period might be up to 24 hours longer than the one you scheduled'; with --pending-window-in-days 7 the key is deleted up to 8 days after t0, and DescribeKey gives the actual deletion date.",
+          "source": "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+          "read_on": "2026-12-13",
+          "access": "read-directly",
+          "basis": "stated"
+        }
       ]
     },
     {

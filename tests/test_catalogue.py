@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import re
 from pathlib import Path
 
@@ -265,7 +266,12 @@ def _doc(cat):
          "operations": list(s.operations), "lookalikes": list(s.lookalikes),
          "evidence_at_risk": list(s.evidence_at_risk),
          "distinguishing_features": list(s.distinguishing_features),
-         "variant_of": list(s.variant_of), "notes": list(s.notes)} for s in cat.values()]}
+         "variant_of": list(s.variant_of), "notes": list(s.notes),
+         "documented_wait": [dataclasses.asdict(w) for w in s.documented_wait]} for s in cat.values()]}
+
+
+def _wait(d, sid, arm):
+    return next(w for w in _sc(d, sid)["documented_wait"] if w["arm"] == arm)
 
 
 def _sc(d, sid):
@@ -285,6 +291,17 @@ def _sc(d, sid):
     (lambda d: _sc(d, "V1").update(variant_of=["V2"]), "not a core attack"),
     (lambda d: _sc(d, "V1").update(variant_of=["S9"]), "not a core attack"),
     (lambda d: _sc(d, "V1").update(variant_of=["B6"]), "not a core attack"),
+    (lambda d: _wait(d, "S5", "B").update(kind="soon"), "kind must be one of"),
+    (lambda d: _wait(d, "S5", "B").update(hours=None), "positive number"),
+    (lambda d: _wait(d, "S5", "B").update(hours=-30), "positive number"),
+    (lambda d: _wait(d, "S5", "B").update(read_on="13 Dec 2026"), "YYYY-MM-DD"),
+    (lambda d: _wait(d, "S5", "B").update(access="memory"), "access must be one of"),
+    (lambda d: _wait(d, "S5", "B").update(basis="assumed"), "basis must be one of"),
+    (lambda d: _wait(d, "S5", "B").update(arm="B2"), "one capital letter"),
+    (lambda d: _wait(d, "S5", "B").update(source=" "), "source"),
+    (lambda d: _wait(d, "S5", "B").pop("what"), "missing field"),
+    (lambda d: _wait(d, "S5", "B").update(arm="A"), "more than once"),
+    (lambda d: _sc(d, "B3").update(documented_wait=[_wait(d, "S5", "B")]), "only an attack"),
 ])
 def test_invalid_catalogues_rejected(cat, mutate, msg):
     d = _doc(cat)

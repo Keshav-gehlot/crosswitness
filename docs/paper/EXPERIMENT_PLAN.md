@@ -50,4 +50,10 @@
 - n = 39 applies to every cell separately; intervals are per cell; Holm correction across defences as above.
 - TEDD sensitivity: report the RQ1 ranking with all discounts set to one and with each discount halved and doubled (descriptive, not a hypothesis test).
 - Configuration κ records, per trial: whether an EBS Recycle Bin retention rule matches (S6), other snapshots of the same volume (S6), Azure resource-log categories and Activity Log export destinations (S3), and S3 server access logging on the bucket (S4).
+
+## Additions, 13 Dec 2026 (before any measurement; task 67, horizons against documented waits)
+- Every arm's horizon covers the provider's documented wait before removal, recorded per arm in the catalogue (`documented_wait`) and checked by tests/test_runbooks.py: a fixed wait W needs W + max(24 h, 10 % of W); a typical bound B needs 2B; an unbounded wait needs twice any partial bound (docs/runbooks/PROTOCOL.md P3). Horizons that changed: S4 arm A +7 d and arm C +14 d; S5 arms A and B +34 d and arm C +7 d; S6 arm B +48 h; V2 arm A +8 d; V3 arm B +7 d; V4 arm B +9 d.
+- Cells whose documented wait is typical or unbounded (S4 A and C, S5 C, V3 B) are right-censored by design: markers still retrievable at the horizon are reported as censored at the horizon, never as surviving the operation.
+- S5 hypothesis corrected (catalogue and Table 1): workspace data is expected to be removed only after Azure Monitor Logs' 30-day wait (stated for a shortened table retention; implied for a shortened workspace default), and markers in AzureActivity are expected to survive arm A because that table keeps at least 90 days by default. A removal before the wait contradicts the documentation and is reported as a finding.
+- Arms whose horizon is weeks long (S5 A and B, S4 C, V2 A, V4 B) cannot run their trials one after another; how many run in parallel, and therefore n for these cells, is fixed in the pre-registration (queue task 74) before the freeze (task 52).
 - VEPA gap: computed against the exact optimum of the same generated instances, across budgets, deadlines and copy durations.

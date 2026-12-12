@@ -82,6 +82,76 @@ def test_protocol_sections():
     assert "Dhooghe" in p and "wilson_trials_needed" in p
 
 
+HORIZON_RE = re.compile(r"^- Horizon, arm ([A-Z]): \+(\d+) (min|h|d)\b(.*)$", re.M)
+UNIT_H = {"min": 1 / 60, "h": 1, "d": 24}
+WAITING = sorted(s.id for s in CAT.values() if s.documented_wait)
+
+
+def horizons(text):
+    """Arm -> (horizon in hours, rest of the line) from the runbook's '## Timing points' section."""
+    out = {}
+    for arm, n, unit, rest in HORIZON_RE.findall(section(text, "## Timing points")):
+        assert arm not in out, f"arm {arm}: more than one horizon line"
+        out[arm] = (int(n) * UNIT_H[unit], rest)
+    return out
+
+
+def check_waits(sid, text):
+    """Every documented wait of the scenario is covered by its arm's horizon (PROTOCOL P3, task 67)."""
+    arms = set(re.findall(r"^- \*\*Arm ([A-Z])\b", section(text, "## Arms"), re.M))
+    hz = horizons(text)
+    assert set(hz) <= arms, f"{sid}: horizon for an arm the runbook does not define: {sorted(set(hz) - arms)}"
+    for w in CAT[sid].documented_wait:
+        assert w.arm in arms, f"{sid}: documented_wait names arm {w.arm}, which the runbook does not define"
+        assert w.arm in hz, f"{sid}: arm {w.arm} has a documented wait but no '- Horizon, arm {w.arm}:' line"
+        hours, rest = hz[w.arm]
+        assert hours >= w.required_horizon_hours(), (
+            f"{sid} arm {w.arm}: horizon {hours} h is shorter than the documented {w.kind} wait needs "
+            f"({w.required_horizon_hours()} h)")
+        if w.censored_by_design:
+            assert "right-censored" in rest, f"{sid} arm {w.arm}: {w.kind} wait, so the line must say right-censored"
+
+
+def test_documented_waits_are_recorded_where_expected():
+    # Scenarios whose provider documents a removal wait (reading notes 13 Dec 2026). A scenario dropping
+    # out of this set silently would let its horizon shrink unchecked.
+    assert set(WAITING) >= {"S4", "S5", "S6", "V2", "V3", "V4"}
+    for s in CAT.values():
+        for w in s.documented_wait:
+            assert w.source.startswith(("https://", "botocore ")), f"{s.id} arm {w.arm}: source"
+
+
+@pytest.mark.parametrize("sid", WAITING)
+def test_runbook_horizon_covers_documented_wait(sid):
+    check_waits(sid, runbook(sid))
+
+
+def test_required_horizon_rule():
+    s5b = next(w for w in CAT["S5"].documented_wait if w.arm == "B")
+    assert (s5b.kind, s5b.hours, s5b.required_horizon_hours()) == ("fixed", 720, 792)
+    s6b = next(w for w in CAT["S6"].documented_wait if w.arm == "B")
+    assert s6b.required_horizon_hours() == 48  # the 24 h floor of the margin
+    s4a = next(w for w in CAT["S4"].documented_wait if w.arm == "A")
+    assert (s4a.kind, s4a.required_horizon_hours(), s4a.censored_by_design) == ("typical", 144, True)
+
+
+@pytest.mark.parametrize("sid, mutate", [
+    ("S5", lambda t: t.replace("- Horizon, arm B: +34 d", "- Horizon, arm B: +72 h")),    # the original fault
+    ("S5", lambda t: t.replace("- Horizon, arm A: +34 d", "- Horizon, arm A: +32 d")),    # wait met, margin not
+    ("S4", lambda t: t.replace("- Horizon, arm A: +7 d", "- Horizon, arm A: +72 h")),     # on the typical bound
+    ("S4", lambda t: t.replace("right-censored by design at +14 d", "complete at +14 d")),
+    ("V4", lambda t: t.replace("- Horizon, arm B: +9 d", "- Horizon, arm B: +7 d")),      # KMS's extra 24 h
+    ("V2", lambda t: t.replace("- Horizon, arm A: +8 d", "- Horizon arm A: +8 d")),       # unparseable line
+    ("S6", lambda t: t.replace("- Horizon, arm B:", "- Horizon, arm E:")),                # arm not defined
+])
+def test_planted_horizon_faults_fail(sid, mutate):
+    text = runbook(sid)
+    bad = mutate(text)
+    assert bad != text
+    with pytest.raises(AssertionError):
+        check_waits(sid, bad)
+
+
 @pytest.mark.parametrize("mutate", [
     lambda t: t.replace("## Clean-up", "## Cleanup"),
     lambda t: t.replace("- `cloudtrail.amazonaws.com:PutEventSelectors`", "- `cloudtrail.amazonaws.com:PutEventSelectorz`"),

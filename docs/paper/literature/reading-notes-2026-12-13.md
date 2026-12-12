@@ -57,3 +57,42 @@ https://www.rfc-editor.org/rfc/rfc3227 – read-directly, §2 and §2.1.
 - A Microsoft Q&A answer that deleted Azure managed disks and snapshots stay recoverable for 7 days (seat B, search-summary only; https://learn.microsoft.com/en-us/answers/questions/5509723/). Not verified; matters for S7's hypothesis (task 68).
 - Earliest-deadline order on one machine (Jackson's rule) as the original source of the EDF feasibility argument in the VEPA section – no record checked tonight (task 71).
 - SIEM risk-based alerting (scores accumulated per entity from rule severity) as prior art for TEDD's impact-weighted ranking – general knowledge, no vendor page opened tonight; recorded in NOVELTY.md as reasoning.
+
+---
+
+# Addendum – 13 Dec 2026, 05:07 IST paper run (task 67: runbook horizons against documented waits)
+
+In-project AI reading by the drafting session. Passages were read through Parallel Search – `web_fetch` excerpts for the two Microsoft pages (cache dates 10 Dec and 4 Dec 2026), verbatim search excerpts for the AWS pages – so each is labelled read-directly for the passages quoted, not for the whole page. Every wait below is recorded per arm in `src/crosswitness/data/scenarios.json` (`documented_wait`), and `tests/test_runbooks.py` checks the runbook horizons against it.
+
+## 11. Microsoft Learn – "Manage data retention in a Log Analytics workspace", workspace-level passages (S5 arm A; settles the question left open in §1)
+https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure – read-directly (passages).
+- "Changing the default workspace-level data retention setting automatically affects all Analytics tables to which the default setting still applies in your workspace. If you've already changed the analytics retention of a particular table, that table isn't affected."
+- "Workspaces with 30-day retention might keep data for 31 days." The `immediatePurgeDataOn30Days` property makes data "immediately removed after 30 days and ... nonrecoverable" (REST only, 30-day workspaces).
+- "By default, the `Usage` and `AzureActivity` tables keep data for at least 90 days at no charge. When you increase the workspace retention to more than 90 days, you also increase the retention of these tables."
+- For Azure tables: "set table-level retention to four days, which is the minimum supported period"; `retentionInDays` "from 4 to 730 days".
+- Consequence (reasoning): the page states the 30-day wait only for shortening "a table's total retention"; a lower workspace default shortens the total retention of every inheriting table without long-term retention, so the wait applies to arm A by implication (`basis: implied`), not by statement. Arm A cannot remove the baseline's Activity-Log markers at all, because they land in AzureActivity, which keeps at least 90 days; loss in arm A needs a marker stream in a table that inherits the default (new queue task 73). Whether the API accepts a total retention of 4 days for AzureActivity itself (arm B) is not stated; the runbook lists a refusal as an expected error.
+
+## 12. Microsoft Learn – "Azure Blob Storage lifecycle management overview" (S5 arm C)
+https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview – read-directly (passages; page dated 15 Sep 2025).
+- "When you add or edit the rules of a lifecycle policy, it can take up to 24 hours for changes to go into effect and for the first execution to start."
+- "The time required for a run to complete depends on the number of blobs evaluated and operated on." No completion bound. Lifecycle management "doesn't affect system containers such as the `$logs` or `$web` containers".
+- Consequence: arm C is right-censored by design; the horizon (+7 d) exceeds twice the 24-hour start bound.
+
+## 13. AWS S3 User Guide – "Setting an S3 Lifecycle configuration on a bucket" and "Troubleshooting Amazon S3 Lifecycle issues" (S4 arm C)
+https://docs.aws.amazon.com/AmazonS3/latest/userguide/how-to-set-lifecycle-configuration-intro.html; https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-lifecycle.html – read-directly (search excerpts).
+- "Expect a delay of a few minutes before the configuration fully takes effect."
+- "Even though the expiration rule has been satisfied on January 1, Amazon S3 might not actually delete these objects until days or even weeks later ... S3 Lifecycle doesn't guarantee a completion time for transition or expiration actions."
+- "Amazon S3 rounds the transition or expiration date of an object to midnight UTC the next day."
+- Consequence: the old S4 runbook sentence "S3 lifecycle runs asynchronously, typically within a day of eligibility" had no support in these pages and was removed; arm C is right-censored by design at +14 d. (An AWS re:Post article says lifecycle rules "run only once each day" – a support article, not used.)
+
+## 14. AWS KMS Developer Guide – "Delete an AWS KMS key" (V4 arm B)
+https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html – read-directly (search excerpt).
+- "AWS KMS requires you to set a waiting period of 7 – 30 days ... However, the actual waiting period might be up to 24 hours longer than the one you scheduled. To get the actual date and time when the KMS key will be deleted, use the DescribeKey operation."
+- "Scheduling the deletion of a KMS key might not immediately affect data keys encrypted by the KMS key."
+- Consequence: V4's old horizon (+7 d 1 h) ended before the documented latest deletion (+8 d); now +9 d.
+
+## 15. AWS – CloudTrail Lake delete/update and EBS Recycle Bin (V2 arm A, V3 arm B, S6 arm B)
+- CloudTrail User Guide, "Delete an event data store with the AWS CLI" (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-delete-eds.html): "the final state of the event data store is PENDING_DELETION, and the event data store is automatically deleted after a wait period of 7 days."
+- CloudTrail User Guide, "Update an event data store with the AWS CLI" (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-update-eds.html): "If you decrease the retention period of an event data store, CloudTrail will remove any events with an eventTime older than the new retention period." No timing given → V3 arm B right-censored by design.
+- EBS User Guide, Recycle Bin pages (https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-concepts.html, recycle-bin.html, recycle-bin-factors.html): snapshots 1–365 days; after expiry the resource "is permanently deleted from the Recycle Bin"; "some resources might still appear ... for a short period after their retention periods have expired"; the first retention rule per resource type and Region "might not become active and start retaining resources immediately".
+- All read-directly (search excerpts), 13 Dec 2026.

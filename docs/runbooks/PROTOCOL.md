@@ -46,6 +46,21 @@ and, where a runbook says so, at its extra offsets (retention expiry, KMS and La
 The **horizon** is the last offset. CloudTrail delivers log files typically within minutes but without
 a guarantee, so the +5 and +15 min points separate *delayed* from *not collected*.
 
+**Documented waits (task 67).** Where a provider documents how long after an operation evidence is
+removed, the scenario's catalogue entry records it per arm (`documented_wait` in
+`src/crosswitness/data/scenarios.json`: kind, hours, quote, source, date read) and the runbook states
+that arm's horizon on a line `- Horizon, arm X: +N d|h|min`. The horizon must reach:
+- a **fixed** wait W (a definite period: Log Analytics' 30 days, Lake's 7 days, KMS's scheduled
+  period plus up to 24 h, a Recycle Bin retention): W + max(24 h, 10 % of W), with offsets just
+  before and after W;
+- a **typical** bound B given without a guarantee ("typically up to 72 hours"): 2B;
+- an **unbounded** wait (no completion time, as for S3 Lifecycle): twice any partial bound the
+  provider gives, otherwise a horizon the runbook chooses and justifies.
+For typical and unbounded waits the runbook line says the arm is **right-censored**: a marker still
+retrievable at the horizon is recorded as surviving with the cell marked censored in the session log,
+and the paper reports such cells as censored at the horizon, never as evidence that the data
+survives. `tests/test_runbooks.py` checks every recorded wait against its runbook horizon.
+
 ## P4. Evidence states
 For each (marker, source, offset) the reader records one state:
 

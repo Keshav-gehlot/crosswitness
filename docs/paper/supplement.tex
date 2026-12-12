@@ -25,7 +25,7 @@ VEPA therefore tests a candidate set exactly: total cost within the budget $B$, 
 
 \section{TEDD-v1.0.0 signals}
 \begin{center}\footnotesize
-\begin{tabular}{@{}lllp{8.2cm}@{}}
+\begin{tabular}{@{}lllp{7.8cm}@{}}
 \toprule
 Signal & Discount & Look-alikes & Meaning\\
 \midrule
@@ -51,20 +51,20 @@ ID & Arms & Extra timing points\\
 S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & --\\
 S2 & stop logging; delete trail; redirect to another bucket & --\\
 S3 & subscription setting deleted; resource setting deleted & --\\
-S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48\,h, +72\,h\\
-S5 & workspace retention; table retention; storage lifecycle & +48\,h, +72\,h\\
-S6 & snapshot deleted; deleted with a Recycle Bin rule & +23\,h, +25\,h\\
+S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored)\\
+S5 & workspace retention; table retention; storage lifecycle & +29, +31, +34\,d (A, B: 30-day wait); +7\,d (C, censored)\\
+S6 & snapshot deleted; deleted with a Recycle Bin rule & +23, +25, +48\,h (B)\\
 S7 & snapshot; disk; both & --\\
 S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h\\
 V1 & ingestion stopped & --\\
-V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h\\
-V3 & selectors narrowed; retention cut to 7 days & +48\,h\\
-V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6\,d, +7\,d\,1\,h\\
+V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h, +8\,d (A)\\
+V3 & selectors narrowed; retention cut to 7 days & +48\,h; +7\,d (B, censored)\\
+V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6 to +9\,d (B: 7-day window, up to 24\,h later)\\
 V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & --\\
 V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & --\\
 \bottomrule
 \end{tabular}\end{center}
-Look-alike runbooks B1--B11 each add a control arm that lacks the distinguishing feature.
+Look-alike runbooks B1--B11 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Additional results}
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
