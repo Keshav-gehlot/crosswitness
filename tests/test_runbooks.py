@@ -133,6 +133,10 @@ def test_required_horizon_rule():
     assert s6b.required_horizon_hours() == 48  # the 24 h floor of the margin
     s4a = next(w for w in CAT["S4"].documented_wait if w.arm == "A")
     assert (s4a.kind, s4a.required_horizon_hours(), s4a.censored_by_design) == ("typical", 144, True)
+    s5c = next(w for w in CAT["S5"].documented_wait if w.arm == "C")
+    assert (s5c.kind, s5c.required_horizon_hours(), s5c.censored_by_design) == ("unbounded", 48, True)
+    v3b = next(w for w in CAT["V3"].documented_wait if w.arm == "B")
+    assert (v3b.hours, v3b.required_horizon_hours()) == (None, 0.0)
 
 
 @pytest.mark.parametrize("sid, mutate", [
@@ -143,6 +147,7 @@ def test_required_horizon_rule():
     ("V4", lambda t: t.replace("- Horizon, arm B: +9 d", "- Horizon, arm B: +7 d")),      # KMS's extra 24 h
     ("V2", lambda t: t.replace("- Horizon, arm A: +8 d", "- Horizon arm A: +8 d")),       # unparseable line
     ("S6", lambda t: t.replace("- Horizon, arm B:", "- Horizon, arm E:")),                # arm not defined
+    ("S5", lambda t: t.replace("- Horizon, arm C: +7 d", "- Horizon, arm C: +24 h")),     # unbounded, 24 h partial bound
 ])
 def test_planted_horizon_faults_fail(sid, mutate):
     text = runbook(sid)

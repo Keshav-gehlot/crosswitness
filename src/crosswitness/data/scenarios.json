@@ -112,7 +112,7 @@
           "arm": "C",
           "kind": "unbounded",
           "hours": null,
-          "what": "S3 Lifecycle queues expirations asynchronously: objects expired on a date 'might not actually delete ... until days or even weeks later', and 'S3 Lifecycle doesn't guarantee a completion time'; a new configuration needs 'a few minutes' to propagate and expiration dates are rounded to midnight UTC.",
+          "what": "S3 Lifecycle queues expirations asynchronously: objects expired on a date 'might not actually delete ... until days or even weeks later', and 'S3 Lifecycle doesn't guarantee a completion time'; a new configuration needs 'a few minutes' to propagate and a delete marker's timestamp is set to midnight UTC of the day the action occurred.",
           "source": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/how-to-set-lifecycle-configuration-intro.html",
           "read_on": "2026-12-13",
           "access": "read-directly",
