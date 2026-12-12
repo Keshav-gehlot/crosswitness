@@ -1,7 +1,7 @@
 # CROSSWITNESS — related papers, 2021–2026
 
 Searched 7 Dec 2026 in OpenAlex, the Firecrawl research index (arXiv and PubMed Central) and the web.
-Titles, authors, years, venues and DOIs come from those indexes. **Read in full so far (9 Dec 2026):** Lowetz 2024, AFTID 2025, FA-SEAL 2024, PQ-ABL 2026, BCFL 2021, plus Sanda 2022, Gulec 2025 and Kim 2026 (added below), Badiujjaman 2026 and Gupta 2026 (CELF). Dhooghe et al. DSN 2026 (added below) was read in part on 9 Dec and in full on 11 Dec 2026 (reading-notes-2026-12-11.md §5). 12 Dec 2026 (task 24): Khan 2026 read in full and HunterAgent read except its method derivations; the ★★ papers the draft cites (Nitro, BiSHM, Morić, CIAF) checked against the citing sentences, plus Advocate's abstract (reading-notes-2026-12-12.md §8–10). Verdicts are in reading-notes-batch1-2026-12-09.md, reading-notes-batch2-2026-12-09.md and study-notes-2026-12-07.md. Everything else is still unread. Read each paper before citing it, and check the venue's indexing in Scopus or the Master Journal List.
+Titles, authors, years, venues and DOIs come from those indexes. **Read in full so far (9 Dec 2026):** Lowetz 2024, AFTID 2025, FA-SEAL 2024, PQ-ABL 2026, BCFL 2021, plus Sanda 2022, Gulec 2025 and Kim 2026 (added below), Badiujjaman 2026 and Gupta 2026 (CELF). Dhooghe et al. DSN 2026 (added below) was read in part on 9 Dec and in full on 11 Dec 2026 (reading-notes-2026-12-11.md §5). 12 Dec 2026 (task 24): Khan 2026 read in full and HunterAgent read except its method derivations; the ★★ papers the draft cites (Nitro, BiSHM, Morić, CIAF) checked against the citing sentences, plus Advocate's abstract (reading-notes-2026-12-12.md §8–10). 13 Dec 2026 (task 25): the CONIT 2026 PaaS-readiness abstract added below; practitioner and provider sources of the adversarial review in reading-notes-2026-12-13.md. Verdicts are in reading-notes-batch1-2026-12-09.md, reading-notes-batch2-2026-12-09.md and study-notes-2026-12-07.md. Everything else is still unread. Read each paper before citing it, and check the venue's indexing in Scopus or the Master Journal List.
 
 Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in related work, ★ = background only.
 
@@ -71,6 +71,7 @@ Note: the 2026 zero-trust "CUSTOS" is a different system from Paccagnella et al.
 |---|---|---|---|---|
 | ★★ (read in full 12 Dec 2026; published in IEEE Access: windows after which benign Kubernetes retention destroys evidence, preservation before them; no adversary, operator-caused loss excluded; kill criterion not met, but the loss-window concept is not ours; §8) | 2026 | S. Khan, "Operational Memory Architecture for Kubernetes: Evidence Horizon Taxonomy and Extended Causal Pattern Preservation" | IEEE Access 14:126393–126405 (preprint arXiv 2607.02528) | 10.1109/ACCESS.2026.3722848 |
 | ★ | 2025 | M. Franzil et al., "Sharpening Kubernetes Audit Logs with Context Awareness" | arXiv | 2506.16328 |
+| ★ (abstract only, 13 Dec 2026: proactive preservation ahead of provider-managed log rotation in PaaS databases; no adversary, no measured window; kill criterion not met on the abstract; authors not yet recorded) | 2026 | "Forensic Readiness Framework for Evidence Recovery in PaaS Cloud Databases" | CONIT 2026 (IEEE) | 10.1109/CONIT69683.2026.11620751 |
 
 ## 6. Low priority: weak venues
 

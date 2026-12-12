@@ -1,0 +1,59 @@
+# Reading notes – 13 Dec 2026 (03:07 IST paper run, task 25)
+
+In-project AI reading by the drafting session, not an outside review. Access labels follow the research-integrity rules: read-directly, abstract-only, search-summary, repository, reasoning. Pages were reached through Firecrawl (the shell cannot reach these hosts); where Firecrawl served a cached copy, its cache date is given. These are the sources the adversarial review of the novelty claim (docs/NOVELTY.md, "Adversarial internal review") relied on, each checked by the drafting session itself after a council seat raised it, so that no seat's relay was adopted unchecked.
+
+Kill criterion (docs/NOVELTY.md, as sharpened today): a work that reports timed, controlled observations of when AWS or Azure evidence stopped being retrievable after an operation of one of the catalogue's families. **Not met by anything opened tonight.**
+
+## 1. Microsoft Learn – "Manage data retention in a Log Analytics workspace" (S5)
+https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure – read-directly, section "How retention modifications work" (Firecrawl cache 12 Dec 2026 20:36 UTC).
+- "When you shorten a table's total retention, Azure Monitor Logs waits 30 days before removing the data, so you can revert the change and avoid data loss if you made an error in configuration."
+- "When you change the long-term retention settings of a table with existing data, the change takes effect immediately."
+- Consequence (repository + reasoning): docs/runbooks/S5.md arm A stops at a +72 h horizon, so if the 30-day wait applies to that arm every trial would be right-censored and the measurement would say less than the documentation. Whether the wait also applies to a *workspace-level* retention change (arm A uses `az monitor log-analytics workspace update --retention-time`) is not stated in the passage read – to be settled in task 67.
+
+## 2. AWS CloudTrail User Guide – "Working with CloudTrail event history" (S1, S2, V1, A1)
+https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html – read-directly (Firecrawl cache 12 Dec 2026 01:21 UTC).
+- "The event history provides a viewable, searchable, downloadable, and immutable record of the past 90 days of management events in an AWS Region."
+- "The event history is separate from any trails or event data stores that you create for your account. Changes you make to your event data stores or trails do not affect the event history."
+- Event history shows management events only, "not ... data events, Insights events, or network activity events".
+- Consequence (reasoning): for management events, the survivor of S1, S2, V1, V3, V4 and V5 is documented; what those scenarios can lose is data events, the trail's own delivered copy and anything older than 90 days.
+
+## 3. CloudWatch Logs API reference in botocore 1.44.23 – PutRetentionPolicy and PutAccountPolicy (S4)
+Read-directly from the service model shipped with botocore 1.44.23 (installed in the run's virtual environment).
+- PutRetentionPolicy: "CloudWatch Logs doesn't immediately delete log events when they reach their retention setting. It typically takes up to 72 hours after that before log events are deleted, but in rare situations might take longer." Also: "Account-level retention policies created with PutAccountPolicy override the retention that you set with PutRetentionPolicy."
+- PutAccountPolicy: `policyType` enum includes `RETENTION_POLICY`. "An account-level retention policy overrides the retention setting of the log group." "Account-level retention policies require a minimum retention period of 30 days." "A retention policy takes effect 24 hours after you create it. If you update a policy, the new retention period takes effect 24 hours after the update, and the previous retention period stays in effect until then." "When more than one retention policy applies to a log group, the policy with the longest retention period is used." Creating one needs `logs:PutRetentionPolicy` and `logs:PutAccountPolicy`.
+- Consequence (repository + reasoning): the catalogue has no `PutAccountPolicy` (grep of scenarios.json, 13 Dec 2026). An account-level retention policy shorter than a log group's own setting is an uncatalogued S4 variant (new task 70), with a documented 24-hour delay before it takes effect – a case where a read-only defender has a short, non-zero deadline. S4's +72 h horizon sits exactly on the "typically up to 72 hours" bound (task 67).
+
+## 4. Datadog Security Labs – "Shorten your detection engineering feedback loops with Grimoire" (C. Tafani-Dereeper, 9 Aug 2024)
+https://securitylabs.datadoghq.com/articles/announcing-grimoire/ – read-directly (live fetch 13 Dec 2026).
+- Grimoire "operates by first detonating an attack technique, then polling CloudTrail event history to pinpoint the exact logs triggered by the attack"; "Grimoire injects a unique HTTP user-agent to accurately identify the specific CloudTrail events generated by the detonation" (a unique UUID in the AWS CLI user agent in shell mode). 38 AWS techniques via Stratus Red Team.
+- Relation (reasoning): marking test actions with unique identifiers and polling the log for them is practitioner prior art for RQ0's marker workload. Grimoire finds the records an attack *produces* in an intact log; it does not measure what an operation removes or when. Kill criterion: not met. NOVELTY.md "Not novel" now credits it.
+
+## 5. Tracebit – "How fast is CloudTrail today? Investigating CloudTrail delays using Athena" (S. Cox, 27 Nov 2023, updated 10 Mar 2026)
+https://tracebit.com/blog/how-fast-is-cloudtrail-today-investigating-cloudtrail-delays-using-athena – read-directly (Firecrawl cache 12 Dec 2026 21:43 UTC).
+- Delivery delay of an intact trail to S3, from `$file_modified_time` minus `eventtime` in Athena: "the 99th percentile was just over 5 minutes", average "around 2½ minutes", "fewer than 1 in 3000 events take longer than 10 minutes to be delivered", maximum "over 16 hours in this case". Quotes AWS documentation: "CloudTrail publishes log files multiple times an hour, about every 5 minutes."
+- Relation (reasoning): a practitioner measurement of delivery delay with logging intact – not of loss after impairment. It bears on RQ0's separation of *delayed* from *not collected*: a 16-hour tail sits inside the +24 h horizon but far beyond the +2 h and +6 h offsets. Kill criterion: not met.
+
+## 6. RFC 3227 – Brezinski & Killalea, "Guidelines for Evidence Collection and Archiving", BCP 55, Feb 2002, doi:10.17487/RFC3227
+https://www.rfc-editor.org/rfc/rfc3227 – read-directly, §2 and §2.1.
+- §2.1 "Order of Volatility": "When collecting evidence you should proceed from the volatile to the less volatile", with an example order (registers and cache; routing table, process table, memory; temporary file systems; disk; remote logging and monitoring data; physical configuration; archival media).
+- Relation (reasoning): collecting what disappears soonest first is the original source of the idea behind VEPA's deadline ordering. VEPA's difference is that deadlines come from measured, operation-specific windows in a cloud control plane and that copies compete for a budget. Pre-2021 original source: may be cited as "% original source, kept" if the paper uses it.
+
+## 7. Lawler & Moore 1969 (VEPA's problem class)
+"A Functional Equation and its Application to Resource Allocation and Sequencing Problems", Management Science 16(1):77–84, Sept 1969, doi:10.1287/mnsc.16.1.77 – Crossref record and abstract read (abstract-only).
+- Abstract: a knapsack-like functional equation "applied to ... a variety of single-machine sequencing problems with deadlines and loss functions. Among these are: minimization of the weighted number of tardy jobs ...".
+- Relation (reasoning): VEPA without the budget is single-machine scheduling to maximise the weight of on-time jobs (minimise the weighted number of tardy jobs), for which this paper gives a pseudo-polynomial dynamic program; with the budget it is a two-constraint variant. The paper's "exhaustive search with bound pruning on up to twenty copies" should be compared with such a DP or an ILP (task 71). Pre-2021 original source of the algorithm class.
+
+## 8. "Forensic Readiness Framework for Evidence Recovery in PaaS Cloud Databases" (CONIT 2026)
+2026 6th International Conference on Intelligent Technologies (CONIT), IEEE, doi:10.1109/CONIT69683.2026.11620751 – abstract-only (OpenAlex abstract; authors not recorded tonight; paywalled).
+- Abstract: proactive readiness for PaaS databases – real-time transaction-log monitoring, row-level reconstruction "in hexadecimal form", hashing and chain of custody, and "an adaptive preservation mechanism ... to help with log volatility and cut down on the loss of evidence caused by provider-managed log rotation".
+- Relation (reasoning): preservation ahead of *benign* provider log rotation, like Khan 2026 and Shin & Moon 2025; no adversarial control-plane operation and no measured window in the abstract. Kill criterion: not met on the abstract.
+
+## 9. Search results read only as titles (13 Dec 2026)
+- OpenAlex `search=cloud logging impairment anti-forensics evidence`, from 1 Jun 2025: 334 hits, first 25 titles – none on cloud log impairment (mostly unrelated forensic science).
+- OpenAlex `search=CloudTrail`, from 1 Nov 2025: 482 hits, first 25 titles – anomaly detection and ML on CloudTrail, CELF and GHOST (already known); "Hybrid Log-Based Intrusion Detection for Control-Plane API Attacks in Cloud Environments" (Zenodo 2026, doi:10.5281/zenodo.18154000; abstract read: a design-level detection framework on simulated CloudTrail logs, "empirical validation ... deferred to future work") – not met.
+- Crossref `query.bibliographic=cloud log deletion retention evidence recovery window forensic measurement`, from 1 Jun 2025: first 20 titles – CELF (both versions), the CONIT 2026 paper (§8), "Designing a Forensic Readiness Framework for Evidence Preservation in Cloud and Hybrid Enterprise Environments" (SSRN 2026, doi:10.2139/ssrn.7055360; OpenAlex holds no abstract – title only, not assessed), the rest unrelated.
+
+## 10. Raised by council seats but not checked by the drafting session
+- A Microsoft Q&A answer that deleted Azure managed disks and snapshots stay recoverable for 7 days (seat B, search-summary only; https://learn.microsoft.com/en-us/answers/questions/5509723/). Not verified; matters for S7's hypothesis (task 68).
+- Earliest-deadline order on one machine (Jackson's rule) as the original source of the EDF feasibility argument in the VEPA section – no record checked tonight (task 71).
+- SIEM risk-based alerting (scores accumulated per entity from rule severity) as prior art for TEDD's impact-weighted ranking – general knowledge, no vendor page opened tonight; recorded in NOVELTY.md as reasoning.
