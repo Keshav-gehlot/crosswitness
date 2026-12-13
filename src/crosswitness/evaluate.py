@@ -194,7 +194,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             rs = [r for r in runs if r["label"] == lab]
             k = sum(alert_time(det, r) is not None for r in rs)
             lo, hi = stats.wilson(k, len(rs))
-            row.update({f"{lab}_alerted": k, f"{lab}_runs": len(rs), f"{lab}_rate": k / len(rs),
+            row.update({f"{lab}_alerted": k, f"{lab}_runs": len(rs), f"{lab}_rate": k / len(rs) if rs else None,
                         f"{lab}_ci_low": lo, f"{lab}_ci_high": hi})
         detection.append(row)
 

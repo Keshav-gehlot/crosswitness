@@ -1,0 +1,246 @@
+"""Command line for RQ0 collection; see the package docstring and docs/runbooks/COLLECTOR.md."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from ..normalise import from_azure_activity, from_cloudtrail
+from . import record
+from .classify import summarise
+from .markers import AwsMarkerWriter, AzureMarkerWriter, marker_id, marker_kinds, marker_times, write_marker
+from .probes import run_probe
+from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_aws_account,
+                      check_azure_subscription, format_offset, load_session, parse_offset, schedule)
+
+DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
+AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts"}
+
+
+def _utc(text: str) -> datetime:
+    t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise CollectError("give times with a zone, e.g. 2026-12-20T10:00:00Z")
+    return t.astimezone(timezone.utc)
+
+
+def _botocore_client(profile: str, service: str, region: str):
+    try:
+        import botocore.session
+    except ImportError:  # pragma: no cover - environment
+        raise CollectError("AWS collection needs botocore: pip install -e '.[collect]'") from None
+    return botocore.session.Session(profile=profile).create_client(service, region_name=region)
+
+
+def reader_clients(sess):
+    """ReadOnlyClient per service for the reader profile, after the account guard."""
+    a = sess.aws
+    clients = {k: ReadOnlyClient(_botocore_client(a["reader_profile"], v, a["region"]), k)
+               for k, v in AWS_SERVICES.items()}
+    check_aws_account(clients["sts"], a["account_ids"])
+    return clients
+
+
+def _az(args, allow_write=False):
+    return az_runner(args, allow_write=allow_write)
+
+
+def cmd_init(a):
+    p = Path(a.session)
+    if p.exists():
+        raise CollectError(f"{p} exists; not overwriting")
+    p.write_text(json.dumps(TEMPLATE, indent=2) + "\n", encoding="utf-8")
+    print(f"wrote {p}: fill it from the infra outputs and the scenario's runbook")
+
+
+def cmd_check(a):
+    s = load_session(a.session)
+    print(f"trial {s.trial} ({s.kind}) {s.scenario} arm {s.arm}, {s.operation}, κ={s.config}")
+    print(f"vault {s.vault}; offsets {', '.join(format_offset(o) for o in s.offsets)}; horizon {format_offset(s.horizon)}")
+    for src in s.sources:
+        print(f"  source {src.name}: {src.probe}" + (f" (recovers {src.recovers})" if src.recovers else ""))
+    if not a.execute:
+        print("dry run: add --execute to check the reader and operator identities (read-only STS / az account show)")
+        return
+    if s.aws:
+        for role in ("reader_profile", "operator_profile"):
+            sts = ReadOnlyClient(_botocore_client(s.aws[role], "sts", s.aws["region"]), "sts")
+            print(f"  aws {role}: account {check_aws_account(sts, s.aws['account_ids'])} allowed")
+    if s.azure:
+        print(f"  azure subscription {check_azure_subscription(_az, s.azure['subscription_ids'])} allowed")
+
+
+def cmd_markers(a):
+    s = load_session(a.session)
+    planned = _utc(a.planned_t0)
+    times = marker_times(s, planned)
+    kinds = marker_kinds(s)
+    print(f"{len(times)} marker times x {kinds}, {times[0]:%Y-%m-%d %H:%M} to {times[-1]:%Y-%m-%d %H:%M} UTC")
+    if not a.execute:
+        print("dry run: add --execute to write markers as the operator identity")
+        return
+    done = len(record.load_markers(s)) // max(1, len(kinds))
+    if done == 0:
+        record.save_plan(s, planned, len(times), actor="operator")
+    aws = azure = None
+    if s.aws:
+        aws = AwsMarkerWriter(s, _botocore_client(s.aws["operator_profile"], "s3", s.aws["region"]),
+                              ReadOnlyClient(_botocore_client(s.aws["operator_profile"], "sts", s.aws["region"]), "sts"))
+    if s.azure:
+        azure = AzureMarkerWriter(s, _az)
+    fails = 0
+    for n, t in enumerate(times):
+        if n < done:
+            continue
+        wait = (t - datetime.now(timezone.utc)).total_seconds()
+        if wait > 0:
+            time.sleep(wait)
+        for k in kinds:
+            rec = write_marker(marker_id(s.trial, n + (DATA_ID_BASE if k == "aws_data" else 0)), k, aws, azure)
+            record.save_marker(s, rec, actor="operator")
+            fails = 0 if rec.ok else fails + 1
+            print(f"{rec.written_at} {rec.id} {k} {'ok' if rec.ok else 'FAILED ' + rec.detail}", flush=True)
+            if fails >= 3:
+                raise CollectError("STOP: three marker failures in a row (P8.4); record why and run clean-up")
+
+
+def find_t0_aws(s, clients, since: datetime):
+    source, name = s.operation.split(":")
+    kw = {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": name}],
+          "StartTime": since, "EndTime": datetime.now(timezone.utc)}
+    page = clients["cloudtrail"].lookup_events(**kw)
+    recs = [json.loads(e["CloudTrailEvent"]) for e in page.get("Events", [])]
+    recs = [r for r in recs if r.get("eventSource") == source]
+    return recs
+
+
+def find_t0_azure(s, since: datetime):
+    rg = s.azure.get("target_resource_group")
+    if not rg:
+        raise CollectError("azure.target_resource_group is needed to find the operation's record")
+    out = json.loads(_az(["monitor", "activity-log", "list", "--resource-group", rg, "--start-time",
+                          since.isoformat(), "--end-time", datetime.now(timezone.utc).isoformat()]))
+    want = s.operation.lower()
+    return [r for r in out if str((r.get("operationName") or {}).get("value", "")).lower() == want]
+
+
+def cmd_t0(a):
+    s = load_session(a.session)
+    if s.kind == "control":
+        print("control run: no operation, t0 is the planned time in plan.json")
+        return
+    since = datetime.fromisoformat(record.load_plan(s)["planned_t0"]) - timedelta(hours=1)
+    if not a.execute:
+        print(f"dry run: would look up {s.operation} since {since:%Y-%m-%d %H:%M} UTC as the reader")
+        return
+    if s.aws:
+        recs = find_t0_aws(s, reader_clients(s), since)
+        events = [(r, from_cloudtrail(r)) for r in recs]
+    else:
+        check_azure_subscription(_az, s.azure["subscription_ids"])
+        recs = find_t0_azure(s, since)
+        events = [(r, from_azure_activity(r)) for r in recs]
+    if a.event_id:
+        events = [(r, e) for r, e in events if a.event_id in (r.get("eventID"), r.get("eventDataId"), r.get("operationId"))]
+    if len(events) != 1:
+        for r, e in events:
+            print(f"  candidate {e.timestamp.isoformat()} {e.operation} {r.get('eventID') or r.get('eventDataId')}")
+        raise CollectError(f"found {len(events)} records of {s.operation}; pass --event-id to choose exactly one")
+    raw, ev = events[0]
+    evd = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}
+    record.save_t0(s, raw, evd, actor="reader")
+    print(f"t0 = {ev.timestamp.isoformat()} ({ev.operation}, outcome {ev.outcome})")
+
+
+def cmd_schedule(a):
+    s = load_session(a.session)
+    t0 = record.load_t0(s)
+    for off, when in schedule(s, t0):
+        line = f"{when:%Y-%m-%dT%H:%M:%SZ}  {off}"
+        if a.cron:
+            line = (f"{when.minute} {when.hour} {when.day} {when.month} *  cd {Path.cwd()} && "
+                    f"python -m crosswitness.collect observe {s.path} --offset {off} --execute")
+        print(line)
+    if a.cron:
+        print("# cron runs in the host's local time zone; set CRON_TZ=UTC or convert. One line per timing point.")
+
+
+def cmd_observe(a):
+    s = load_session(a.session)
+    off = parse_offset(a.offset)
+    if off not in s.offsets:
+        raise CollectError(f"{a.offset} is not one of the session's timing points (P3)")
+    t0 = record.load_t0(s)
+    due, now = t0 + off, datetime.now(timezone.utc)
+    if now < due and not a.force:
+        raise CollectError(f"timing point {a.offset} is due at {due:%Y-%m-%d %H:%M:%S} UTC; observing early mislabels it")
+    plan = record.load_plan(s)
+    start = datetime.fromisoformat(plan["planned_t0"]) - timedelta(seconds=s.markers["before_s"] + 300)
+    if not a.execute:
+        for src in s.sources:
+            print(f"dry run: {src.name} ({src.probe}) for cw-{s.trial}-* between {start:%Y-%m-%d %H:%M} and now")
+        return
+    clients = reader_clients(s) if s.aws else None
+    if s.azure:
+        check_azure_subscription(_az, s.azure["subscription_ids"])
+    for src in s.sources:
+        params = dict(src.params)
+        if src.probe == "azure_activity_log" and "resource_group" not in params:
+            params["resource_group"] = s.azure["marker_resource_id"].rstrip("/").split("/")[-1]
+        src2 = type(src)(src.name, src.probe, src.independence_group, params, src.recovers)
+        res = run_probe(src2, s.trial, start, now, aws_clients=clients, az=_az)
+        obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now)
+        print(f"{src.name} {a.offset}: {len(obs['found'])} markers" + (" INACCESSIBLE" if res.inaccessible else "")
+              + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
+
+
+def cmd_classify(a):
+    s = load_session(a.session)
+    others = [load_session(c) for c in a.controls]
+    states = record.classify_session(s, others)
+    rel = "states.jsonl"
+    data = "".join(json.dumps(st.as_dict(), sort_keys=True) + "\n" for st in states).encode()
+    (s.trial_dir / rel).write_bytes(data)
+    print(json.dumps(summarise(states), indent=2, sort_keys=True))
+    if not others:
+        print("no control runs given: absences are 'uncontrolled', not 'not collected' (P5)")
+
+
+def cmd_export(a):
+    sessions = [load_session(p) for p in a.sessions]
+    analysis = json.loads(Path(a.analysis).read_text(encoding="utf-8"))
+    rep = record.export(a.results_dir, sessions, analysis, allow_partial=a.allow_partial)
+    print(json.dumps(rep, indent=2))
+    print(f"next: python -m crosswitness.evaluate run {a.results_dir} OUT_DIR")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m crosswitness.collect", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init"); p.add_argument("session"); p.set_defaults(fn=cmd_init)
+    p = sub.add_parser("check"); p.add_argument("session"); p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_check)
+    p = sub.add_parser("markers"); p.add_argument("session"); p.add_argument("--planned-t0", required=True)
+    p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_markers)
+    p = sub.add_parser("t0"); p.add_argument("session"); p.add_argument("--event-id")
+    p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_t0)
+    p = sub.add_parser("schedule"); p.add_argument("session"); p.add_argument("--cron", action="store_true"); p.set_defaults(fn=cmd_schedule)
+    p = sub.add_parser("observe"); p.add_argument("session"); p.add_argument("--offset", required=True)
+    p.add_argument("--execute", action="store_true"); p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_observe)
+    p = sub.add_parser("classify"); p.add_argument("session"); p.add_argument("--controls", nargs="*", default=[]); p.set_defaults(fn=cmd_classify)
+    p = sub.add_parser("export"); p.add_argument("results_dir"); p.add_argument("sessions", nargs="+")
+    p.add_argument("--analysis", required=True); p.add_argument("--allow-partial", action="store_true"); p.set_defaults(fn=cmd_export)
+    a = ap.parse_args(argv)
+    try:
+        a.fn(a)
+    except CollectError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

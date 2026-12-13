@@ -21,6 +21,7 @@ detection) → VEPA (read-only, budgeted evidence acquisition) → ECAL (evidenc
 - `src/crosswitness/baseline_engine.py` — runs the 16 pinned rules (Elastic, Sigma, Sentinel, GuardDuty) plus ANY / ANY-SUCCESS.
 - `src/crosswitness/stats.py` — Wilson and bootstrap 95% intervals, Newcombe risk difference, Cliff's delta, permutation test, Holm.
 - `src/crosswitness/evaluate.py` — regenerates every table and figure from a results directory (see below).
+- `src/crosswitness/collect/` — **RQ0 data collection** for the isolated test accounts: marker workload, read-only probes (Event history, trail S3 files and versions, CloudWatch Logs, Activity Log, Log Analytics), custody-logged raw responses, P4 classification with control runs, and export to a results directory. How to run a trial: `docs/COLLECTOR.md`.
 - `src/crosswitness/synthetic.py` — SYNTHETIC inputs for testing only; never cite a number made from them.
 - `infra/aws`, `infra/azure` — Terraform baselines for isolated test accounts; CI runs `terraform validate` only, and a precondition refuses any account not listed.
 

@@ -126,3 +126,6 @@ Each trial writes, for `crosswitness.evaluate` and `crosswitness.graph.from_tria
   look-alike checks found (`crosswitness.tedd`), and every marker's id, source, `lost`, `deadline_s`,
   witness, `witness_survives`, `integrity_verified`, `complete` and independence group.
 `meta.json` carries `"provenance": "measured"`. The format is in `src/crosswitness/evaluate.py`.
+
+The collector (`python -m crosswitness.collect`, `docs/COLLECTOR.md`) implements P1.1, P2–P5, P7 and
+P10 for the AWS and Azure sources it has probes for; the scenario operation itself is always run by hand.
