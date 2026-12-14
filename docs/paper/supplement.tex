@@ -49,7 +49,7 @@ One runbook per scenario is in \texttt{docs/runbooks/}; the common protocol is \
 ID & Arms & Extra timing points & Doc.\\
 \midrule
 S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & -- & A\,a B\,a C\,a D\,a\\
-S2 & stop logging; delete trail; redirect to another bucket & -- & A\,a B\,a C\,b\\
+S2 & stop logging; delete trail; redirect to another bucket; org trail from a member account ($\kappa_{LZ}$) & -- & A\,a B\,a C\,b D\,a\\
 S3 & subscription setting deleted; resource setting deleted; archive setting under policy ($\kappa_{LZ}$) & -- & A\,a B\,a C\,b\\
 S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored) & A\,b B\,a C\,b\\
 S5 & workspace retention; table retention; storage lifecycle & +29, +31, +34\,d (A, B: 30-day wait); +7\,d (C, censored) & A\,b B\,a C\,b\\

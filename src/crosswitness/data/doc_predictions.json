@@ -232,6 +232,35 @@
    "note": "Documented that Event history is unaffected; what the redirected delivery exposes to the defender is not documented."
   },
   {
+   "scenario": "S2",
+   "arm": "D",
+   "label": "κ_LZ: member-account adversary against the organisation trail",
+   "class": "a",
+   "lost": "nothing: member accounts cannot stop, change or delete an organisation trail",
+   "window_read_only": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "no loss expected"
+   },
+   "window_owner": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "no loss expected"
+   },
+   "survivors": [
+    "the organisation trail's files in the log-archive bucket",
+    "Event history of the member account"
+   ],
+   "sources": [
+    {
+     "ref": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "users in member accounts do not have sufficient permissions to delete organization trails, turn logging on or off, change what types of events are logged, or otherwise change an organization trail in any way"
+    }
+   ]
+  },
+  {
    "scenario": "S3",
    "arm": "A",
    "label": "subscription diagnostic setting deleted",

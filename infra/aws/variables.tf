@@ -55,3 +55,9 @@ variable "log_archive_profile" {
   type        = string
   default     = null
 }
+
+variable "management_profile" {
+  description = "Named AWS profile for the Organization's management account, which owns the κ_LZ organisation trail (used only when landing_zone_enabled; task 81)."
+  type        = string
+  default     = null
+}

@@ -109,3 +109,11 @@ def test_activity_log_policy_assignment_uses_the_read_definition():
     assert "logAnalytics" in lz and 'type = "SystemAssigned"' in lz
     for rid in ("749f88d5-cbae-40b8-bcfc-e573ddc772fa", "92aaf0da-9dab-42b6-94a3-d43ce8d16293"):
         assert rid in lz
+
+
+def test_org_trail_is_owned_by_the_management_account():
+    lz = (INFRA / "aws" / "landing_zone.tf").read_text(encoding="utf-8")
+    org = re.search(r'resource "aws_cloudtrail" "org" \{(.*?)\n\}', lz, re.S).group(1)
+    assert "provider                      = aws.management" in org     # task 81: not the monitored account
+    assert "length(distinct([local.account, local.management_account" in lz
+    assert "${local.account}" not in lz.split('locals {', 1)[1].split('}', 1)[0], "org trail ARN must not use the member account"
