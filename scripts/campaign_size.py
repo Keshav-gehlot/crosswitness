@@ -72,9 +72,9 @@ def cells(runbooks: Path) -> list[dict]:
 
 def main(root: Path) -> int:
     rows = cells(root / "docs" / "runbooks")
-    print(f"{'cell':8} {'κ':>2} {'horizon d':>10} {'n':>4} {'runs':>5} {'trial-days':>11}")
+    print(f"{'cell':8} {'cfg':>3} {'horizon d':>10} {'n':>4} {'runs':>5} {'trial-days':>11}")
     for r in rows:
-        print(f"{r['scenario'] + ' ' + r['arm']:8} {r['configs']:>2} {r['horizon_days']:>10.2f} "
+        print(f"{r['scenario'] + ' ' + r['arm']:8} {r['configs']:>3} {r['horizon_days']:>10.2f} "
               f"{r['n']:>4} {r['runs']:>5} {r['trial_days']:>11.1f}")
     cells_total = sum(r["configs"] for r in rows)
     print(f"\ncells: {cells_total}  runs (trials + controls): {sum(r['runs'] for r in rows)}  "
