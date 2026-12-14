@@ -304,7 +304,7 @@ bOut.textContent = budget(); ariaB();
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function selectTab(t, focus) {
   tabs.forEach(x => { const on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute("aria-controls")).hidden = !on; });
-  if (focus) t.focus(); history.replaceState(null, "", "#" + t.id.slice(2)); if (t.id === "t-eval") renderEval();
+  if (focus) t.focus(); setHash(t.id.slice(2)); if (t.id === "t-eval") renderEval();
 }
 tabs.forEach((t, i) => { t.addEventListener("click", () => selectTab(t)); t.addEventListener("keydown", e => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); selectTab(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true); } }); });
@@ -514,7 +514,10 @@ function renderCustody() {
 
 if (matchMedia("(max-width:700px)").matches) $("#fwrap").open = false;
 renderStatus(); renderRows(); renderCustody();
-const h = location.hash.slice(1); const t = tabs.find(x => x.id === "t-" + h); if (t) selectTab(t);
+// The page may run in a sandboxed frame (about:srcdoc, e.g. a chat preview) where the History API
+// throws; the tab still switches, only the address bar is not updated there.
+function setHash(id) { try { history.replaceState(null, "", "#" + id); } catch (e) { /* sandboxed: skip */ } }
+let h = ""; try { h = location.hash.slice(1); } catch (e) { h = ""; } const t = tabs.find(x => x.id === "t-" + h); if (t) selectTab(t);
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { renderEval(); renderDetail(); }, 150); });
 addEventListener("keydown", e => { if (e.key === "Escape" && $("#split").classList.contains("open")) closeSheet(); });
 })();

@@ -46,3 +46,12 @@ def test_cli(tmp_path):
     assert C.main(["build", str(res), str(tmp_path / "c.html")]) == 0
     assert C.main(["export", str(res), str(tmp_path / "c.json")]) == 0
     assert json.loads((tmp_path / "c.json").read_text())["runs"]
+
+
+def test_history_api_guarded_for_sandboxed_frames():
+    """A chat preview runs the console in about:srcdoc, where history.replaceState throws a
+    SecurityError (reported 14 Dec 2026); every History call must be inside try/catch."""
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "src/crosswitness/data/console.html").read_text(encoding="utf-8")
+    assert html.count("history.replaceState") == 1
+    assert 'try { history.replaceState(null, "", "#" + id); } catch' in html
