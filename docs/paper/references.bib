@@ -1,7 +1,8 @@
 % Checked references for CROSSWITNESS (2026-12-02; web sources added 2026-12-07). Do not add an entry without checking it.
 % Keep verification notes in comments like this one, never in a note field: IEEEtran prints note fields.
-% References cited by crosswitness.tex: 15 entries (Keshav's decision, 13 Dec 2026: cut from 53 cited works to 15, priority to the
-% papers whose PDFs he shared). The other verified records are kept in references-unused.bib; provider documentation, detection
+% References cited by crosswitness.tex: 26 entries. Keshav, 13 Dec 2026: cut from 53 cited works to 15; Keshav, 15 Dec 2026 (task 86):
+% cap raised to about 25 – closest work (GHOST, QUEST, CUSTOS), earlier secure logging and acquisition (SecLaaS, FROST), and the
+% scheduling and statistical sources the method uses (Lawler & Moore, RFC 3227, Wilson, Newcombe, Holm, Turnbull). The other verified records are kept in references-unused.bib; provider documentation, detection
 % rules and practitioner pages are dated URL footnotes in the paper, not references.
 
 @article{sanda2022,
@@ -166,4 +167,122 @@
   pages = {302127},
   year = {2026},
   doi = {10.1016/j.fsidi.2026.302127}
+}
+
+% ---- Added 2026-12-15 (task 86, Keshav: cap raised to about 25). Each record checked 2026-12-15 with the reference-lookup tool
+% (OpenAlex by DOI, or by exact title where the record has no DOI); volume and pages from the publisher's record. ----
+
+% Read: abstract only (12 Dec 2026, IEEE Xplore record 11736814); record checked in IEEE Xplore and OpenAlex. Full text: task 66.
+@inproceedings{clintford2026ghost,
+  author = {P. Sam Clintford and Kalyana Saravanan and Manu Elappila},
+  title = {{Gap-based Heuristic Observation for Serverless Threats}},
+  booktitle = {2026 International Conference on Next-Gen Intelligent Computing and Applications (ICONICA)},
+  publisher = {IEEE},
+  pages = {1--6},
+  year = {2026},
+  doi = {10.1109/ICONICA70605.2026.11736814}
+}
+
+% Read: abstract only (12 Dec 2026, IEEE Xplore record 11811568); record checked in IEEE Xplore and OpenAlex. Full text: task 66.
+@inproceedings{agnick2026quest,
+  author = {Alex Agnick and Dalal Alharthi},
+  title = {{Poster Paper: QUEST: Measuring Cloud Forensic Readiness as a Telemetry-Design Decision}},
+  booktitle = {2026 IEEE International Conference on Cloud Engineering (IC2E)},
+  publisher = {IEEE},
+  pages = {213--214},
+  year = {2026},
+  doi = {10.1109/IC2E69790.2026.00037}
+}
+
+% arXiv 2608.17068 (v3); abstract read 14 Dec 2026. Different system from Paccagnella et al.'s 2020 Custos.
+@misc{srinivasan2026custos,
+  author = {Avinash Srinivasan and John Paramadilok},
+  title = {{CUSTOS: Toward Forensic-Ready Zero Trust at the Capture-Containment Boundary}},
+  howpublished = {arXiv:2608.17068},
+  year = {2026},
+  doi = {10.48550/arXiv.2608.17068}
+}
+
+@article{dykstra2013frost,
+  author = {Josiah Dykstra and Alan T. Sherman},
+  title = {{Design and implementation of FROST: Digital forensic tools for the OpenStack cloud computing platform}},
+  journal = {Digital Investigation},
+  volume = {10},
+  number = {Supplement},
+  pages = {S87--S95},
+  year = {2013},
+  doi = {10.1016/j.diin.2013.06.010}
+}
+
+@inproceedings{zawoad2013seclaas,
+  author = {Shams Zawoad and Amit Kumar Dutta and Ragib Hasan},
+  title = {{SecLaaS: Secure Logging-as-a-Service for Cloud Forensics}},
+  booktitle = {ACM SIGSAC Symposium on Information, Computer and Communications Security (ASIA CCS)},
+  pages = {219--230},
+  year = {2013},
+  doi = {10.1145/2484313.2484342}
+}
+
+@article{lawler1969,
+  author = {Eugene L. Lawler and J. Michael Moore},
+  title = {{A Functional Equation and its Application to Resource Allocation and Sequencing Problems}},
+  journal = {Management Science},
+  volume = {16},
+  number = {1},
+  pages = {77--84},
+  year = {1969},
+  doi = {10.1287/mnsc.16.1.77}
+}
+
+@misc{rfc3227,
+  author = {Dominique Brezinski and Tom Killalea},
+  title = {{Guidelines for Evidence Collection and Archiving}},
+  howpublished = {RFC 3227, Internet Engineering Task Force},
+  month = feb,
+  year = {2002},
+  doi = {10.17487/RFC3227}
+}
+
+@article{wilson1927,
+  author = {Edwin B. Wilson},
+  title = {{Probable Inference, the Law of Succession, and Statistical Inference}},
+  journal = {Journal of the American Statistical Association},
+  volume = {22},
+  number = {158},
+  pages = {209--212},
+  year = {1927},
+  doi = {10.1080/01621459.1927.10502953}
+}
+
+@article{newcombe1998,
+  author = {Robert G. Newcombe},
+  title = {{Interval estimation for the difference between independent proportions: comparison of eleven methods}},
+  journal = {Statistics in Medicine},
+  volume = {17},
+  number = {8},
+  pages = {873--890},
+  year = {1998},
+  doi = {10.1002/(SICI)1097-0258(19980430)17:8<873::AID-SIM779>3.0.CO;2-I}
+}
+
+% No DOI in OpenAlex (W2121044470); matched by exact title, author and year.
+@article{holm1979,
+  author = {Sture Holm},
+  title = {{A Simple Sequentially Rejective Multiple Test Procedure}},
+  journal = {Scandinavian Journal of Statistics},
+  volume = {6},
+  number = {2},
+  pages = {65--70},
+  year = {1979}
+}
+
+@article{turnbull1976,
+  author = {Bruce W. Turnbull},
+  title = {{The Empirical Distribution Function with Arbitrarily Grouped, Censored and Truncated Data}},
+  journal = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume = {38},
+  number = {3},
+  pages = {290--295},
+  year = {1976},
+  doi = {10.1111/j.2517-6161.1976.tb01597.x}
 }

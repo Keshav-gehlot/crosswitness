@@ -1,7 +1,7 @@
 # Literature notes (copied from the claude.ai Project)
 
 These files are copies of the reading notes kept in Keshav's claude.ai Project
-"Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears",
+"CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure",
 copied into the repo on 9 Dec 2026 so the nightly paper runs can use them.
 
 | File | What it is |

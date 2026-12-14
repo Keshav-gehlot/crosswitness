@@ -1,6 +1,6 @@
 # CROSSWITNESS: note for my guide (draft of 12 Dec 2026)
 
-**Paper:** "Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears". Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC).
+**Paper:** "CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure". Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC).
 
 ## Where the draft stands
 - **Written and aligned with the code:** introduction, threat model, scenario catalogue (14 attack scenarios and 11 benign look-alikes), measurement protocol (RQ0), evidence dependency graph, TEDD (detection), VEPA (read-only preservation), ECAL (scoring), implementation, evaluation design and statistics, limitations, related work, ethics and conclusion. Full version 8 pages, condensed version 8 pages, plus a 2-page supplement with the VEPA proofs.

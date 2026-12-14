@@ -4,7 +4,7 @@
 \usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor}
 \newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
 \newtheorem{lemma}{Lemma}
-\title{Supplementary material for\\ \emph{Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears}}
+\title{Supplementary material for\\ \emph{CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure}}
 \author{}
 \date{}
 \begin{document}
@@ -40,6 +40,9 @@ iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11 & An infrastructur
 \bottomrule
 \end{tabular}\end{center}
 Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any measurement.
+
+\section{Provider recovery features}
+What an operation destroys depends on the configuration $\kappa$, which every trial records. Azure keeps the Activity Log for 90 days and customers cannot change or delete its entries, whereas resource logs are collected only through a diagnostic setting; deleting one (S3) stops the exported copy of the Activity Log but leaves the native log as a witness, and stops resource-log collection outright (Microsoft Learn, ``Activity log in Azure Monitor'', accessed Dec.\ 2026). Deleting an EBS snapshot (S6) removes only the blocks that no other snapshot of the volume references, and a matching Recycle Bin retention rule keeps the deleted snapshot restorable until its period ends (Amazon EBS User Guide, ``Delete an Amazon EBS snapshot''); restoring is a write, so for the read-only defender such a snapshot is \emph{inaccessible} rather than \emph{deleted}, and RQ0 records who can still recover it and until when. Objects expired by an S3 Lifecycle rule (S4) leave no CloudTrail object-level record, and the server access logs that do record expirations are delivered on a best-effort basis (Amazon S3 User Guide, ``How S3 Lifecycle interacts with other bucket configurations'').
 
 \section{Runbook summary}
 One runbook per scenario is in \texttt{docs/runbooks/}; the common protocol is \texttt{PROTOCOL.md}.

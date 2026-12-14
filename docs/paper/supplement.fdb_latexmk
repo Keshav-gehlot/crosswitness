@@ -1,5 +1,5 @@
 # Fdb version 4
-["pdflatex"] 1797252394.61007 "supplement.tex" "supplement.pdf" "supplement" 1797252394.823 0
+["pdflatex"] 1797273745.83606 "supplement.tex" "supplement.pdf" "supplement" 1797273746.05438 0
   "/etc/texmf/web2c/texmf.cnf" 1796278798 1229 7706eb4027717dda55cce69422de04e0 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmex7.tfm" 1246382020 1004 54797486969f23fa377b128694d548df ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmex8.tfm" 1246382020 988 bdf658c3bfc2d96d3c8b02cfc1c94c20 ""
@@ -67,8 +67,8 @@
   "/usr/share/texmf/web2c/texmf.cnf" 1707919699 40399 f2c302f7d2af602abb742093540a5834 ""
   "/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map" 1796278798 124420 19feb0458b8681cc7c600be8c493a0f9 ""
   "/var/lib/texmf/web2c/pdftex/pdflatex.fmt" 1796278798 6830973 ec96d20819b162b09b4bb0e04244a196 ""
-  "supplement.aux" 1797252394.77375 478 7a851b64fa33aed4065efa6d71de14f8 "pdflatex"
-  "supplement.tex" 1797252386.75114 6295 498c68bef94bca0e1ae06d41ce6c5677 ""
+  "supplement.aux" 1797273746.01074 592 68b720c27f831676379fad64da5844fd "pdflatex"
+  "supplement.tex" 1797273743.5042 7527 5f85cc8beabe7a92e4b58adde4402943 ""
   (generated)
   "supplement.aux"
   "supplement.log"
