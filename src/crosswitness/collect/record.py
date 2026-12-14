@@ -149,10 +149,11 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     """Write meta.json, graph.json and runs.jsonl for crosswitness.evaluate (P10).
 
     ``analysis`` holds the pre-registered analysis parameters (EXPERIMENT_PLAN.md): budget_per_alert,
-    budgets, tedd_threshold, copy_cost, copy_duration_s. Provenance is "measured" only if every
+    budgets, tedd_threshold, copy_cost, copy_duration_s, shared_budget, shared_window_s. Provenance is "measured" only if every
     observation of every exported session was made by a live probe; anything else is "synthetic".
     """
-    need = ("budget_per_alert", "budgets", "tedd_threshold", "copy_cost", "copy_duration_s")
+    need = ("budget_per_alert", "budgets", "tedd_threshold", "copy_cost", "copy_duration_s",
+            "shared_budget", "shared_window_s")
     missing = [k for k in need if k not in analysis]
     if missing:
         raise CollectError(f"analysis parameters missing {missing}: take them from the frozen pre-registration")

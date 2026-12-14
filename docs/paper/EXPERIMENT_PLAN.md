@@ -25,12 +25,12 @@
 - Tests: two-sided paired sign-flip test over scenarios of the per-scenario mean coverage difference (`stats.signflip_pvalue`, exact for ≤ 16 scenarios); Holm correction across the pinned baselines. RQ1 is analysed with the scenario as the unit (`table_detection_by_scenario`), because every run of a scripted arm gets the same TEDD verdict; run-level Wilson intervals are reported as descriptive only. RQ0's per-cell intervals are descriptive.
 - TEDD's value(e) = 1 for all sources in the primary analysis; any other weighting is secondary and reported as such.
 - τ: decided by Keshav on 14 Dec 2026 to be fixed from the 3-trial timing pilot, before the main campaign; 0.5 until then. [Keshav: final τ after the pilot]
-- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; shared budget per window and copy-cost weights: decided by Keshav on 14 Dec 2026 to be fixed from the pilot, before the main campaign. [Keshav: size, window and weights after the pilot] Recorded in the campaign's `meta.json` as `shared_budget` (copy units) and `shared_window_s`; the harness's `table_shared_budget` uses them and produces no rows without them.
+- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; copy-cost weights: decided by Keshav on 14 Dec 2026 to be fixed from the pilot, before the main campaign [Keshav: weights after the pilot]. Shared budget: 8 copy units per 24-hour window, drawn by every alert of a defence, benign alerts included; decided by Keshav on 15 Dec 2026, before any data, replacing the 14 Dec decision to fix it from the pilot. Recorded in the campaign's `meta.json` as `shared_budget` (copy units) and `shared_window_s`; the harness's `table_shared_budget` uses them and refuses measured results that use other values.
 
 ## What Keshav must fill before the freeze
 1. Freeze date and commit hash (above).
 2. Ethics and legal record reference (LEGAL_NOTES.md §3, docs/ethics/).
-3. Threshold τ and the shared-budget size and window.
+3. Threshold τ. (The shared budget was fixed on 15 Dec 2026: 8 copy units per 24 h.)
 4. Copy-cost weights (API call, GB read, GB egress) for the test accounts.
 5. ~~Whether Lake scenarios are in scope (task 62)~~ – out: no AWS account existed on 14 Dec 2026, and new accounts cannot use CloudTrail Lake after 31 May 2026, so V1–V3, V6, B6–B8 and B11 are excluded and the exclusion is reported.
 6. The session budget cap and the stop rule for spend.

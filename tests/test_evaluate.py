@@ -236,17 +236,25 @@ def test_shared_budget_is_drawn_by_every_alert(synth):
     res = _res(synth)
     rows = {r["defence"]: r for r in res["shared_budget"]}
     assert "TEDD+VEPA" in rows and "no response" not in rows
-    per_alert = {r["defence"]: r for r in res["ecal"]}
-    for name, r in rows.items():
+    for r in rows.values():
         assert r["alerts_starved"] <= r["alerts"]
-        # a shared pool can never preserve more than the same budget given afresh to every alert
-        assert r["coverage"] <= per_alert[name]["coverage"] + 1e-9
+        assert (r["shared_budget"], r["window_s"]) == (E.PREREGISTERED_SHARED_BUDGET, E.PREREGISTERED_SHARED_WINDOW_S)
+    # a shared pool can never preserve more than the same amount given afresh to every alert
+    afresh = {b["budget"]: b["coverage"] for b in res["budget"]}[E.PREREGISTERED_SHARED_BUDGET]
+    assert rows["TEDD+VEPA"]["coverage"] <= afresh + 1e-9
     tiny = {r["defence"]: r for r in _res(synth, shared_budget=1.0, shared_window_s=10**9)["shared_budget"]}
     assert tiny["ANY+VEPA"]["copy_cost_attack"] + tiny["ANY+VEPA"]["copy_cost_benign"] <= 1.0 + 1e-9
     assert tiny["ANY+VEPA"]["alerts_starved"] > 0
 
 
-def test_shared_budget_absent_without_pilot_values(synth):
+def test_measured_results_must_use_the_preregistered_shared_budget(synth):
+    meta, g, runs = E.load_results(synth)
+    meta.update(provenance="measured", shared_budget=6.0)
+    with pytest.raises(E.EvalError, match="pre-registered shared budget"):
+        E._shared_budget({}, runs, [], None, meta)
+
+
+def test_shared_budget_absent_without_values(synth):
     res = _res(synth, shared_budget=None)
     assert res["shared_budget"] == [] and "not set" in res["shared_note"]
 

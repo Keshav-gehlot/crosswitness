@@ -6,7 +6,7 @@ Every red **[TBM]** in `crosswitness.tex` and `supplement.tex` is filled by gene
 |---|---|---|
 | Lines of code, test count (Implementation) | `python scripts/paper_stats.py` → `generated/repo_stats.tex` | now; rerun at submission |
 | Planned trials per cell (supplement §5) | `python scripts/campaign_size.py` → `generated/campaign_plan.tex` | now; a test fails if the file is stale |
-| RQ0 results paragraph, zero-window operations, Table 3 (headline), shared-budget size, conclusion, RQ3 cost, supplement result tables | `python -m crosswitness.evaluate run RESULTS_DIR docs/paper/results` → `results/paper_macros.tex` and `results/table_*.tex` | after the campaign (task 9) |
+| RQ0 results paragraph, zero-window operations, Table 3 (headline), conclusion, RQ3 cost, supplement result tables | `python -m crosswitness.evaluate run RESULTS_DIR docs/paper/results` → `results/paper_macros.tex` and `results/table_*.tex` | after the campaign (task 9) |
 | Final per-cell table, confirmed after the pilot | keep the planned table; remove the remaining `\TBM` only if the pilot changed nothing, or after a dated amendment | after the pilot |
 | Artifact DOI | Zenodo release (Keshav) | at release |
 

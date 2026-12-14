@@ -307,7 +307,8 @@ def test_deleted_without_recovery_method_stays_deleted():
 
 # --- end to end: vault -> export -> evaluate ---------------------------------------------------------
 
-ANALYSIS = {"budget_per_alert": 2, "budgets": [0, 1, 2], "tedd_threshold": 0.1, "copy_cost": 1, "copy_duration_s": 60}
+ANALYSIS = {"budget_per_alert": 2, "budgets": [0, 1, 2], "tedd_threshold": 0.1, "copy_cost": 1, "copy_duration_s": 60,
+            "shared_budget": 8.0, "shared_window_s": 86400.0}
 
 
 def _fill(tmp_path, name, kind, found_a, found_b, mode="test", horizon_seen=True):

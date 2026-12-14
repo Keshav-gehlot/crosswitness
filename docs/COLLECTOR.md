@@ -49,7 +49,7 @@ bucket). They must be different identities; the session refuses otherwise.
 9. **Export** all trials and controls of the campaign:
    `python -m crosswitness.collect export results/ sessions/*.json --analysis analysis.json`,
    then `python -m crosswitness.evaluate run results/ out/`.
-   `analysis.json` holds the pre-registered analysis parameters (`budget_per_alert`, `budgets`,
+   `analysis.json` holds the pre-registered analysis parameters (`budget_per_alert`, `budgets`, `shared_budget`, `shared_window_s`,
    `tedd_threshold`, `copy_cost`, `copy_duration_s`); take them from the frozen
    `EXPERIMENT_PLAN.md`, never invent them. Export refuses a trial whose horizon has not been observed
    (unless `--allow-partial`) and any vault whose custody log does not verify.
