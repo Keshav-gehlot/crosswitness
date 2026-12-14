@@ -1,5 +1,5 @@
 {
-  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V6 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel) and name it in 'variant_of'; B1-B11 are benign look-alikes. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
+  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B11 are benign look-alikes. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
   "aws_cloudtrail_event_type": {
     "_source": "Data: Amazon S3 User Guide, 'Amazon S3 CloudTrail events' ('By default, CloudTrail doesn't log data events'; PutObject, DeleteObject and DeleteObjects are in the AWS::S3::Object data-API table) and CloudTrail User Guide, 'Logging data events' ('By default, trails and event data stores do not log data events'). Management: CloudTrail User Guide, 'Logging management events' ('By default, trails and event data stores log management events and don't include data or Insights events'); KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail' ('CloudTrail logs all AWS KMS operations'); the S3 page lists DeleteBucket and the lifecycle calls among bucket-level actions and says S3 'logs all control plane operations as management events'. All pages read 10 Dec 2026. Classing the CloudTrail, CloudWatch Logs, EC2 and S3 bucket-level operations as management events is our reading of these general statements, not a per-operation table; RQ0 records each event's eventCategory and managementEvent fields to confirm it.",
     "management": [
@@ -23,7 +23,9 @@
       "ec2.amazonaws.com:StopInstances",
       "kms.amazonaws.com:PutKeyPolicy",
       "kms.amazonaws.com:DisableKey",
-      "kms.amazonaws.com:ScheduleKeyDeletion"
+      "kms.amazonaws.com:ScheduleKeyDeletion",
+      "logs.amazonaws.com:PutAccountPolicy",
+      "logs.amazonaws.com:DeleteAccountPolicy"
     ],
     "data": [
       "s3.amazonaws.com:PutObject",
@@ -430,6 +432,46 @@
       ]
     },
     {
+      "id": "V7",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S4"
+      ],
+      "title": "CloudWatch Logs account-level retention policy (PutAccountPolicy, policyType RETENTION_POLICY) that shortens the retention of log groups holding evidence, or deletion of a long account-level policy (DeleteAccountPolicy) so log groups fall back to a shorter own setting",
+      "operations": [
+        "logs.amazonaws.com:PutAccountPolicy",
+        "logs.amazonaws.com:DeleteAccountPolicy"
+      ],
+      "evidence_at_risk": [
+        "Log events older than the new effective retention become eligible for deletion. An account-level retention policy 'overrides the retention setting of the log group', 'including when the log group's own retention period is longer', has a 30-day minimum, applies retroactively when enforcementMode is RETROACTIVE, and 'takes effect 24 hours after you create it'; until then 'the previous retention period stays in effect' (botocore 1.44.23, PutAccountPolicy). After it takes effect, CloudWatch Logs deletes eligible events typically within 72 hours (PutRetentionPolicy documentation). The documented loss window for a read-only defender is therefore about 24 hours plus up to 72 hours; the measured one is an RQ0 output",
+        "Hypothesis: deleting an account-level retention policy makes the log groups it covered 'use their own retention setting, unless another retention policy applies to them' (DeleteAccountPolicy documentation); whether that change also waits 24 hours is not stated in the pages read, so RQ0 measures it",
+        "Log events already deleted are not restored when the policy is deleted ('Deleting a retention policy does not restore log events that CloudWatch Logs has already deleted', DeleteAccountPolicy documentation)"
+      ],
+      "lookalikes": [
+        "B12"
+      ],
+      "notes": [
+        "Only the RETENTION_POLICY type is an attack. PutAccountPolicy and DeleteAccountPolicy also manage data protection, subscription filter, field index, transformer and metric extraction policies, which do not delete stored log events; a detector has to read the policyType request parameter.",
+        "Only a policy that lowers some log group's effective retention, or a deletion that exposes a shorter own setting, can remove evidence. 'When more than one retention policy applies to a log group, the policy with the longest retention period is used', so an attacker who wants to shorten retention must also remove or replace any longer policy that applies; a policy shorter than an existing longer one changes nothing (botocore 1.44.23).",
+        "Creating a retention policy needs logs:PutRetentionPolicy and logs:PutAccountPolicy; deleting one needs logs:DeleteRetentionPolicy and logs:DeleteAccountPolicy (botocore 1.44.23). Policies are Region-specific, up to 20 per account and Region; a dryRun request previews how many log groups would get a shorter retention, and a dry run 'requires the same permissions as the operation that it previews'.",
+        "Default logging: both operations are CloudWatch Logs control-plane calls, which a default trail records as management events (our reading; see aws_cloudtrail_event_type). Whether a dryRun call is recorded, and with which request parameters, is recorded by RQ0.",
+        "This is the clearest case found where a read-only defender has a short, documented, non-zero deadline (reading notes 13 Dec 2026, section 3; queue task 70). Seeding constraint: PutLogEvents rejects events 'older than 14 days', and the policy's minimum is 30 days, so the markers that can be lost must have been written at least 30 days before t0 by a marker stream started in advance (runbook V7)."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "typical",
+          "hours": 96,
+          "what": "The policy 'takes effect 24 hours after you create it ... and the previous retention period stays in effect until then' (PutAccountPolicy); after that, CloudWatch Logs deletes events past retention 'typically ... up to 72 hours after that ... but in rare situations might take longer' (PutRetentionPolicy). 24 h + 72 h = 96 h is the typical bound from t0; the 24-hour pending period alone is stated, the sum is our reading.",
+          "source": "botocore 1.44.23 service model, CloudWatch Logs PutAccountPolicy and PutRetentionPolicy documentation",
+          "read_on": "2026-12-14",
+          "access": "read-directly",
+          "basis": "implied"
+        }
+      ]
+    },
+    {
       "id": "B1",
       "kind": "benign",
       "provider": "aws",
@@ -599,6 +641,24 @@
         "ResourceArn names an event data store or a dashboard: those policies grant query and dashboard-refresh actions, not PutAuditEvents, so no events stop being ingested (CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples')",
         "For a channel: the channel is deleted soon after, or a replacement channel with the same sources exists, or the new policy keeps every principal that delivered events in the preceding period",
         "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "B12",
+      "kind": "benign",
+      "provider": "aws",
+      "title": "Organisation baseline CloudWatch Logs account-level retention policy that shortens no log group's effective retention, or removal of a superseded account policy whose log groups keep an equal or longer retention",
+      "operations": [
+        "logs.amazonaws.com:PutAccountPolicy",
+        "logs.amazonaws.com:DeleteAccountPolicy"
+      ],
+      "distinguishing_features": [
+        "A dryRun of the same request reports no log group with a shorter retention period (the DryRunResult preview documented for PutAccountPolicy and DeleteAccountPolicy)",
+        "The policy's retentionInDays is at least the organisation's minimum and at least every covered log group's current effective retention, or the policy uses enforcementMode NEW_ONLY so existing log groups keep their own retention",
+        "A deleted policy is superseded by an equal or longer policy, or by log-group settings that are equal or longer, already in effect",
+        "Change made by an infrastructure-as-code pipeline role under a change record",
+        "policyType other than RETENTION_POLICY (data protection, subscription filter, field index, transformer, metric extraction) changes no retention"
       ],
       "lookalikes": []
     }

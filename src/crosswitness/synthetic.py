@@ -58,6 +58,8 @@ _SOURCE = {
     "DeleteBucket": ("aws:s3:trail-bucket", 0.95, 0),
     "PutObject": ("aws:s3:trail-bucket", 0.7, 0),
     "DeleteResourcePolicy": ("aws:cloudtrail-lake:channel", 0.6, 0),
+    "PutAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.7, 24 * 3600),
+    "DeleteAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.5, 24 * 3600),
     "PutResourcePolicy": ("aws:cloudtrail-lake:channel", 0.5, 0),
 }
 _WITNESS = [("aws:cloudtrail:trail", "aws:cloudtrail:org-trail"),
@@ -111,6 +113,7 @@ _SIGNALS_FOR_BENIGN = {
     "B8": ["selector_superset", "retention_not_reduced"], "B9": ["key_change_keeps_access"],
     "B10": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B11": ["policy_not_on_channel", "iac_role_with_change_record"],
+    "B12": ["retention_not_reduced", "iac_role_with_change_record"],
 }
 
 

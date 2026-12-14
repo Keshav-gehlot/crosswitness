@@ -1,7 +1,7 @@
 # RQ0 measurement protocol (task 6)
 
 How every RQ0 trial is run, observed, classified and recorded. The per-scenario runbooks in this folder
-(`S1.md` … `S8.md`, `V1.md` … `V6.md`, `B1.md` … `B11.md`) give the operation-specific steps and refer
+(`S1.md` … `S8.md`, `V1.md` … `V7.md`, `B1.md` … `B12.md`) give the operation-specific steps and refer
 back to the sections here as **P1–P10**. Nothing here has been run yet; the campaign is queue task 9.
 Commands are written for AWS CLI v2 and Azure CLI 2.x; check every flag against `--help` on the
 first pilot run and record the CLI versions.

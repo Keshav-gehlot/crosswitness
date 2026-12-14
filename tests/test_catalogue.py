@@ -46,9 +46,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v6_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v7_and_point_at_core_attacks(cat):
     variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6"]
+    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -177,9 +177,22 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("s3.amazonaws.com:PutObject", {"V5"}),
     ("cloudtrail.amazonaws.com:DeleteResourcePolicy", {"V6", "B11"}),
     ("cloudtrail.amazonaws.com:PutResourcePolicy", {"V6", "B11"}),
+    ("logs.amazonaws.com:PutAccountPolicy", {"V7", "B12"}),
+    ("logs.amazonaws.com:DeleteAccountPolicy", {"V7", "B12"}),
 ])
 def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected
+
+
+def test_v7_is_the_account_level_retention_policy_variant(cat):
+    v7, b12 = cat["V7"], cat["B12"]
+    assert v7.variant_of == ("S4",) and v7.lookalikes == ("B12",)
+    assert set(v7.operations) == {"logs.amazonaws.com:PutAccountPolicy", "logs.amazonaws.com:DeleteAccountPolicy"}
+    assert any(n.startswith("Only the RETENTION_POLICY type is an attack") for n in v7.notes)
+    assert any("older than 14 days" in n for n in v7.notes), "seeding constraint stated"
+    (w,) = v7.documented_wait
+    assert (w.arm, w.kind, w.hours, w.basis) == ("A", "typical", 96, "implied")
+    assert any("dryRun" in f or "dry run" in f for f in b12.distinguishing_features)
 
 
 def test_v4_and_v5_reach_the_effects_of_s2_and_s4(cat):

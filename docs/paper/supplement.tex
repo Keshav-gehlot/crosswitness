@@ -62,9 +62,10 @@ V3 & selectors narrowed; retention cut to 7 days & +48\,h; +7\,d (B, censored)\\
 V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6 to +9\,d (B: 7-day window, up to 24\,h later)\\
 V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & --\\
 V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & --\\
+V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (control) & +23, +24, +25, +48, +72, +96\,h, +8\,d (A, B; A censored)\\
 \bottomrule
 \end{tabular}\end{center}
-Look-alike runbooks B1--B11 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
+Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Additional results}
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}

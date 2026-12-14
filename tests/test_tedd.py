@@ -135,3 +135,14 @@ def test_synthetic_end_to_end_ranks_attacks_higher():
     ben = [dets[id(r)].score for r in runs if r.label == "benign"]
     assert sum(att) / len(att) > sum(ben) / len(ben)
     assert all(dets[id(r)].synthetic for r in runs)
+
+
+def test_account_policy_shortens_nothing():
+    from crosswitness.tedd import account_policy_shortens_nothing as f
+    ok = {"decreasedRetentionLogGroupCount": 0, "failedAnalysisCount": 0, "increasedRetentionLogGroupCount": 3}
+    assert f("RETENTION_POLICY", ok)
+    assert f("DATA_PROTECTION_POLICY", None), "other policy types change no retention"
+    assert not f("RETENTION_POLICY", None), "no dry run: cannot vouch"
+    assert not f("RETENTION_POLICY", {**ok, "decreasedRetentionLogGroupCount": 1})
+    assert not f("RETENTION_POLICY", {**ok, "failedAnalysisCount": 2}), "unanalysed log groups may be shortened"
+    assert not f("RETENTION_POLICY", {}), "a dry run without the count proves nothing"

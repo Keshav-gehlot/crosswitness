@@ -12,7 +12,8 @@ rule set's floor. A signal lowers the risk; none makes an event benign on its ow
 The rule set (signal ids, discounts, which operations each applies to) is versioned in
 ``data/tedd_rules.json``; every result names the version. The signal *checks* are pure functions over
 configuration before and after the change (:func:`selectors_superset`, :func:`retention_not_reduced`,
-:func:`newer_snapshot_exists`, :func:`sink_matches`), so every decision can be explained in a report.
+:func:`newer_snapshot_exists`, :func:`sink_matches`,
+:func:`account_policy_shortens_nothing`), so every decision can be explained in a report.
 An event whose operation has no arc in the graph scores 0 and says so (``no_arc``): TEDD does not
 guess beyond what was measured.
 """
@@ -139,6 +140,18 @@ def retention_not_reduced(old_days: int | None, new_days: int | None, org_minimu
     if old_days is None:
         return org_minimum_days is not None and new_days >= org_minimum_days
     return new_days >= old_days or (org_minimum_days is not None and new_days >= org_minimum_days)
+
+
+def account_policy_shortens_nothing(policy_type: str, dry_run: dict | None) -> bool:
+    """CloudWatch Logs account-level policy (V7 / B12): True if the policy type is not RETENTION_POLICY, or a dry
+    run of the same request (PutAccountPolicy or DeleteAccountPolicy with dryRun=true, botocore 1.44.23
+    ``DryRunResult``) reports no log group whose effective retention would become shorter and none it failed
+    to analyse. A missing dry run gives False: without it the check cannot say nothing is shortened."""
+    if policy_type != "RETENTION_POLICY":
+        return True
+    if not dry_run:
+        return False
+    return dry_run.get("decreasedRetentionLogGroupCount", 1) == 0 and dry_run.get("failedAnalysisCount", 0) == 0
 
 
 def newer_snapshot_exists(deleted: dict, snapshots: list[dict]) -> bool:
