@@ -245,6 +245,21 @@ resource "aws_kms_key" "evidence" {
   enable_key_rotation     = true
 }
 
+# Marker bucket (PROTOCOL P2): AWS markers are PutBucketTagging calls on this bucket. It is part of the
+# baseline and never the target of an operation (internal review #1: it was named but not created).
+resource "aws_s3_bucket" "markers" {
+  bucket        = "${var.prefix}-${local.account}-markers"
+  force_destroy = true # test accounts only
+}
+
+resource "aws_s3_bucket_public_access_block" "markers" {
+  bucket                  = aws_s3_bucket.markers.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
 resource "aws_ebs_volume" "evidence" {
   availability_zone = data.aws_availability_zones.available.names[0]
   size              = 1
@@ -266,7 +281,7 @@ data "aws_ssm_parameter" "al2023" {
 resource "aws_instance" "workload" {
   count             = var.create_instance ? 1 : 0
   ami               = data.aws_ssm_parameter.al2023[0].value
-  instance_type     = "t3.micro"
+  instance_type     = var.instance_type
   availability_zone = data.aws_availability_zones.available.names[0]
   metadata_options {
     http_tokens = "required"

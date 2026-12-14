@@ -30,3 +30,8 @@ output "org_trail_archive_bucket" {
   description = "κ_LZ: the organisation trail's bucket in the log-archive account (null when landing_zone_enabled is false)."
   value       = var.landing_zone_enabled ? aws_s3_bucket.lz_archive[0].id : null
 }
+
+output "marker_bucket" {
+  description = "Bucket whose tag changes are the AWS management-event markers (PROTOCOL P2; collector aws.marker_bucket)."
+  value       = aws_s3_bucket.markers.id
+}

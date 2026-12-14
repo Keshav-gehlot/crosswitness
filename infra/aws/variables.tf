@@ -39,7 +39,7 @@ variable "log_retention_days" {
 }
 
 variable "create_instance" {
-  description = "Create the t3.micro workload instance for S8 (costs money while running)."
+  description = "Create the workload instance for S8 (costs money while running)."
   type        = bool
   default     = false
 }
@@ -60,4 +60,10 @@ variable "management_profile" {
   description = "Named AWS profile for the Organization's management account, which owns the κ_LZ organisation trail (used only when landing_zone_enabled; task 81)."
   type        = string
   default     = null
+}
+
+variable "instance_type" {
+  description = "S8 workload instance type. It must have an instance store: c5d.large has one 50 GB NVMe SSD (AWS instance-type specifications, read 14 Dec 2026); t3.micro has none (internal review #1)."
+  type        = string
+  default     = "c5d.large"
 }
