@@ -24,8 +24,8 @@
 - Coverage and times: seeded percentile bootstrap (10 000 resamples in the final run; seed in the output), difference intervals per baseline, Cliff's δ with Romano et al. magnitude labels.
 - Tests: two-sided permutation test of the coverage difference per baseline; Holm correction across the pinned baselines.
 - TEDD's value(e) = 1 for all sources in the primary analysis; any other weighting is secondary and reported as such.
-- τ: [Keshav: threshold τ, chosen before the campaign]; the evaluation default is 0.5.
-- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; shared budget per window: [Keshav: size and window].
+- τ: decided by Keshav on 14 Dec 2026 to be fixed from the 3-trial timing pilot, before the main campaign; 0.5 until then. [Keshav: final τ after the pilot]
+- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; shared budget per window and copy-cost weights: decided by Keshav on 14 Dec 2026 to be fixed from the pilot, before the main campaign. [Keshav: size, window and weights after the pilot]
 
 ## What Keshav must fill before the freeze
 1. Freeze date and commit hash (above).
@@ -35,7 +35,7 @@
 5. Whether Lake scenarios are in scope (task 62).
 6. The session budget cap and the stop rule for spend.
 7. n and the subscriptions or Regions for the long-horizon arms (14 Dec additions, task 74); S4 arm C's isolation unit.
-8. Whether the landing-zone configuration κ_LZ is in the frozen design (needs an AWS Organization and a second Azure subscription; task 69a).
+8. ~~Whether κ_LZ is in the frozen design~~ – **in scope** (Keshav, 14 Dec 2026): every attack and look-alike arm runs under κ_0 and κ_LZ. Needs an AWS Organization whose management account is the test account plus a separate log-archive account, and a second Azure subscription as archive (task 69a); the Azure Policy enforcement is task 76.
 
 ## Rules common to every analysis
 - At least 3 independent runs per cell (39 in the main campaign); 95 % intervals; effect sizes with their intervals; all runs reported, including failed and inconclusive ones.
@@ -76,6 +76,6 @@ Arms whose horizon exceeds 7 days cannot run n = 39 trials one after another (P6
 
 Look-alikes (B3 arm D, B12) take slots from the attack they resemble. Costs per arm were **not** estimated on 14 Dec 2026 (pricing pages not read). For a smaller n, the 95 % Wilson half-width at p = 0.5 is 0.150 (n = 39), 0.201 (n = 20), 0.246 (n = 12), 0.285 (n = 8), and the upper bound when no trial loses the marker is 0.090, 0.161, 0.242, 0.324 (`crosswitness.stats.wilson`).
 
-- n for S5 arm B, and the number of test subscriptions: [Keshav: n and subscriptions]
-- n for the other arms above, and the Regions used: [Keshav: n per arm and Regions]
+- n for S5 arm B, and the number of test subscriptions: **n = 12, one Azure test subscription** (Keshav, 14 Dec 2026). With κ_LZ in scope (below), S5 arm B runs 12 trials under κ_0 and 12 under κ_LZ, all taking the 3 free diagnostic-setting slots: 8 waves × 34 d ≈ 272 days, plus the 32-day seeding lead. Wilson half-width at p = 0.5 ≈ ±0.25; the zero-loss upper bound is 0.24.
+- n for the other arms above: **n = 12 per arm and configuration** (Keshav, 14 Dec 2026), run across several AWS Regions so that each arm finishes in one or two waves. [Keshav: Regions]
 - S4 arm C: trail per trial or seeded log-file copies: [Keshav: choice]
