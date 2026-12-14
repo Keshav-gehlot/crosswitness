@@ -80,3 +80,16 @@ def test_signflip_and_cluster_weighting():
     assert S.signflip_pvalue(list(cm.values())) > 0.5          # pooled over runs it would look decisive
     iv = S.cluster_bootstrap_ci(cm.values(), resamples=500)
     assert iv.estimate == -0.5 and iv.n == 4
+
+
+def test_turnbull_interval_censored_windows():
+    import math
+    from crosswitness import stats as S
+    # windows known only between offsets: two trials lost between 1 h and 6 h, one between 6 h and 24 h,
+    # one still recoverable at the 48 h horizon (right-censored)
+    est = S.turnbull([(3600, 21600), (3600, 21600), (21600, 86400), (172800, math.inf)])
+    mass = {(q, p): round(w, 6) for q, p, w in est}
+    assert mass == {(3600.0, 21600.0): 0.5, (21600.0, 86400.0): 0.25, (172800.0, math.inf): 0.25}
+    assert abs(sum(w for *_, w in est) - 1) < 1e-9
+    with pytest.raises(ValueError):
+        S.turnbull([(5, 5)])          # planted fault: an exact window is not an interval here

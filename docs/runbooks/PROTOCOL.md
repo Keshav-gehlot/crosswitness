@@ -87,8 +87,10 @@ not recovery.
 ## P5. Control runs and non-determinism
 Each scenario's trials are interleaved with **control runs**: the same marker workload and queries,
 without the operation. Following Dhooghe et al. (DSN 2026), a marker's absence in a trial counts as an
-effect of the operation only if the marker appears in the union of the control runs within the same
-time window. Azure sometimes writes separate BeginRequest and EndRequest records (or only one) for an
+effect of the operation only if **every** control run records the marker in that source within the
+same time window (the rule `collect/classify.py` implements; changed 14 Dec 2026 from "the union of the
+control runs", internal review #1, so that one lucky control cannot license an absence). **Number of
+controls:** one control run after every three trials of a cell, and at least three per cell per wave. Azure sometimes writes separate BeginRequest and EndRequest records (or only one) for an
 operation; Dhooghe et al. kept the first record per `operationId`. The Azure runbooks record which
 records were observed per run and keep the first per `operationId` for timing.
 

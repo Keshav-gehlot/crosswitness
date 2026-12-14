@@ -195,3 +195,43 @@ def cluster_bootstrap_ci(cluster_diffs, confidence: float = 0.95, resamples: int
     """Percentile bootstrap of the mean over clusters (resampling whole clusters)."""
     iv = bootstrap_ci(list(cluster_diffs), confidence=confidence, resamples=resamples, seed=seed)
     return Interval(iv.estimate, iv.low, iv.high, "cluster bootstrap (scenarios, equal weight)", iv.n, seed)
+
+
+# --- interval-censored windows (task 80, internal review #1) ----------------------------------------------
+# A trial observes a loss only between two query offsets: the evidence was still recoverable at L and gone at
+# R, so its window lies in (L, R]; still recoverable at the horizon gives (horizon, inf). The minimum over
+# trials is therefore not the window. Turnbull's non-parametric maximum-likelihood estimate gives the
+# distribution of the window from such intervals.
+
+def turnbull(intervals, tol: float = 1e-9, max_iter: int = 10_000) -> list[tuple[float, float, float]]:
+    """Turnbull NPMLE for interval-censored data. ``intervals`` are (L, R] pairs (R may be math.inf).
+    Returns [(q, p, mass)]: the innermost intervals (q, p] and the probability mass on each."""
+    iv = [(float(l), float(r)) for l, r in intervals]
+    if not iv:
+        raise ValueError("no intervals")
+    if any(r <= l for l, r in iv):
+        raise ValueError("each interval needs L < R")
+    lefts = sorted({l for l, _ in iv})
+    rights = sorted({r for _, r in iv})
+    # innermost intervals: a left end followed by a right end with no endpoint between them
+    pts = sorted([(l, 0) for l in lefts] + [(r, 1) for r in rights], key=lambda x: (x[0], -x[1]))
+    support = []
+    for (a, ka), (b, kb) in zip(pts, pts[1:]):
+        if ka == 0 and kb == 1:
+            support.append((a, b))
+    alpha = [[1.0 if (l <= q and p <= r) else 0.0 for (q, p) in support] for (l, r) in iv]
+    m = len(support)
+    s = [1.0 / m] * m
+    for _ in range(max_iter):
+        new = [0.0] * m
+        for row in alpha:
+            den = sum(a * x for a, x in zip(row, s))
+            for j in range(m):
+                if row[j]:
+                    new[j] += row[j] * s[j] / den
+        new = [x / len(iv) for x in new]
+        if max(abs(a - b) for a, b in zip(new, s)) < tol:
+            s = new
+            break
+        s = new
+    return [(q, p, w) for (q, p), w in zip(support, s)]
