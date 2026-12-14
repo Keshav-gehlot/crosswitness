@@ -163,3 +163,14 @@ def test_measured_evaluation_without_independent_graph_is_refused():
     with pytest.raises(E.EvalError, match="circular"):
         E.graph_resolver({"provenance": "measured"}, g, [{"scenario": "S2"}])
     assert E.graph_resolver({"provenance": "measured", "graph_independent_of_runs": True}, g, [{}])({}) is g
+
+
+def test_effects_are_paired_and_clustered_and_rq1_has_a_scenario_table(synth):
+    meta, g, runs = E.load_results(synth)
+    res = E.evaluate(meta, g, runs)
+    n_scen = len({r["scenario"] for r in runs if r["label"] == "attack"})
+    assert all(e["scenarios"] == n_scen for e in res["effects"])
+    rows = {r["scenario"]: r for r in res["detection_by_scenario"]}
+    assert set(rows) == {r["scenario"] for r in runs}
+    assert rows["B13"]["held_out"] and not rows["B1"]["held_out"]
+    assert all(0.0 <= r["TEDD_alert_fraction"] <= 1.0 for r in rows.values())

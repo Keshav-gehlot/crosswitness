@@ -53,7 +53,8 @@ from .tedd import TEDD
 OUTPUTS = {
     "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
     "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
-    "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: coverage difference, Cliff's delta, Holm-adjusted p",
+    "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: paired coverage difference averaged per scenario, cluster-bootstrap interval, sign-flip p over scenarios, Holm-adjusted p",
+    "table_detection_by_scenario.csv": "RQ1 with the scenario as the unit: fraction of runs each detector alerted on, per scenario",
     "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum, and the fraction of instances in which a deadline binds",
     "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
     "fig_coverage.png": "fig_coverage – coverage per defence (needs matplotlib)",
@@ -361,13 +362,16 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             r["total_cost"] = ca + cb
         r["coverage_per_cost"] = (r["coverage"] / r["total_cost"]) if r["total_cost"] else None
 
+    # task 79: paired by run, clustered by scenario, equal weight per scenario
     effects, pvals = [], {}
+    clusters = [r["scenario"] for r in attacks]
     for k in eng.keys:
         a, b = cov["TEDD+VEPA"], cov[f"{k}+VEPA"]
-        d = stats.bootstrap_diff_ci(a, b, resamples=2000)
-        pvals[k] = stats.permutation_pvalue(a, b, resamples=2000)
+        cm = stats.cluster_means([x - y for x, y in zip(a, b)], clusters)
+        d = stats.cluster_bootstrap_ci(cm.values(), resamples=2000)
+        pvals[k] = stats.signflip_pvalue(list(cm.values()), resamples=2000)
         effects.append({"baseline": f"{k}+VEPA", "coverage_diff": d.estimate, "diff_ci_low": d.low,
-                        "diff_ci_high": d.high, "cliffs_delta": stats.cliffs_delta(a, b),
+                        "diff_ci_high": d.high, "scenarios": len(cm), "cliffs_delta": stats.cliffs_delta(a, b),
                         "magnitude": stats.cliffs_magnitude(stats.cliffs_delta(a, b)), "p": pvals[k]})
     adj = stats.holm(pvals)
     for e in effects:
@@ -396,7 +400,15 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         iv = stats.bootstrap_ci(c, resamples=2000)
         budget_rows.append({"budget": b, "coverage": iv.estimate, "ci_low": iv.low, "ci_high": iv.high})
 
-    return {"detection": detection, "ecal": ecal_rows, "effects": effects, "vepa_gap": gap_rows,
+    by_scen = []
+    for sid in sorted({r["scenario"] for r in runs}):
+        rs = [r for r in runs if r["scenario"] == sid]
+        row = {"scenario": sid, "label": rs[0]["label"], "held_out": sid in held, "runs": len(rs)}
+        for det in detectors:
+            k = sum(alert_time(det, r) is not None for r in rs)
+            row[f"{det}_alert_fraction"] = k / len(rs)
+        by_scen.append(row)
+    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "vepa_gap": gap_rows,
             "budget": budget_rows, "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
 
@@ -474,7 +486,8 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     stamp = SYNTHETIC_STAMP if provenance == "synthetic" else None
-    _write_table(out, "table_detection", res["detection"], "Alert rates on attack and benign runs (Wilson 95% CIs).", stamp)
+    _write_table(out, "table_detection", res["detection"], "Alert rates on attack and benign runs (Wilson 95% CIs). Runs of one scripted scenario are not independent: the per-scenario table is the unit for RQ1.", stamp)
+    _write_table(out, "table_detection_by_scenario", res["detection_by_scenario"], "RQ1 per scenario: fraction of runs on which each detector alerted.", stamp)
     _write_table(out, "table_ecal", res["ecal"], "ECAL profile per defence over attack runs (bootstrap 95% CIs). " + res.get("replication_note", "") + ". Continuous replication is credited only for the first copy after each event (no marker write times in the results format).", stamp)
     _write_table(out, "table_effects", res["effects"],
                  "TEDD+VEPA against each baseline with VEPA: coverage difference, Cliff's delta, Holm-adjusted p.", stamp)

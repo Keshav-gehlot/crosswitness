@@ -156,3 +156,42 @@ def permutation_pvalue(a, b, statistic=fmean, resamples: int = 10_000, seed: int
         if abs(statistic(pool[:len(xa)]) - statistic(pool[len(xa):])) >= obs - 1e-12:
             hits += 1
     return (hits + 1) / (resamples + 1)
+
+
+# --- paired, clustered comparisons (task 79, internal review #1) ------------------------------------------
+# Runs of one scripted scenario are not independent, and two defences are evaluated on the same runs. The
+# unit is therefore the scenario (cluster), each with equal weight: the per-run paired differences are
+# averaged within each scenario first, then tested and bootstrapped over scenarios.
+
+def cluster_means(diffs, clusters) -> dict:
+    """Mean paired difference per cluster (equal weight per run within a cluster)."""
+    out: dict = {}
+    for d, c in zip(diffs, clusters):
+        out.setdefault(c, []).append(d)
+    return {c: fmean(v) for c, v in out.items()}
+
+
+def signflip_pvalue(cluster_diffs, resamples: int = 10_000, seed: int = 20261211) -> float:
+    """Two-sided paired sign-flip permutation test of mean(cluster_diffs) = 0 (add-one estimate).
+    Exact enumeration when there are at most 16 clusters."""
+    xs = list(cluster_diffs)
+    if not xs:
+        raise ValueError("no clusters")
+    obs = abs(fmean(xs))
+    n = len(xs)
+    if n <= 16:
+        hits = 0
+        for mask in range(1 << n):
+            s = sum(x if (mask >> i) & 1 else -x for i, x in enumerate(xs)) / n
+            hits += abs(s) >= obs - 1e-12
+        return hits / (1 << n)
+    rng = random.Random(seed)
+    hits = sum(abs(fmean([x if rng.random() < 0.5 else -x for x in xs])) >= obs - 1e-12 for _ in range(resamples))
+    return (hits + 1) / (resamples + 1)
+
+
+def cluster_bootstrap_ci(cluster_diffs, confidence: float = 0.95, resamples: int = 10_000,
+                         seed: int = 20261211) -> Interval:
+    """Percentile bootstrap of the mean over clusters (resampling whole clusters)."""
+    iv = bootstrap_ci(list(cluster_diffs), confidence=confidence, resamples=resamples, seed=seed)
+    return Interval(iv.estimate, iv.low, iv.high, "cluster bootstrap (scenarios, equal weight)", iv.n, seed)

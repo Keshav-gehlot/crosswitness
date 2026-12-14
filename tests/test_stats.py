@@ -64,3 +64,19 @@ def test_permutation():
 def test_bad_input(bad):
     with pytest.raises(ValueError):
         bad()
+
+
+# --- task 79: paired, clustered comparisons -------------------------------------------------------------
+
+def test_signflip_and_cluster_weighting():
+    from crosswitness import stats as S
+    assert S.signflip_pvalue([0.0, 0.0, 0.0]) == 1.0
+    assert S.signflip_pvalue([0.2, 0.3, 0.25, 0.4, 0.1, 0.2, 0.3, 0.35]) <= 2 / 256 + 1e-12   # exact, all positive
+    # planted fault (pseudo-replication): one scenario with 100 identical runs must count once, not 100 times
+    diffs = [1.0] * 100 + [-1.0, -1.0, -1.0]
+    clusters = ["S1"] * 100 + ["S2", "S3", "S4"]
+    cm = S.cluster_means(diffs, clusters)
+    assert cm == {"S1": 1.0, "S2": -1.0, "S3": -1.0, "S4": -1.0}
+    assert S.signflip_pvalue(list(cm.values())) > 0.5          # pooled over runs it would look decisive
+    iv = S.cluster_bootstrap_ci(cm.values(), resamples=500)
+    assert iv.estimate == -0.5 and iv.n == 4
