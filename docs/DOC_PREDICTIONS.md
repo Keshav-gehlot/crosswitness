@@ -30,6 +30,7 @@ Classes: **(a)** fully documented · **(b)** documented vaguely ('typically', 'm
 | S7 A – snapshot deleted | c | point-in-time disk state held only in the deleted resource | undocumented | undocumented | Azure Backup recovery points, if the disk was backed up (outside the baseline) | web search, learn.microsoft.com, 14 Dec 2026 (2026-12-14, search-summary) |
 | S7 B – managed disk deleted | c | point-in-time disk state held only in the deleted resource | undocumented | undocumented | Azure Backup recovery points, if the disk was backed up (outside the baseline) | web search, learn.microsoft.com, 14 Dec 2026 (2026-12-14, search-summary) |
 | S7 C – disk and snapshot deleted | c | point-in-time disk state held only in the deleted resource | undocumented | undocumented | Azure Backup recovery points, if the disk was backed up (outside the baseline) | web search, learn.microsoft.com, 14 Dec 2026 (2026-12-14, search-summary) |
+| S7 D – snapshot deleted while a read SAS is active | c | the snapshot, unless the active SAS blocks the delete or the copy in progress completes | undocumented | undocumented | the bytes copied through the SAS before the delete took effect, if any | web search, learn.microsoft.com, 14 Dec 2026 (2026-12-14, search-summary) |
 | S8 A – AWS stop | a | memory and instance-store data | zero 0 h | zero 0 h | EBS volumes (stop); EBS volumes without DeleteOnTermination (terminate) | https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html (2026-12-13, read-directly) |
 | S8 B – AWS terminate | a | memory and instance-store data | zero 0 h | zero 0 h | EBS volumes (stop); EBS volumes without DeleteOnTermination (terminate) | https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html (2026-12-13, read-directly) |
 | S8 C – Azure deallocate | b | memory and temporary-disk data | zero 0 h | zero 0 h | managed OS and data disks (deallocate); disks not deleted with the VM (delete) | https://learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview (2026-11-26, read-directly) |
@@ -54,4 +55,4 @@ Classes: **(a)** fully documented · **(b)** documented vaguely ('typically', 'm
 | V7 B – long account-level policy deleted | c | events older than the group's own retention | undocumented | undocumented | the same events in the trail's S3 files | botocore 1.44.23 service model, CloudWatch Logs DeleteAccountPolicy (2026-12-14, read-directly) |
 | V7 C – dry run (control) | a | nothing | zero 0 h | zero 0 h | every event | botocore 1.44.23 service model, CloudWatch Logs PutAccountPolicy (2026-12-14, read-directly) |
 
-Totals: 47 arms – (a) 24, (b) 14, (c) 9.
+Totals: 48 arms – (a) 24, (b) 14, (c) 10.

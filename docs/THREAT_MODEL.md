@@ -139,6 +139,8 @@ example a role in the management account or a copy of the organisation trail's b
 - **Identity attacks** that change *who* actions are attributed to (federation and role changes) are
   listed in the paper as catalogue gaps, not covered.
 
+**Impairments not in the catalogue (internal review #1, task 84; 14 Dec 2026).** These reduce or remove control-plane evidence too, but no scenario measures them, so the paper claims nothing about them: in Azure, narrowing or redirecting a diagnostic setting (`Microsoft.Insights/diagnosticSettings/write`), Entra ID diagnostic settings, purging data or deleting a Log Analytics table or workspace, data collection rule transformations that drop columns or rows, and deleting the storage account that holds exported logs; in AWS, `UpdateTrail` turning off multi-Region or global service events, `DeleteSubscriptionFilter`, `PutDataProtectionPolicy` (masking), suspending versioning on the log bucket, and AWS Config `StopConfigurationRecorder`. Candidates for a later catalogue version, each needing a look-alike before it can be added (catalogue rule).
+
 ## 6. The adaptive adversary
 
 An adversary that knows CROSSWITNESS and the published recovery windows can:

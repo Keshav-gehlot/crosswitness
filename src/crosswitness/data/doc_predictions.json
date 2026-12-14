@@ -728,6 +728,32 @@
    "note": "Not documented: RQ0's measurement is the only source for this cell."
   },
   {
+   "scenario": "S7",
+   "arm": "D",
+   "label": "snapshot deleted while a read SAS is active",
+   "class": "c",
+   "lost": "the snapshot, unless the active SAS blocks the delete or the copy in progress completes",
+   "window_read_only": {
+    "kind": "undocumented"
+   },
+   "window_owner": {
+    "kind": "undocumented",
+    "how": "no product page states whether an active export SAS blocks or survives deletion"
+   },
+   "survivors": [
+    "the bytes copied through the SAS before the delete took effect, if any"
+   ],
+   "sources": [
+    {
+     "ref": "web search, learn.microsoft.com, 14 Dec 2026",
+     "read_on": "2026-12-14",
+     "access": "search-summary",
+     "basis": "no product page found on the outcome of deleting a snapshot with an active grant-access SAS"
+    }
+   ],
+   "note": "Not documented: RQ0's measurement is the only source for this cell (task 77)."
+  },
+  {
    "scenario": "S8",
    "arm": "A",
    "label": "AWS stop",

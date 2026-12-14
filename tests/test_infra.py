@@ -117,3 +117,16 @@ def test_org_trail_is_owned_by_the_management_account():
     assert "provider                      = aws.management" in org     # task 81: not the monitored account
     assert "length(distinct([local.account, local.management_account" in lz
     assert "${local.account}" not in lz.split('locals {', 1)[1].split('}', 1)[0], "org trail ARN must not use the member account"
+
+
+def test_review1_infra_additions():
+    """Task 83: marker bucket (PROTOCOL P2), S3 server access logs for the log bucket, and an S8
+    instance type that has an instance store."""
+    main = (INFRA / "aws/main.tf").read_text(encoding="utf-8")
+    assert 'resource "aws_s3_bucket" "markers"' in main
+    assert 'resource "aws_s3_bucket_logging" "logs"' in main and "logging.s3.amazonaws.com" in main
+    assert 'instance_type     = var.instance_type' in main
+    variables = (INFRA / "aws/variables.tf").read_text(encoding="utf-8")
+    assert re.search(r'variable "instance_type"[^}]*default\s*=\s*"c5d\.large"', variables, re.S)
+    s4 = (INFRA.parent / "docs/runbooks/S4.md").read_text(encoding="utf-8")
+    assert "NoncurrentVersionExpiration" in s4

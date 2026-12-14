@@ -54,7 +54,7 @@ S3 & subscription setting deleted; resource setting deleted; archive setting und
 S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored) & A\,b B\,a C\,b\\
 S5 & workspace retention; table retention; storage lifecycle; analytics-only retention; 30-day purge flag & +29, +31, +34\,d (A, B, E: 30-day wait); +7\,d (C censored, D) & A\,b B\,a C\,b D\,b E\,b\\
 S6 & snapshot deleted; deleted with a Recycle Bin rule & +23, +25, +48\,h (B) & A\,a B\,a\\
-S7 & snapshot; disk; both & -- & A\,c B\,c C\,c\\
+S7 & snapshot; disk; both; with active SAS & -- & A\,c B\,c C\,c D\,c\\
 S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h & A\,a B\,a C\,b D\,b\\
 V1 & ingestion stopped & -- & A\,a\\
 V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h, +8\,d (A) & A\,a B\,a\\

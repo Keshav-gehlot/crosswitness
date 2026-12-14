@@ -1,0 +1,86 @@
+"""Size of the measurement campaign from the runbooks (task 85).
+
+Reads every "- Horizon, arm X: +N d|h|min" line in docs/runbooks and applies the sample-size rules
+fixed on 14 Dec 2026 (docs/paper/EXPERIMENT_PLAN.md):
+
+* n = 39 trials per cell when the arm's horizon is at most 7 days (PROTOCOL P6),
+* n = 12 when it is longer (Keshav, 14 Dec 2026),
+* S8 is a fixed-outcome control with n = 3, and so is its look-alike B5 (internal review #1, task 83),
+* one control run after every three trials, at least three per cell (PROTOCOL P5),
+* S5 arm B runs under kappa_0 and kappa_LZ; every other arm under one configuration,
+* the CloudTrail Lake arms (V1-V3, V6) and their look-alikes (B6-B8, B11) are excluded: accounts created after 31 May 2026 cannot use
+  Lake (task 62).
+
+Trial-days are trials x horizon: the time each trial occupies its isolation unit, not calendar time
+(trials of short arms run side by side). It prints a table and the totals; costs are not estimated
+here because the per-arm pricing has not been read (EXPERIMENT_PLAN.md).
+"""
+from __future__ import annotations
+
+import math
+import re
+import sys
+from pathlib import Path
+
+DEFAULT = re.compile(r"\bhorizon \+(\d+(?:\.\d+)?) ?(d|h|min)\b")
+ARM = re.compile(r"^- \*\*(?:\w+ )?[Aa]rm ([A-Z])\b", re.M)
+HORIZON = re.compile(r"^- Horizon, arm ([A-Z]): \+(\d+(?:\.\d+)?) ?(d|h|min)\b", re.M)
+UNIT_DAYS = {"d": 1.0, "h": 1 / 24, "min": 1 / 1440}
+EXCLUDED = {"V1", "V2", "V3", "V6", "B6", "B7", "B8", "B11"}  # Lake arms and their look-alikes
+AS_OTHER = re.compile(r"## Timing points\s+As ([SVB]\d+)\b")
+FIXED_N = {"S8": 3, "B5": 3}  # B5 is S8's look-alike and runs as many trials (P6)
+TWO_CONFIGS = {("S5", "B")}
+
+
+def trials_for(scenario: str, horizon_days: float) -> int:
+    if scenario in FIXED_N:
+        return FIXED_N[scenario]
+    return 39 if horizon_days <= 7 else 12
+
+
+def controls_for(n: int) -> int:
+    return max(3, math.ceil(n / 3))
+
+
+def cells(runbooks: Path) -> list[dict]:
+    rows = []
+    for path in sorted(runbooks.glob("*.md")):
+        scenario = path.stem
+        if not re.fullmatch(r"[SVB]\d+", scenario) or scenario in EXCLUDED:
+            continue
+        text = path.read_text(encoding="utf-8")
+        explicit = {arm: float(v) * UNIT_DAYS[u] for arm, v, u in HORIZON.findall(text)}
+        default = DEFAULT.search(text)
+        alias = AS_OTHER.search(text)
+        if default is None and alias:
+            default = DEFAULT.search((runbooks / f"{alias.group(1)}.md").read_text(encoding="utf-8"))
+        arms = sorted(set(ARM.findall(text)) | set(explicit))
+        for arm in arms:
+            if arm in explicit:
+                days = explicit[arm]
+            elif default:
+                days = float(default.group(1)) * UNIT_DAYS[default.group(2)]
+            else:
+                raise SystemExit(f"{path.name}: no horizon for arm {arm}")
+            n = trials_for(scenario, days)
+            configs = 2 if (scenario, arm) in TWO_CONFIGS else 1
+            runs = configs * (n + controls_for(n))
+            rows.append({"scenario": scenario, "arm": arm, "configs": configs, "horizon_days": days,
+                         "n": n, "runs": runs, "trial_days": runs * days})
+    return rows
+
+
+def main(root: Path) -> int:
+    rows = cells(root / "docs" / "runbooks")
+    print(f"{'cell':8} {'κ':>2} {'horizon d':>10} {'n':>4} {'runs':>5} {'trial-days':>11}")
+    for r in rows:
+        print(f"{r['scenario'] + ' ' + r['arm']:8} {r['configs']:>2} {r['horizon_days']:>10.2f} "
+              f"{r['n']:>4} {r['runs']:>5} {r['trial_days']:>11.1f}")
+    cells_total = sum(r["configs"] for r in rows)
+    print(f"\ncells: {cells_total}  runs (trials + controls): {sum(r['runs'] for r in rows)}  "
+          f"trial-days: {sum(r['trial_days'] for r in rows):.0f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(__file__).resolve().parents[1]))
