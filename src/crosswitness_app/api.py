@@ -165,7 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if label:
             q = q.where(Run.label == label)
         total = s.scalar(select(func.count()).select_from(q.subquery()))
-        rows = s.scalars(q.order_by(Run.seq).limit(min(max(limit, 1), 1000)).offset(max(offset, 0))).all()
+        rows = s.scalars(q.order_by(Run.seq).limit(min(max(limit, 1), 5000)).offset(max(offset, 0))).all()
         return {"total": total, "rows": [{k: getattr(r, k) for k in (
             "seq", "scenario", "label", "config", "operation", "timestamp", "trial_id", "markers", "markers_lost")}
             for r in rows]}
@@ -319,7 +319,10 @@ def _natural(sid: str):
 
 
 def _iso(t):
-    return t.isoformat() if t else None
+    """SQLite drops the timezone; every stored time is UTC, so say so."""
+    if t is None:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).isoformat()
 
 
 def _ds_row(d: Dataset) -> dict:

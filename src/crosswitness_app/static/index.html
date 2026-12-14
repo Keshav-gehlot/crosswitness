@@ -3,33 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>CROSSWITNESS</title>
+<link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
+<script>try{var t=localStorage.getItem("cw-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-<div class="shell">
-  <aside class="side" aria-label="Main">
-    <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>CROSSWITNESS</b><small>control-plane evidence</small></div></div>
-    <nav id="nav">
-      <button data-view="overview" aria-current="page">Overview</button>
-      <button data-view="datasets">Datasets</button>
-      <button data-view="evaluations">Evaluations</button>
-      <button data-view="catalogue">Scenario catalogue</button>
-      <button data-view="campaign">Campaign plan</button>
-      <button data-view="collector">Collector (dry run)</button>
-      <button data-view="audit">Audit log</button>
+<a class="skip" href="#page" onclick="document.getElementById('page').focus();return false">Skip to content</a>
+<div class="shell" id="shell">
+  <aside class="side" aria-label="Main navigation">
+    <a class="wordmark" href="#/"><b>CROSSWITNESS</b><span>evidence ledger</span></a>
+    <nav class="nav" id="nav">
+      <a href="#/" data-nav="overview">Overview <kbd>g o</kbd></a>
+      <div class="nav-group">Results</div>
+      <a href="#/datasets" data-nav="datasets">Datasets <kbd>g d</kbd></a>
+      <a href="#/evaluations" data-nav="evaluations">Evaluations <kbd>g e</kbd></a>
+      <div class="nav-group">Study design</div>
+      <a href="#/scenarios" data-nav="scenarios">Scenario catalogue <kbd>g s</kbd></a>
+      <a href="#/campaign" data-nav="campaign">Campaign plan <kbd>g p</kbd></a>
+      <a href="#/collector" data-nav="collector">Collector plans <kbd>g c</kbd></a>
+      <div class="nav-group">Integrity</div>
+      <a href="#/audit" data-nav="audit">Audit log <kbd>g a</kbd></a>
     </nav>
     <div class="side-foot">
-      <div id="health" class="health">checking…</div>
-      <label class="token">API token <input id="token" type="password" autocomplete="off" placeholder="only if the server asks"></label>
+      <div id="server">Connecting…</div>
+      <button type="button" id="theme" aria-pressed="false">Switch to dark theme</button>
+      <button type="button" id="keys">Keyboard shortcuts <kbd>?</kbd></button>
+      <label>API token <input id="token" type="password" autocomplete="off" placeholder="Only if the server requires one"></label>
     </div>
   </aside>
-  <main id="main" tabindex="-1">
-    <header class="top"><h1 id="title">Overview</h1><div id="top-actions"></div></header>
-    <div id="toast" role="status" aria-live="polite"></div>
-    <section id="view"></section>
-  </main>
+  <div class="scrim" id="nav-scrim" hidden></div>
+  <div class="main">
+    <header class="bar">
+      <button class="btn quiet menu-btn" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button>
+      <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <a class="chain" id="chain" href="#/audit" data-ok="unknown" aria-label="Audit chain status"><span class="dot" aria-hidden="true"></span><span class="label">Audit chain</span> <span id="chain-text">checking</span></a>
+      <button class="kbd-btn" id="open-palette" type="button" aria-label="Search or jump to (Ctrl K)"><span class="hint">Search or jump to</span><kbd>Ctrl K</kbd></button>
+    </header>
+    <main class="page" id="page" tabindex="-1" aria-live="off"></main>
+  </div>
 </div>
+<div class="scrim" id="drawer-scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawer-title" role="dialog" aria-modal="true">
+  <header><h2 id="drawer-title" class="small"></h2><button class="btn quiet" type="button" id="drawer-close">Close <kbd>Esc</kbd></button></header>
+  <div class="body" id="drawer-body"></div>
+</aside>
+<div class="palette" id="palette" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-label="Search and commands">
+    <input id="palette-input" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Jump to a page, dataset or scenario, or run a command" autocomplete="off">
+    <ul id="palette-list" role="listbox"></ul>
+  </div>
+</div>
+<div class="help" id="help" hidden role="dialog" aria-label="Keyboard shortcuts"></div>
+<div class="tip" id="tip" hidden role="tooltip"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">CROSSWITNESS needs JavaScript in this browser. The API itself is documented at <a href="/docs">/docs</a>.</p></noscript>
 <script src="/static/app.js"></script>
 </body>
 </html>
