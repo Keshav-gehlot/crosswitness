@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CROSSWITNESS</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" aria-label="Main">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>CROSSWITNESS</b><small>control-plane evidence</small></div></div>
+    <nav id="nav">
+      <button data-view="overview" aria-current="page">Overview</button>
+      <button data-view="datasets">Datasets</button>
+      <button data-view="evaluations">Evaluations</button>
+      <button data-view="catalogue">Scenario catalogue</button>
+      <button data-view="campaign">Campaign plan</button>
+      <button data-view="collector">Collector (dry run)</button>
+      <button data-view="audit">Audit log</button>
+    </nav>
+    <div class="side-foot">
+      <div id="health" class="health">checking…</div>
+      <label class="token">API token <input id="token" type="password" autocomplete="off" placeholder="only if the server asks"></label>
+    </div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <header class="top"><h1 id="title">Overview</h1><div id="top-actions"></div></header>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <section id="view"></section>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# docker compose up --build   ->  http://localhost:8000
+# Set CW_API_TOKEN in a .env file (not committed) before exposing the port beyond this computer.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: crosswitness
+      POSTGRES_USER: crosswitness
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crosswitness -d crosswitness"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://crosswitness:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/crosswitness
+      CW_API_TOKEN: ${CW_API_TOKEN:-}
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [appdata:/data]
+volumes:
+  pgdata: {}
+  appdata: {}

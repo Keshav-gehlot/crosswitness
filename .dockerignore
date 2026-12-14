@@ -1,0 +1,7 @@
+.git
+.venv
+**/__pycache__
+run
+cw-data
+docs/paper
+*.pdf

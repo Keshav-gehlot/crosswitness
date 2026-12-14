@@ -25,6 +25,28 @@ detection) → VEPA (read-only, budgeted evidence acquisition) → ECAL (evidenc
 - `src/crosswitness/synthetic.py` — SYNTHETIC inputs for testing only; never cite a number made from them.
 - `infra/aws`, `infra/azure` — Terraform baselines for isolated test accounts; CI runs `terraform validate` only, and a precondition refuses any account not listed.
 
+## Web application (backend, database, frontend)
+```
+pip install -e ".[app]"          # FastAPI, SQLAlchemy, Uvicorn
+python -m crosswitness_app       # http://127.0.0.1:8000  (API docs at /docs)
+python scripts/app_smoke.py      # exercises the running app end to end
+docker compose up --build        # the same app with PostgreSQL
+```
+- **Backend:** FastAPI (`src/crosswitness_app/api.py`) on top of the tested `crosswitness` package, so it
+  gives the same numbers as the command-line tools.
+- **Database:** SQLAlchemy 2; SQLite at `cw-data/crosswitness.db` by default, PostgreSQL through
+  `DATABASE_URL`. It stores datasets, runs, evaluations, collector sessions and a hash-chained audit
+  log of every change (`/api/audit/verify`).
+- **Frontend:** a single-page web UI with no build step (`src/crosswitness_app/static`). Its views are
+  the overview, datasets (generate synthetic data or upload a results zip), evaluations (RQ1–RQ3
+  tables and figures), the scenario catalogue with documentation predictions, the campaign plan,
+  collector planning and the audit log. It also opens the analyst console for any dataset.
+- **Safety:** the app never calls a cloud API. Collector sessions are **dry runs**: marker writes and
+  probes stay in the terminal with `--execute`. Set `CW_API_TOKEN` before listening beyond
+  localhost; with a token set, every write needs `Authorization: Bearer <token>`.
+- **Settings:** `CW_DATA_DIR` (default `./cw-data`), `DATABASE_URL`, `CW_API_TOKEN`, `CW_REPO_ROOT`
+  (runbooks for the campaign plan), `CW_MAX_UPLOAD_MB` (default 200).
+
 ## Analyst console
 ```
 python -m crosswitness.console build RESULTS_DIR console.html [--custody LOG.jsonl]
