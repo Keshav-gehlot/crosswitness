@@ -468,7 +468,7 @@
      "basis": "By default, the Usage and AzureActivity tables keep data for at least 90 days"
     }
    ],
-   "note": "Class (b): the wait is stated for a table's total retention and applies to the workspace default only by implication."
+   "note": "Class (b): the wait is stated for a table's total retention and applies to the workspace default only by implication. Whether data stays queryable during the 30-day wait is not stated; RQ0 measures it (review #1, 14 Dec 2026)."
   },
   {
    "scenario": "S5",
@@ -497,7 +497,7 @@
      "basis": "When you shorten a table's total retention, Azure Monitor Logs waits 30 days before removing the data"
     }
    ],
-   "note": "Whether 4 days is accepted for AzureActivity is not stated; a refusal is an expected error."
+   "note": "Whether 4 days is accepted for AzureActivity is not stated; a refusal is an expected error. Whether data stays queryable during the 30-day wait is not stated; RQ0 measures it (review #1, 14 Dec 2026)."
   },
   {
    "scenario": "S5",
@@ -527,6 +527,70 @@
      "basis": "it can take up to 24 hours for changes to go into effect and for the first execution to start"
     }
    ]
+  },
+  {
+   "scenario": "S5",
+   "arm": "D",
+   "label": "analytics retention 4 days, total kept",
+   "class": "b",
+   "lost": "nothing deleted; markers older than 4 days move to long-term retention, reachable only by search jobs (a write)",
+   "window_read_only": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "interactive queries are the reader's only path; the change takes effect immediately"
+   },
+   "window_owner": {
+    "kind": "fixed",
+    "hours": 8760,
+    "how": "a search job retrieves long-term data for the remaining total retention (365 days)"
+   },
+   "survivors": [
+    "the data itself in long-term retention",
+    "the native Activity Log, 90 days"
+   ],
+   "sources": [
+    {
+     "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "When you change the long-term retention settings of a table with existing data, the change takes effect immediately."
+    },
+    {
+     "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "Long-term retention: Analytics and Basic data is available through search jobs"
+    }
+   ],
+   "note": "Class (b): when interactive queries stop returning the moved data is not stated; the read-only window of zero is our reading of 'immediately'."
+  },
+  {
+   "scenario": "S5",
+   "arm": "E",
+   "label": "workspace 30 days with immediatePurgeDataOn30Days",
+   "class": "b",
+   "lost": "data older than 30 days in tables that inherit the default, nonrecoverably",
+   "window_read_only": {
+    "kind": "undocumented",
+    "how": "whether the 30-day wait after shortening still applies with the flag is not stated"
+   },
+   "window_owner": {
+    "kind": "undocumented",
+    "how": "the flag makes removal nonrecoverable"
+   },
+   "survivors": [
+    "AzureActivity, at least 90 days",
+    "the native Activity Log, 90 days"
+   ],
+   "sources": [
+    {
+     "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "It also ensures that data is immediately removed after 30 days and is nonrecoverable."
+    }
+   ],
+   "note": "Class (b): the flag's effect is documented; its interaction with the 30-day wait for shortened retention is not."
   },
   {
    "scenario": "S6",
