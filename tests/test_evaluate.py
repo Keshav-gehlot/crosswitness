@@ -131,3 +131,35 @@ def test_rq1_reported_apart_on_held_out_benign_runs(synth):
     for row in res["detection"]:
         assert row["benign_held_out_runs"] == n_held and row["benign_derived_runs"] == n_der
         assert row["benign_held_out_alerted"] + row["benign_derived_alerted"] == row["benign_alerted"]
+
+
+# --- task 78: no run is scored with a graph built from itself ------------------------------------------
+
+def _trials():
+    from crosswitness.graph import Trial
+    op = "cloudtrail.amazonaws.com:StopLogging"
+    # trial t1 is the only one that lost the marker; the others did not
+    return [("t1", Trial(op, "k0", "aws:cloudtrail:s3", True, 600.0, "2026-12-20")),
+            ("t2", Trial(op, "k0", "aws:cloudtrail:s3", False, None, "2026-12-20")),
+            ("t3", Trial(op, "k0", "aws:cloudtrail:s3", False, None, "2026-12-20"))]
+
+
+def test_leave_one_trial_out_graph_excludes_the_run():
+    from crosswitness.graph import from_trials
+    trials = _trials()
+    g = from_trials([t for _, t in trials], provenance="measured")
+    G = E.graph_resolver({"provenance": "measured", "_trials": trials}, g, [{"trial_id": "t1"}, {"trial_id": "t2"}])
+    full = g.loss_arcs[0].p_loss
+    own = G({"trial_id": "t1"}).loss_arcs[0].p_loss
+    other = G({"trial_id": "t2"}).loss_arcs[0].p_loss
+    assert full == pytest.approx(1 / 3)
+    assert own == 0.0, "planted fault: run t1's own loss must not raise the p̂ used to score it"
+    assert other == pytest.approx(0.5)
+
+
+def test_measured_evaluation_without_independent_graph_is_refused():
+    from crosswitness.graph import from_trials
+    g = from_trials([t for _, t in _trials()], provenance="measured")
+    with pytest.raises(E.EvalError, match="circular"):
+        E.graph_resolver({"provenance": "measured"}, g, [{"scenario": "S2"}])
+    assert E.graph_resolver({"provenance": "measured", "graph_independent_of_runs": True}, g, [{}])({}) is g

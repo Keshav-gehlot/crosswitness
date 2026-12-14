@@ -45,7 +45,7 @@ from . import stats, vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
 from .catalogue import load as load_catalogue
 from .ecal import Recovery, profile
-from .graph import EvidenceGraph, dump, load as load_graph
+from .graph import EvidenceGraph, Trial, dump, from_trials, load as load_graph
 from .schema import CloudEvent
 from .synthetic import SYNTHETIC_STAMP, synthetic_graph, synthetic_runs
 from .tedd import TEDD
@@ -89,6 +89,15 @@ def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
             runs.append(r)
     if not runs:
         raise EvalError("no runs")
+    tp = p / "trials.jsonl"
+    if tp.exists():
+        trials = []
+        for line in tp.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                d = json.loads(line)
+                tid = d.pop("trial_id")
+                trials.append((tid, Trial(**d)))
+        meta["_trials"] = trials
     return meta, g, runs
 
 
@@ -220,16 +229,49 @@ def matched_interval(runs: list[dict], spend: float, meta: dict) -> float | None
 
 # --- the evaluation --------------------------------------------------------------------------------
 
+def graph_resolver(meta: dict, g: EvidenceGraph, runs: list[dict]):
+    """The graph used to score each run (task 78, internal review #1).
+
+    A measured graph is built from the same RQ0 trials whose runs are evaluated, so scoring a run with it
+    would let the run's own outcome set its p̂ and deadline. With ``trials`` (raw RQ0 trial records,
+    each with a ``trial_id``) and runs that carry ``trial_id``, every run is scored with a graph rebuilt
+    from all OTHER trials (leave-one-trial-out). Without them, a measured evaluation is refused unless
+    meta.json states ``graph_independent_of_runs: true`` (a graph built from a separate, pre-specified
+    set of trials). Synthetic graphs are generated independently of the synthetic runs."""
+    trials = meta.get("_trials")
+    if trials and all("trial_id" in r for r in runs):
+        cache: dict[str, EvidenceGraph] = {}
+
+        def G(r):
+            tid = r["trial_id"]
+            if tid not in cache:
+                rest = [t for i, t in trials if i != tid]
+                cache[tid] = from_trials(rest, provenance=g.provenance, witness_arcs=g.witness_arcs,
+                                         note=(g.note + "; " if g.note else "") + f"leave-one-trial-out: {tid} excluded")
+            return cache[tid]
+        return G
+    if meta.get("provenance") == "measured" and not meta.get("graph_independent_of_runs"):
+        raise EvalError("measured results need trials.jsonl with trial ids (leave-one-trial-out) or "
+                        "meta.graph_independent_of_runs: true – a graph built from the evaluated runs is circular")
+    return lambda r: g
+
+
 def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     eng = BaselineEngine()
-    tedd = TEDD(g)
+    G = graph_resolver(meta, g, runs)             # task 78: never score a run with a graph built from it
+    _tedd: dict[int, TEDD] = {}
+
+    def tedd_for(r):
+        gr = G(r)
+        return _tedd.setdefault(id(gr), TEDD(gr))
+    tedd = tedd_for(runs[0])
     tau, B = meta["tedd_threshold"], meta["budget_per_alert"]
     alerts = eng.run([r["event"] for r in runs])
     first: dict[tuple, datetime] = {}
     for a in alerts:
         k = (a.rule, id(a.event))
         first[k] = min(first.get(k, a.time), a.time)
-    dets = {id(r["event"]): tedd.score(r["event"], r["config"], r["signals"]) for r in runs}
+    dets = {id(r["event"]): tedd_for(r).score(r["event"], r["config"], r["signals"]) for r in runs}
 
     def alert_time(det: str, r: dict):
         if det == "TEDD":
@@ -265,10 +307,10 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     def spent(r, start):
         if start is None or B <= 0:
             return 0.0
-        return vepa.greedy(_copies(g, r, start, meta), start, B).cost
+        return vepa.greedy(_copies(G(r), r, start, meta), start, B).cost
 
     for name, when in defences.items():
-        profs = [run_profile(r, preserved(g, r, when(r), B, meta)) for r in attacks]
+        profs = [run_profile(r, preserved(G(r), r, when(r), B, meta)) for r in attacks]
         cost_attack = sum(spent(r, when(r)) for r in attacks)
         cost_benign = sum(spent(r, when(r)) for r in benign)
         cov[name] = [p.coverage for p in profs]
@@ -334,7 +376,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     gaps, binds = [], []
     for r in attacks:
         start = r["event"].timestamp
-        cs = _copies(g, r, start, meta)
+        cs = _copies(G(r), r, start, meta)
         if not cs:
             continue
         opt = vepa.dp(cs, start, B)      # exact at any size (task 71); vepa.exact stays as a cross-check
@@ -350,7 +392,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
 
     budget_rows = []
     for b in meta.get("budgets", [B]):
-        c = [run_profile(r, preserved(g, r, alert_time("TEDD", r), b, meta)).coverage for r in attacks]
+        c = [run_profile(r, preserved(G(r), r, alert_time("TEDD", r), b, meta)).coverage for r in attacks]
         iv = stats.bootstrap_ci(c, resamples=2000)
         budget_rows.append({"budget": b, "coverage": iv.estimate, "ci_low": iv.low, "ci_high": iv.high})
 

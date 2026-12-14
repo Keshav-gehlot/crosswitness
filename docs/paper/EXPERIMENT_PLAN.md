@@ -79,3 +79,6 @@ Look-alikes (B3 arm D, B12) take slots from the attack they resemble. Costs per 
 - n for S5 arm B, and the number of test subscriptions: **n = 12, one Azure test subscription** (Keshav, 14 Dec 2026). With κ_LZ in scope (below), S5 arm B runs 12 trials under κ_0 and 12 under κ_LZ, all taking the 3 free diagnostic-setting slots: 8 waves × 34 d ≈ 272 days, plus the 32-day seeding lead. Wilson half-width at p = 0.5 ≈ ±0.25; the zero-loss upper bound is 0.24.
 - n for the other arms above: **n = 12 per arm and configuration** (Keshav, 14 Dec 2026), run across several AWS Regions so that each arm finishes in one or two waves. [Keshav: Regions]
 - S4 arm C: trail per trial or seeded log-file copies: [Keshav: choice]
+
+## Additions, 14 Dec 2026 (internal review #1; before any measurement)
+- **No circular scoring (task 78).** TEDD and VEPA are evaluated with a leave-one-trial-out graph: `crosswitness.collect export` writes `trials.jsonl` with trial ids, and `crosswitness.evaluate` rebuilds the graph for every run from all other trials. A measured evaluation without trial ids is refused unless `meta.json` declares a graph built from a separate, pre-specified set of trials (`graph_independent_of_runs`).

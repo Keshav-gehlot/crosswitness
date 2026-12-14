@@ -157,7 +157,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     if missing:
         raise CollectError(f"analysis parameters missing {missing}: take them from the frozen pre-registration")
     cat, rules = load_catalogue(), load_rules()
-    trials, runs, modes, report = [], [], set(), {"sessions": [], "excluded_uncontrolled": 0}
+    trials, trial_rows, runs, modes, report = [], [], [], set(), {"sessions": [], "excluded_uncontrolled": 0}
     for s in sessions:
         if s.kind != "trial":
             continue
@@ -183,7 +183,9 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         for src, sts in sorted(by_source.items()):
             lost = [x for x in sts if x.lost]
             win = min(((x.window_s or 0.0) for x in lost), default=None)
-            trials.append(Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on))
+            tr = Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on)
+            trials.append(tr)
+            trial_rows.append({"trial_id": s.trial, **asdict(tr)})
         groups = {x.name: x.independence_group for x in s.sources}
         survivors = {}
         for st in states:
@@ -199,7 +201,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
                             "integrity_verified": None, "complete": not st.lost,
                             "independence_group": groups[st.source]})
         label = "attack" if cat[s.scenario].kind == "attack" else "benign"
-        runs.append({"scenario": s.scenario, "label": label, "config": s.config, "signals": sig,
+        runs.append({"scenario": s.scenario, "trial_id": s.trial, "label": label, "config": s.config, "signals": sig,
                      "event": load_event(s), "markers": markers})
         report["sessions"].append({"trial": s.trial, "markers": len(markers)})
     if not trials:
@@ -214,6 +216,8 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (out / "graph.json").write_text(json.dumps(dump(g), indent=2) + "\n", encoding="utf-8")
     (out / "runs.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in runs), encoding="utf-8")
+    # task 78: raw trials with ids, so the evaluation scores each run with a leave-one-trial-out graph
+    (out / "trials.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in trial_rows), encoding="utf-8")
     report["provenance"] = provenance
     return report
 
