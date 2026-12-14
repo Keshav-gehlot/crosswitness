@@ -44,28 +44,28 @@ Signals combine by multiplication, and $\rho$ never falls below 0.05. The discou
 \section{Runbook summary}
 One runbook per scenario is in \texttt{docs/runbooks/}; the common protocol is \texttt{PROTOCOL.md}.
 \begin{center}\footnotesize
-\begin{tabular}{@{}lp{6cm}p{6.5cm}@{}}
+\begin{tabular}{@{}lp{5.2cm}p{5.4cm}p{1.6cm}@{}}
 \toprule
-ID & Arms & Extra timing points\\
+ID & Arms & Extra timing points & Doc.\\
 \midrule
-S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & --\\
-S2 & stop logging; delete trail; redirect to another bucket & --\\
-S3 & subscription setting deleted; resource setting deleted & --\\
-S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored)\\
-S5 & workspace retention; table retention; storage lifecycle & +29, +31, +34\,d (A, B: 30-day wait); +7\,d (C, censored)\\
-S6 & snapshot deleted; deleted with a Recycle Bin rule & +23, +25, +48\,h (B)\\
-S7 & snapshot; disk; both & --\\
-S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h\\
-V1 & ingestion stopped & --\\
-V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h, +8\,d (A)\\
-V3 & selectors narrowed; retention cut to 7 days & +48\,h; +7\,d (B, censored)\\
-V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6 to +9\,d (B: 7-day window, up to 24\,h later)\\
-V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & --\\
-V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & --\\
-V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (control) & +23, +24, +25, +48, +72, +96\,h, +8\,d (A, B; A censored)\\
+S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & -- & A\,a B\,a C\,a D\,a\\
+S2 & stop logging; delete trail; redirect to another bucket & -- & A\,a B\,a C\,b\\
+S3 & subscription setting deleted; resource setting deleted & -- & A\,a B\,a\\
+S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored) & A\,b B\,a C\,b\\
+S5 & workspace retention; table retention; storage lifecycle & +29, +31, +34\,d (A, B: 30-day wait); +7\,d (C, censored) & A\,b B\,a C\,b\\
+S6 & snapshot deleted; deleted with a Recycle Bin rule & +23, +25, +48\,h (B) & A\,a B\,a\\
+S7 & snapshot; disk; both & -- & A\,c B\,c C\,c\\
+S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h & A\,a B\,a C\,b D\,b\\
+V1 & ingestion stopped & -- & A\,a\\
+V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h, +8\,d (A) & A\,a B\,a\\
+V3 & selectors narrowed; retention cut to 7 days & +48\,h; +7\,d (B, censored) & A\,a B\,b\\
+V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed & +6 to +9\,d (B: 7-day window, up to 24\,h later) & A\,c B\,b C\,c D\,c\\
+V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & -- & A\,a B\,a C\,b D\,a\\
+V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & -- & A\,c B\,c C\,a\\
+V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (control) & +23, +24, +25, +48, +72, +96\,h, +8\,d (A, B; A censored) & A\,b B\,c C\,a\\
 \bottomrule
 \end{tabular}\end{center}
-Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
+``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Additional results}
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
