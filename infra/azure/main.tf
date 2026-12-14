@@ -204,8 +204,9 @@ resource "azurerm_role_assignment" "reader" {
 }
 
 # Read-only SAS access to snapshots and disks (S7). Reader does not include beginGetAccess. Granting a SAS
-# changes no data, but a disk or snapshot with an active SAS may behave differently when deleted; S7 records
-# the SAS state with each trial and ends access before the scenario operation (queue task 77).
+# changes no data, but it is the defender's one state-changing action: a snapshot or disk with an active SAS
+# may behave differently when deleted. S7 arms A-C end access before the operation; arm D keeps it open to
+# measure that effect (task 77).
 resource "azurerm_role_definition" "snapshot_reader" {
   name        = "${var.prefix}-snapshot-sas-reader"
   scope       = data.azurerm_subscription.current.id

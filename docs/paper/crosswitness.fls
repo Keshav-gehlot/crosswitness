@@ -406,11 +406,11 @@ INPUT /usr/share/texlive/texmf-dist/tex/latex/psnfss/ts1ppl.fd
 INPUT /usr/share/texlive/texmf-dist/tex/latex/psnfss/ts1ppl.fd
 INPUT /usr/share/texlive/texmf-dist/tex/latex/psnfss/ts1ppl.fd
 INPUT /usr/share/texlive/texmf-dist/fonts/tfm/adobe/palatino/pplb8c.tfm
-INPUT /usr/share/texlive/texmf-dist/fonts/vf/adobe/palatino/pplb8c.vf
-INPUT /usr/share/texlive/texmf-dist/fonts/tfm/public/mathpazo/fplmb.tfm
 INPUT ./crosswitness.bbl
 INPUT ./crosswitness.bbl
 INPUT crosswitness.bbl
+INPUT /usr/share/texlive/texmf-dist/fonts/vf/adobe/palatino/pplb8c.vf
+INPUT /usr/share/texlive/texmf-dist/fonts/tfm/public/mathpazo/fplmb.tfm
 INPUT crosswitness.aux
 INPUT ./crosswitness.out
 INPUT ./crosswitness.out
