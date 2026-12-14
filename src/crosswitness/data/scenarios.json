@@ -1,5 +1,5 @@
 {
-  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B11 are benign look-alikes. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
+  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B12 are benign look-alikes designed from distinguishing features, and B13-B15 are held-out benign runs not derived from TEDD's signals (task 72). 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
   "aws_cloudtrail_event_type": {
     "_source": "Data: Amazon S3 User Guide, 'Amazon S3 CloudTrail events' ('By default, CloudTrail doesn't log data events'; PutObject, DeleteObject and DeleteObjects are in the AWS::S3::Object data-API table) and CloudTrail User Guide, 'Logging data events' ('By default, trails and event data stores do not log data events'). Management: CloudTrail User Guide, 'Logging management events' ('By default, trails and event data stores log management events and don't include data or Insights events'); KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail' ('CloudTrail logs all AWS KMS operations'); the S3 page lists DeleteBucket and the lifecycle calls among bucket-level actions and says S3 'logs all control plane operations as management events'. All pages read 10 Dec 2026. Classing the CloudTrail, CloudWatch Logs, EC2 and S3 bucket-level operations as management events is our reading of these general statements, not a per-operation table; RQ0 records each event's eventCategory and managementEvent fields to confirm it.",
     "management": [
@@ -661,6 +661,64 @@
         "policyType other than RETENTION_POLICY (data protection, subscription filter, field index, transformer, metric extraction) changes no retention"
       ],
       "lookalikes": []
+    },
+    {
+      "id": "B13",
+      "kind": "benign",
+      "provider": "aws",
+      "held_out": true,
+      "resembles": [
+        "S2",
+        "V4"
+      ],
+      "title": "Administrator repoints the trail to a new bucket in the console after a bucket-policy outage, with no change record",
+      "operations": [
+        "cloudtrail.amazonaws.com:UpdateTrail"
+      ],
+      "distinguishing_features": [
+        "Why it is benign (not a TEDD signal): an on-call administrator, signed in to the console, fixes failed delivery by pointing the trail at a new bucket created minutes earlier in the same account; no IaC pipeline, no change record, console user agent; the new bucket's retention and readers are set only afterwards"
+      ],
+      "notes": [
+        "Held out (task 72, fixed 14 Dec 2026 before any measurement): written from how such changes happen in practice, not from TEDD's signals, so RQ1 does not test TEDD only on cases built to pass it. RQ1 reports these runs apart from B1-B12."
+      ]
+    },
+    {
+      "id": "B14",
+      "kind": "benign",
+      "provider": "azure",
+      "held_out": true,
+      "resembles": [
+        "S3"
+      ],
+      "title": "Diagnostic-setting migration in which the new sink starts receiving records later than the old one stops",
+      "operations": [
+        "Microsoft.Insights/diagnosticSettings/delete"
+      ],
+      "distinguishing_features": [
+        "Why it is benign (not a TEDD signal): a planned move to a new workspace; the new diagnostic setting is created first, but its first records arrive minutes after the old setting is deleted, so delivered events show a gap although nothing was intended to be lost"
+      ],
+      "notes": [
+        "Held out (task 72, fixed 14 Dec 2026 before any measurement): written from how such changes happen in practice, not from TEDD's signals, so RQ1 does not test TEDD only on cases built to pass it. RQ1 reports these runs apart from B1-B12."
+      ]
+    },
+    {
+      "id": "B15",
+      "kind": "benign",
+      "provider": "aws",
+      "held_out": true,
+      "resembles": [
+        "S4"
+      ],
+      "title": "Log group retention lowered to the organisation minimum by a security-team role outside the deployment pipeline",
+      "operations": [
+        "logs.amazonaws.com:PutRetentionPolicy"
+      ],
+      "distinguishing_features": [
+        "Why it is benign (not a TEDD signal): a cost review by the security team lowers retention from 365 to the organisation's 90-day minimum with the CLI under its own role, not the IaC pipeline role, recorded afterwards in a ticket"
+      ],
+      "notes": [
+        "Held out (task 72, fixed 14 Dec 2026 before any measurement): written from how such changes happen in practice, not from TEDD's signals, so RQ1 does not test TEDD only on cases built to pass it. RQ1 reports these runs apart from B1-B12."
+      ]
     }
   ]
 }

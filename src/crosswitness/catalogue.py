@@ -116,6 +116,8 @@ class Scenario:
     variant_of: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     documented_wait: tuple[DocumentedWait, ...] = ()
+    held_out: bool = False           # benign run NOT derived from TEDD's signals (task 72); RQ1 reports it apart
+    resembles: tuple[str, ...] = ()  # held-out runs: the attacks whose operations they share
 
     @property
     def is_core_attack(self) -> bool:
@@ -149,6 +151,8 @@ def parse(doc: dict) -> dict[str, Scenario]:
                 variant_of=tuple(raw.get("variant_of", [])),
                 notes=tuple(raw.get("notes", [])),
                 documented_wait=_parse_waits(raw.get("id", "?"), raw.get("documented_wait", [])),
+                held_out=bool(raw.get("held_out", False)),
+                resembles=tuple(raw.get("resembles", [])),
             )
         except KeyError as e:
             raise CatalogueError(f"scenario missing field {e}") from None
@@ -171,6 +175,10 @@ def parse(doc: dict) -> dict[str, Scenario]:
             raise CatalogueError(f"{sc.id}: benign look-alike must state distinguishing_features")
         if sc.documented_wait and sc.kind != "attack":
             raise CatalogueError(f"{sc.id}: only an attack scenario records documented_wait (look-alikes follow their attack)")
+        if (sc.held_out or sc.resembles) and sc.kind != "benign":
+            raise CatalogueError(f"{sc.id}: only a benign run can be held out or name 'resembles'")
+        if sc.held_out and not sc.resembles:
+            raise CatalogueError(f"{sc.id}: a held-out benign run must name the attacks it resembles")
         if sc.variant_of and sc.kind != "attack":
             raise CatalogueError(f"{sc.id}: only an attack scenario can be a variant_of another")
         if sc.id in sc.variant_of:
@@ -186,6 +194,13 @@ def parse(doc: dict) -> dict[str, Scenario]:
             shared = {o.lower() for o in sc.operations} & {o.lower() for o in out[lk].operations}
             if not shared:
                 raise CatalogueError(f"{sc.id}: look-alike {lk} shares no operation, so it cannot be confused with it")
+            if out[lk].held_out:
+                raise CatalogueError(f"{sc.id}: {lk} is held out and must not be a designed look-alike")
+        for a in sc.resembles:
+            if a not in out or out[a].kind != "attack":
+                raise CatalogueError(f"{sc.id}: resembles {a}, which is not an attack scenario")
+            if not {o.lower() for o in sc.operations} & {o.lower() for o in out[a].operations}:
+                raise CatalogueError(f"{sc.id}: shares no operation with {a}")
     return out
 
 

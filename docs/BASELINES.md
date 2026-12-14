@@ -60,6 +60,9 @@ The table lists every pinned rule that matches at least one operation of the sce
 | B10 | benign | GD-01, SIG-02 |
 | B11 | benign | none |
 | B12 | benign | none |
+| B13 | benign | ELA-03, GD-01, SEN-01, SIG-01 |
+| B14 | benign | ELZ-01, SEN-02 |
+| B15 | benign | none |
 
 ## Catalogue operations no pinned rule matches
 

@@ -29,7 +29,8 @@ def test_rule_set_is_valid_and_covers_every_lookalike():
     rules = T.load_rules(cat)
     assert rules.version.startswith("TEDD-v1")
     covered = {lk for s in rules.signals.values() for lk in s.lookalikes}
-    assert covered == {sid for sid, s in cat.items() if s.kind == "benign"}
+    assert covered == {sid for sid, s in cat.items() if s.kind == "benign" and not s.held_out}
+    assert not covered & {sid for sid, s in cat.items() if s.held_out}, "a signal was derived from a held-out run"
     # every look-alike's signals apply to at least one of its own operations
     for s in rules.signals.values():
         for lk in s.lookalikes:
@@ -146,3 +147,11 @@ def test_account_policy_shortens_nothing():
     assert not f("RETENTION_POLICY", {**ok, "decreasedRetentionLogGroupCount": 1})
     assert not f("RETENTION_POLICY", {**ok, "failedAnalysisCount": 2}), "unanalysed log groups may be shortened"
     assert not f("RETENTION_POLICY", {}), "a dry run without the count proves nothing"
+
+
+def test_signal_from_a_held_out_run_is_refused():
+    cat = load()
+    doc = json.loads(resources.files("crosswitness").joinpath("data/tedd_rules.json").read_text(encoding="utf-8"))
+    doc["signals"][0]["lookalikes"] = doc["signals"][0]["lookalikes"] + ["B13"]
+    with pytest.raises(T.TEDDError, match="held-out"):
+        T.parse_rules(doc, cat)

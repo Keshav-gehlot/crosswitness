@@ -159,7 +159,7 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ids = {s.id for s in scenarios_for("aws", "ec2.amazonaws.com:DeleteSnapshot", cat)}
     assert ids == {"S6", "B4"}
     ids = {s.id for s in scenarios_for("azure", "microsoft.insights/diagnosticsettings/DELETE", cat)}
-    assert ids == {"S3", "B2"}
+    assert ids == {"S3", "B2", "B14"}
 
 
 @pytest.mark.parametrize("op, expected", [
@@ -167,7 +167,7 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("cloudtrail.amazonaws.com:DeleteEventDataStore", {"V2", "B7"}),
     ("cloudtrail.amazonaws.com:DisableFederation", {"V2", "B7"}),
     ("cloudtrail.amazonaws.com:UpdateEventDataStore", {"V2", "V3", "B7", "B8"}),
-    ("cloudtrail.amazonaws.com:UpdateTrail", {"S2", "V4", "B2", "B9"}),
+    ("cloudtrail.amazonaws.com:UpdateTrail", {"S2", "V4", "B2", "B9", "B13"}),
     ("kms.amazonaws.com:PutKeyPolicy", {"V4", "B9"}),
     ("kms.amazonaws.com:ScheduleKeyDeletion", {"V4", "B9"}),
     ("kms.amazonaws.com:DisableKey", {"V4"}),
@@ -280,7 +280,8 @@ def _doc(cat):
          "evidence_at_risk": list(s.evidence_at_risk),
          "distinguishing_features": list(s.distinguishing_features),
          "variant_of": list(s.variant_of), "notes": list(s.notes),
-         "documented_wait": [dataclasses.asdict(w) for w in s.documented_wait]} for s in cat.values()]}
+         "documented_wait": [dataclasses.asdict(w) for w in s.documented_wait],
+         "held_out": s.held_out, "resembles": list(s.resembles)} for s in cat.values()]}
 
 
 def _wait(d, sid, arm):
@@ -325,3 +326,30 @@ def test_invalid_catalogues_rejected(cat, mutate, msg):
 
 def test_round_trip_of_shipped_catalogue_is_valid(cat):
     assert parse(_doc(cat)) == cat
+
+
+
+# --- task 72: held-out benign runs ---------------------------------------------------------------------
+
+def test_held_out_runs_are_benign_unpaired_and_resemble_attacks(cat):
+    held = sorted(s.id for s in cat.values() if s.held_out)
+    assert held == ["B13", "B14", "B15"]
+    designed = {lk for s in cat.values() if s.kind == "attack" for lk in s.lookalikes}
+    assert not designed & set(held), "a held-out run is listed as a designed look-alike"
+    for h in held:
+        assert cat[h].resembles and all(cat[a].kind == "attack" for a in cat[h].resembles)
+        assert all(f.startswith("Why it is benign (not a TEDD signal)") for f in cat[h].distinguishing_features)
+
+
+@pytest.mark.parametrize("mutate, msg", [
+    (lambda d: _sc(d, "S2")["lookalikes"].append("B13"), "must not be a designed look-alike"),
+    (lambda d: _sc(d, "B13").update(resembles=[]), "must name the attacks"),
+    (lambda d: _sc(d, "B13").update(resembles=["B2"]), "not an attack"),
+    (lambda d: _sc(d, "B15").update(resembles=["S3"]), "shares no operation"),
+    (lambda d: _sc(d, "S2").update(held_out=True), "only a benign run"),
+])
+def test_held_out_planted_faults(cat, mutate, msg):
+    d = _doc(cat)
+    mutate(d)
+    with pytest.raises(CatalogueError, match=msg):
+        parse(d)

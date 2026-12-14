@@ -216,7 +216,7 @@ TEDD + VEPA & \textcolor{red}{TBM} & \textcolor{red}{TBM} & \textcolor{red}{TBM}
 \textbf{Threats to validity.}
 \begin{itemize}
 \item \emph{Internal:} delivery delay can look like loss; control runs and the fixed horizon guard against it.
-\item \emph{Construct:} marker workloads may not represent real activity, and ECAL scores test markers, not evidential weight.
+\item \emph{Construct:} marker workloads may not represent real activity, and ECAL scores test markers, not evidential weight. \longonly{The look-alikes B1--B12 were written from the same distinguishing features that TEDD's signals check, so RQ1 on them tests TEDD on cases built to pass it; three held-out benign runs not derived from the signals (a console fix with no change record, a migration whose new sink lags the old one, retention lowered by a role outside the pipeline) are fixed before measurement, and RQ1 is reported separately on both sets.}\shortonly{B1--B12 share TEDD's signal design, so RQ1 is also reported on three held-out benign runs.}
 \item \emph{External:} two providers, a fixed set of services and the regions tested.
 \item \emph{Conclusion:} rare losses need many trials; cells too small to bound them are reported as such.
 \item \emph{Adaptive adversary:} an adversary can act after windows close, imitate the discounted signals, split an effect across operations, attack the read path or exhaust the budget with look-alikes. Discounts never clear an event, joint effects are measured as their own scenarios, read-path loss is recorded as \emph{inaccessible}, and copy cost on benign runs is reported; scheduled baseline copies, independent of alerts, address the first.

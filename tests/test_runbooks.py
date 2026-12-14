@@ -197,3 +197,41 @@ def test_s5_arm_a_has_an_inheriting_marker_stream():
 ])
 def test_s5_arm_a_planted_faults(fault):
     assert s5_arm_a_stream_problems(fault(runbook("S5")))
+
+
+# --- task 74: long-horizon arms run in parallel, so each names its isolation unit ------------------------
+
+ISO_RE = re.compile(r"^- Isolation unit, arm ([A-Z]): (.+)$", re.M)
+
+
+def isolation_problems(sid, text):
+    """Every arm whose horizon exceeds 7 days must name its per-trial isolation unit (PROTOCOL P6, task 74)."""
+    hz = horizons(text)
+    named = {a: rest for a, rest in ISO_RE.findall(section(text, "## Timing points"))}
+    out = []
+    for arm, (hours, _) in hz.items():
+        if hours > 7 * 24 and not named.get(arm, "").strip():
+            out.append(f"{sid} arm {arm}: horizon {hours / 24:g} d but no '- Isolation unit, arm {arm}:' line")
+    for arm in named:
+        if arm not in hz:
+            out.append(f"{sid}: isolation unit for arm {arm}, which has no horizon")
+    return out
+
+
+@pytest.mark.parametrize("sid", sorted(CAT))
+def test_long_horizon_arms_name_their_isolation_unit(sid):
+    assert isolation_problems(sid, runbook(sid)) == []
+
+
+def test_long_horizon_arms_exist_where_expected():
+    long_arms = {(sid, a) for sid in CAT for a, (h, _) in horizons(runbook(sid)).items() if h > 7 * 24}
+    assert {("S4", "C"), ("S5", "A"), ("S5", "B"), ("V2", "A"), ("V4", "B"), ("V7", "A")} <= long_arms
+
+
+@pytest.mark.parametrize("sid, fault", [
+    ("S5", lambda t: t.replace("- Isolation unit, arm B:", "- Isolation note, arm B:")),
+    ("V2", lambda t: re.sub(r"^- Isolation unit, arm A: .*$", "- Isolation unit, arm A: ", t, flags=re.M)),
+    ("V4", lambda t: t.replace("- Isolation unit, arm B:", "- Isolation unit, arm Z:")),
+])
+def test_isolation_unit_planted_faults(sid, fault):
+    assert isolation_problems(sid, fault(runbook(sid)))

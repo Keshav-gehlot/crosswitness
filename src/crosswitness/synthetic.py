@@ -114,6 +114,8 @@ _SIGNALS_FOR_BENIGN = {
     "B10": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B11": ["policy_not_on_channel", "iac_role_with_change_record"],
     "B12": ["retention_not_reduced", "iac_role_with_change_record"],
+    # held-out benign runs (task 72): signals appear only by chance, as they would in practice
+    "B13": [], "B14": [], "B15": ["retention_not_reduced"],
 }
 
 

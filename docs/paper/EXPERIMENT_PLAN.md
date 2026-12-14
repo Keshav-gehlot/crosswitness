@@ -7,7 +7,7 @@
 
 ## Questions and hypotheses
 - RQ0 (measurement, no direction): for each operation × configuration κ × evidence source in the catalogue, the proportion of trials in each of the seven evidence states (docs/runbooks/PROTOCOL.md P4), the observed recovery window w, and the survivor set. Primary outcome: p̂ of loss per cell with its 95 % Wilson interval, and w (shortest and median over lost trials).
-- H1 (detection): over attack runs (S1–S8 and V1–V7) and benign look-alike runs (B1–B12), TEDD-v1.0.0 at threshold τ has a lower benign alert rate than the any-catalogue-operation rule at an attack alert rate no more than 0.05 below it, and ranks attack runs above look-alike runs better than each pinned rule (src/crosswitness/data/baselines.json). V1–V3, V6, B6–B8 and B11 are included only if the test account has CloudTrail Lake (queue task 62); otherwise they are excluded and the exclusion is reported.
+- H1 (detection): over attack runs (S1–S8 and V1–V7) and benign look-alike runs (B1–B12), TEDD-v1.0.0 at threshold τ has a lower benign alert rate than the any-catalogue-operation rule at an attack alert rate no more than 0.05 below it, and ranks attack runs above look-alike runs better than each pinned rule (src/crosswitness/data/baselines.json). V1–V3, V6, B6–B8 and B11 are included only if the test account has CloudTrail Lake (queue task 62); otherwise they are excluded and the exclusion is reported. H1h (added 14 Dec 2026, before any measurement; task 72): H1 is also tested, and reported in its own rows, on the held-out benign runs B13–B15, which were written from practice and not from TEDD's signals (`held_out` in scenarios.json; no TEDD signal may name them, which `tedd.parse_rules` enforces). If TEDD's benign alert rate on B13–B15 is not lower than the any-operation rule's, the paper says that TEDD's advantage is shown only on look-alikes derived from its own signals.
 - H2 (preservation): at each budget, TEDD+VEPA keeps at least the ECAL coverage of every pinned rule+VEPA, and spends less copy cost on benign runs than the any-operation rule+VEPA; under a budget shared by all alerts in a window, TEDD+VEPA keeps more coverage than the any-operation rule+VEPA. VEPA's optimality gap is reported against the exact optimum from `vepa.dp` (a dynamic program in EDF order, exact at any size and checked equal to exhaustive search on random small instances; task 71), together with the fraction of attack-run instances in which a deadline binds (`vepa.deadline_binds`: the deadline-free optimum preserves more than the deadline-constrained one). H2b (added 14 Dec 2026, before any measurement): if that fraction is 0 at every budget, the paper reports VEPA as a budgeted knapsack and drops the claim that its deadline scheduling matters.
 - RQ3: latency per event, API calls, bytes and storage per component; reported, no hypothesis.
 
@@ -34,6 +34,8 @@
 4. Copy-cost weights (API call, GB read, GB egress) for the test accounts.
 5. Whether Lake scenarios are in scope (task 62).
 6. The session budget cap and the stop rule for spend.
+7. n and the subscriptions or Regions for the long-horizon arms (14 Dec additions, task 74); S4 arm C's isolation unit.
+8. Whether the landing-zone configuration κ_LZ is in the frozen design (needs an AWS Organization and a second Azure subscription; task 69a).
 
 ## Rules common to every analysis
 - At least 3 independent runs per cell (39 in the main campaign); 95 % intervals; effect sizes with their intervals; all runs reported, including failed and inconclusive ones.
@@ -59,3 +61,21 @@
 - S5 hypothesis corrected (catalogue and Table 1): workspace data is expected to be removed only after Azure Monitor Logs' 30-day wait (stated for a shortened table retention; implied for a shortened workspace default), and markers in AzureActivity are expected to survive arm A because that table keeps at least 90 days by default. A removal before the wait contradicts the documentation and is reported as a finding.
 - Arms whose horizon is weeks long (S5 A and B, S4 C, V2 A, V4 B) cannot run their trials one after another; how many run in parallel, and therefore n for these cells, is fixed in the pre-registration (queue task 74) before the freeze (task 52).
 - VEPA gap: computed against the exact optimum of the same generated instances, across budgets, deadlines and copy durations.
+
+## Additions, 14 Dec 2026 (before any measurement; task 74, parallel layout of long-horizon arms)
+Arms whose horizon exceeds 7 days cannot run n = 39 trials one after another (P6). Each runbook now names a per-trial **isolation unit** (`- Isolation unit, arm X:` under "Timing points"; `tests/test_runbooks.py` fails without it). What limits how many run at once, from provider pages read on 14 Dec 2026 (passages quoted in `docs/paper/literature/reading-notes-2026-12-14.md`):
+
+| Arm | Isolation unit | Binding documented limit | Calendar at n = 39 |
+|---|---|---|---|
+| S5 A | workspace + marker storage account | none documented (workspaces unlimited outside the legacy Free tier) | one wave: 32 d seeding + 34 d |
+| S5 B | workspace + its own subscription-level Activity Log diagnostic setting | 5 diagnostic settings per resource, not increasable (applied to the subscription: our reading); 3 free with the baseline and κ_LZ settings | 13 waves × 34 d = 442 d in one subscription; ≈ 102 d across 5 subscriptions |
+| S4 C | bucket per trial, fed by its own trail or by seeded copies of log files | 5 trails per Region, not increasable (if a trail per trial) | 13 Region-waves × 14 d, or one wave without trails |
+| V2 A | event data store per trial | 10 event data stores per Region in any lifecycle stage, not increasable | 5 waves × 8 d in one Region, or one wave across 5 Regions (needs Lake: task 62) |
+| V4 B | trail + KMS key per trial | 5 trails per Region (keys: 100,000, adjustable) | 13 Region-waves × 9 d, or one wave across 13 Regions |
+| V7 A, B (+ B12) | log group prefix + account-level policy per trial | 20 account-level retention policies per Region | 4 Region-waves × 8 d, after a 31-day seeding lead |
+
+Look-alikes (B3 arm D, B12) take slots from the attack they resemble. Costs per arm were **not** estimated on 14 Dec 2026 (pricing pages not read). For a smaller n, the 95 % Wilson half-width at p = 0.5 is 0.150 (n = 39), 0.201 (n = 20), 0.246 (n = 12), 0.285 (n = 8), and the upper bound when no trial loses the marker is 0.090, 0.161, 0.242, 0.324 (`crosswitness.stats.wilson`).
+
+- n for S5 arm B, and the number of test subscriptions: [Keshav: n and subscriptions]
+- n for the other arms above, and the Regions used: [Keshav: n per arm and Regions]
+- S4 arm C: trail per trial or seeded log-file copies: [Keshav: choice]

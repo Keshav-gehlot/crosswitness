@@ -119,3 +119,15 @@ def test_replication_copy_counts_only_before_deadline():
     # ticks at t0, t0+300 s, …: the first after the event is t0+300 s, finishing at t0+330 s (= event + 320 s)
     got = replicated(run, t0, 300, {"copy_duration_s": 30})
     assert set(got) == {"a"}            # planted fault: b's deadline passes before the copy finishes; c had none
+
+
+def test_rq1_reported_apart_on_held_out_benign_runs(synth):
+    meta, g, runs = E.load_results(synth)
+    res = E.evaluate(meta, g, runs)
+    held = {"B13", "B14", "B15"}
+    n_held = sum(r["label"] == "benign" and r["scenario"] in held for r in runs)
+    n_der = sum(r["label"] == "benign" and r["scenario"] not in held for r in runs)
+    assert n_held > 0 and n_der > 0
+    for row in res["detection"]:
+        assert row["benign_held_out_runs"] == n_held and row["benign_derived_runs"] == n_der
+        assert row["benign_held_out_alerted"] + row["benign_derived_alerted"] == row["benign_alerted"]

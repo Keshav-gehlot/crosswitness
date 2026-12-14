@@ -43,6 +43,7 @@ from statistics import fmean
 
 from . import stats, vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
+from .catalogue import load as load_catalogue
 from .ecal import Recovery, profile
 from .graph import EvidenceGraph, dump, load as load_graph
 from .schema import CloudEvent
@@ -238,10 +239,15 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
 
     detectors = ["TEDD"] + eng.keys
     detection = []
+    held = {sid for sid, s in load_catalogue().items() if s.held_out}
+    groups = {"attack": lambda r: r["label"] == "attack", "benign": lambda r: r["label"] == "benign",
+              # task 72: RQ1 apart on look-alikes designed from TEDD's signals and on held-out benign runs
+              "benign_derived": lambda r: r["label"] == "benign" and r["scenario"] not in held,
+              "benign_held_out": lambda r: r["label"] == "benign" and r["scenario"] in held}
     for det in detectors:
         row = {"detector": det}
-        for lab in ("attack", "benign"):
-            rs = [r for r in runs if r["label"] == lab]
+        for lab, sel in groups.items():
+            rs = [r for r in runs if sel(r)]
             k = sum(alert_time(det, r) is not None for r in rs)
             lo, hi = stats.wilson(k, len(rs))
             row.update({f"{lab}_alerted": k, f"{lab}_runs": len(rs), f"{lab}_rate": k / len(rs) if rs else None,
