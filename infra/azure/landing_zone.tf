@@ -108,3 +108,12 @@ resource "azurerm_role_assignment" "activity_policy_archive_workspace" {
   role_definition_id = "/subscriptions/${coalesce(var.archive_subscription_id, var.subscription_id)}/providers/Microsoft.Authorization/roleDefinitions/92aaf0da-9dab-42b6-94a3-d43ce8d16293"
   principal_id       = azurerm_subscription_policy_assignment.activity_to_archive[0].identity[0].principal_id
 }
+
+# The defender reads the archive workspace (internal review #1, 14 Dec 2026).
+resource "azurerm_role_assignment" "archive_law_reader" {
+  count                = local.lz
+  provider             = azurerm.archive
+  scope                = azurerm_log_analytics_workspace.archive[0].id
+  role_definition_name = "Log Analytics Reader"
+  principal_id         = var.defender_principal_object_id
+}

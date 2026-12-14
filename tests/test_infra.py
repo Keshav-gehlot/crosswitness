@@ -34,6 +34,15 @@ def test_reader_identity_is_read_only():
     assert "policy/ReadOnlyAccess" in aws and '"kms:Decrypt"' in aws
     roles = set(re.findall(r'role_definition_name\s*=\s*"([^"]+)"', az))
     assert roles == {"Reader", "Log Analytics Reader", "Storage Blob Data Reader"}
+    # the custom snapshot role grants only reads and SAS begin/end, never write or delete
+    m = re.search(r'resource "azurerm_role_definition" "snapshot_reader" \{(.*?)\n\}', az, re.S)
+    acts = re.findall(r'"(Microsoft\.[^"]+)"', m.group(1))
+    assert acts and all(a.endswith(("/read", "GetAccess/action")) for a in acts), acts
+    # the AWS reader's extra actions are reads only
+    block = re.search(r'data "aws_iam_policy_document" "reader_decrypt" \{(.*?)\n\}', aws, re.S).group(1)
+    extra = {a for grp in re.findall(r'actions\s*=\s*\[([^]]*)\]', block) for a in re.findall(r'"([^"]+)"', grp)}
+    assert set(extra) <= {"kms:Decrypt", "cloudtrail:StartQuery", "cloudtrail:GetQueryResults", "cloudtrail:DescribeQuery",
+                          "ebs:ListSnapshotBlocks", "ebs:ListChangedBlocks", "ebs:GetSnapshotBlock"}, extra
 
 
 def test_ci_validates_both():

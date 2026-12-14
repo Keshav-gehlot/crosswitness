@@ -195,10 +195,38 @@ resource "azurerm_linux_virtual_machine" "workload" {
 }
 
 # --- Defender's read-only identity ------------------------------------------------------------------------
+# Subscription scope (internal review #1, 14 Dec 2026): the S3 runbook lists subscription diagnostic
+# settings, which a resource-group Reader cannot see.
 resource "azurerm_role_assignment" "reader" {
-  scope                = azurerm_resource_group.rg.id
+  scope                = data.azurerm_subscription.current.id
   role_definition_name = "Reader"
   principal_id         = var.defender_principal_object_id
+}
+
+# Read-only SAS access to snapshots and disks (S7). Reader does not include beginGetAccess. Granting a SAS
+# changes no data, but a disk or snapshot with an active SAS may behave differently when deleted; S7 records
+# the SAS state with each trial and ends access before the scenario operation (queue task 77).
+resource "azurerm_role_definition" "snapshot_reader" {
+  name        = "${var.prefix}-snapshot-sas-reader"
+  scope       = data.azurerm_subscription.current.id
+  description = "CROSSWITNESS defender: read-only SAS access to managed disks and snapshots."
+  permissions {
+    actions = [
+      "Microsoft.Compute/snapshots/read",
+      "Microsoft.Compute/snapshots/beginGetAccess/action",
+      "Microsoft.Compute/snapshots/endGetAccess/action",
+      "Microsoft.Compute/disks/read",
+      "Microsoft.Compute/disks/beginGetAccess/action",
+      "Microsoft.Compute/disks/endGetAccess/action",
+    ]
+  }
+  assignable_scopes = [data.azurerm_subscription.current.id]
+}
+
+resource "azurerm_role_assignment" "snapshot_reader" {
+  scope              = azurerm_resource_group.rg.id
+  role_definition_id = azurerm_role_definition.snapshot_reader.role_definition_resource_id
+  principal_id       = var.defender_principal_object_id
 }
 
 resource "azurerm_role_assignment" "law_reader" {

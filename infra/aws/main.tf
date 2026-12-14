@@ -237,11 +237,20 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# A customer managed key for the evidence volume, so the reader can be granted decrypt for EBS direct reads
+# of its snapshots (internal review #1, 14 Dec 2026: with the AWS managed key the reader had no stated grant).
+resource "aws_kms_key" "evidence" {
+  description             = "CROSSWITNESS evidence volume key (test account)"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
+}
+
 resource "aws_ebs_volume" "evidence" {
   availability_zone = data.aws_availability_zones.available.names[0]
   size              = 1
   type              = "gp3"
   encrypted         = true
+  kms_key_id        = aws_kms_key.evidence.arn
 }
 
 resource "aws_ebs_snapshot" "evidence" {
@@ -289,10 +298,35 @@ resource "aws_iam_role_policy_attachment" "reader" {
 }
 
 # ReadOnlyAccess cannot decrypt the trail's KMS-encrypted log files on its own; allow exactly that.
+# It also lacks the reads the recovery probes need (internal review #1, 14 Dec 2026): CloudTrail Lake SQL
+# queries and EBS direct block reads. Each action below reads and changes no monitored resource:
+# StartQuery/GetQueryResults/DescribeQuery run a query over a store; ListSnapshotBlocks,
+# ListChangedBlocks and GetSnapshotBlock read snapshot blocks; Decrypt on the evidence key is limited
+# to calls made through EBS.
 data "aws_iam_policy_document" "reader_decrypt" {
   statement {
     actions   = ["kms:Decrypt"]
     resources = [aws_kms_key.trail.arn]
+  }
+  statement {
+    sid       = "LakeQueries"
+    actions   = ["cloudtrail:StartQuery", "cloudtrail:GetQueryResults", "cloudtrail:DescribeQuery"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "EbsDirectReads"
+    actions   = ["ebs:ListSnapshotBlocks", "ebs:ListChangedBlocks", "ebs:GetSnapshotBlock"]
+    resources = ["arn:${data.aws_partition.current.partition}:ec2:*::snapshot/*"]
+  }
+  statement {
+    sid       = "EvidenceKeyViaEbs"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.evidence.arn]
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = ["ebs.*.amazonaws.com"]
+    }
   }
 }
 
