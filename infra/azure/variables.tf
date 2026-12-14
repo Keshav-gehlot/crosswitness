@@ -58,3 +58,15 @@ variable "admin_ssh_public_key" {
   type        = string
   default     = ""
 }
+
+variable "landing_zone_enabled" {
+  description = "Add the landing-zone configuration κ_LZ (Activity Log exported into a separate archive subscription; task 69a)."
+  type        = bool
+  default     = false
+}
+
+variable "archive_subscription_id" {
+  description = "Separate, allow-listed archive subscription for κ_LZ (used only when landing_zone_enabled)."
+  type        = string
+  default     = null
+}

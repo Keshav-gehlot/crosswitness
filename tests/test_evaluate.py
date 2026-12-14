@@ -77,3 +77,45 @@ def test_vault_copy_only_counts_before_deadline(synth):
     from datetime import timedelta
     late = E.preserved(g, run, t + timedelta(days=30), 10, meta)
     assert early and not late
+
+
+# --- continuous replication, no detector (task 69b) ---------------------------------------------------
+
+def test_continuous_replication_rows_and_shared_budget(synth):
+    from crosswitness.evaluate import matched_interval, replication_cost
+    meta, g, runs = E.load_results(synth)
+    res = E.evaluate(meta, g, runs)
+    rows = {r["defence"]: r for r in res["ecal"]}
+    rep = [k for k in rows if k.startswith("continuous replication")]
+    assert "continuous replication, every 300 s" in rep and "continuous replication, every 3600 s" in rep
+    matched = [k for k in rep if "cost matched" in k]
+    tv = rows["TEDD+VEPA"]
+    spend = tv["copy_cost_attack"] + tv["copy_cost_benign"]
+    i = matched_interval(runs, spend, meta)
+    if i is None:
+        assert not matched and "no cost-matched replication" in res["replication_note"]
+    else:
+        assert len(matched) == 1
+        n = len({m["source"] for r in runs for m in r["markers"]}) * meta["copy_cost"]
+        assert abs(replication_cost(runs, i, meta) - spend) <= n
+    # with a large spend a matched interval exists and its cost is within one round of the spend
+    big = 50 * spend + 1000
+    j = matched_interval(runs, big, meta)
+    n = len({m["source"] for r in runs for m in r["markers"]}) * meta["copy_cost"]
+    assert j and abs(replication_cost(runs, j, meta) - big) <= n
+    for r in res["ecal"]:
+        assert "total_cost" in r and "coverage_per_cost" in r
+    # a shorter interval costs more and preserves at least as much
+    assert rows["continuous replication, every 300 s"]["total_cost"] > rows["continuous replication, every 3600 s"]["total_cost"]
+    assert rows["continuous replication, every 300 s"]["coverage"] >= rows["continuous replication, every 3600 s"]["coverage"]
+
+
+def test_replication_copy_counts_only_before_deadline():
+    from datetime import datetime, timedelta, timezone
+    from crosswitness.evaluate import replicated
+    t0 = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    run = {"event": type("E", (), {"timestamp": t0 + timedelta(seconds=10)})(),
+           "markers": [{"id": "a", "deadline_s": 400}, {"id": "b", "deadline_s": 100}, {"id": "c", "deadline_s": None}]}
+    # ticks at t0, t0+300 s, …: the first after the event is t0+300 s, finishing at t0+330 s (= event + 320 s)
+    got = replicated(run, t0, 300, {"copy_duration_s": 30})
+    assert set(got) == {"a"}            # planted fault: b's deadline passes before the copy finishes; c had none

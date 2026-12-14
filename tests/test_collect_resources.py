@@ -257,3 +257,57 @@ def test_dry_run_walkthrough_per_family(family):
                         "inaccessible": held == "inacc"})
     st = classify([MarkerRecord(mid, "resource", (T0 - timedelta(hours=1)).isoformat(), True)], T0, obs, srcs)
     assert {x.source: x.state for x in st} == want
+
+
+# --- task 73: the Azure blob marker stream -----------------------------------------------------------
+
+SUB = "11111111-2222-3333-4444-555555555555"
+
+
+def _azure_session(tmp_path, **azure_over):
+    import copy
+    from crosswitness.collect.session import TEMPLATE, load_session
+    d = copy.deepcopy(TEMPLATE)
+    d["vault"] = str(tmp_path / "vault")
+    d["aws"] = None
+    d["sources"] = [{"name": "azure.workspace", "probe": "azure_log_analytics", "params": {"workspace_id": "w", "table": "StorageBlobLogs"}}]
+    d["azure"] = {"subscription_ids": [SUB], "marker_resource_id": f"/subscriptions/{SUB}/resourceGroups/cw-msobb-rg",
+                  **azure_over}
+    p = tmp_path / "az.json"
+    p.write_text(json.dumps(d))
+    return load_session(p)
+
+
+def test_blob_marker_kind_writes_only_to_the_marker_container(tmp_path):
+    from crosswitness.collect.markers import AzureMarkerWriter, marker_kinds, write_marker
+    s = _azure_session(tmp_path, marker_storage_account="cwmk12345678")
+    assert marker_kinds(s) == ["azure", "azure_blob"]
+    calls = []
+
+    def run(args, allow_write=False):
+        calls.append((args, allow_write))
+        if args[:2] == ["account", "show"]:
+            return json.dumps({"id": SUB})
+        return "{}"
+    w = AzureMarkerWriter(s, run)
+    rec = write_marker(M(1), "azure_blob", None, w)
+    assert rec.ok
+    args, wr = calls[-1]
+    assert wr and args[:3] == ["storage", "blob", "upload"] and args[args.index("--container-name") + 1] == "cwmarkers"
+    assert args[args.index("--account-name") + 1] == "cwmk12345678"
+    # without the account the kind is not offered, and a direct call fails and is recorded, not raised
+    s2 = _azure_session(tmp_path)
+    assert marker_kinds(s2) == ["azure"]
+    assert not write_marker(M(2), "azure_blob", None, AzureMarkerWriter(s2, run)).ok
+
+
+def test_bad_marker_storage_account_rejected(tmp_path):
+    with pytest.raises(CollectError, match="marker_storage_account"):
+        _azure_session(tmp_path, marker_storage_account="Bad_Name!")
+
+
+def test_upload_is_a_listed_write_and_never_a_read():
+    from crosswitness.collect.session import AZ_WRITE_COMMANDS
+    assert ("storage", "blob", "upload") in AZ_WRITE_COMMANDS and ("storage", "blob", "upload") not in AZ_READ_COMMANDS
+    with pytest.raises(CollectError, match="refused"):
+        az_runner(["storage", "blob", "upload", "--name", "x"])        # the reader may not upload

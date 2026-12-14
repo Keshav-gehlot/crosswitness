@@ -40,3 +40,53 @@ def test_ci_validates_both():
     ci = (INFRA.parent / ".github/workflows/ci.yml").read_text()
     assert "terraform validate" in ci and "infra/aws" in ci and "infra/azure" in ci
     assert "terraform apply" not in ci and "terraform plan" not in ci
+
+
+# --- task 73: marker stream into a table that inherits the workspace default -------------------------
+
+def marker_stream_problems(az: str) -> list[str]:
+    out = []
+    m = re.search(r'resource "azurerm_monitor_diagnostic_setting" "marker_blob_logs" \{(.*?)\n\}', az, re.S)
+    if not m:
+        return ["no diagnostic setting for the marker storage account"]
+    body = m.group(1)
+    if "/blobServices/default" not in body:
+        out.append("diagnostic setting must target the blob service")
+    if '"StorageWrite"' not in body:
+        out.append("StorageWrite category missing")
+    if 'log_analytics_destination_type = "Dedicated"' not in body:
+        out.append("must use resource-specific tables (StorageBlobLogs), not AzureDiagnostics")
+    if re.search(r'resource "azurerm_log_analytics_workspace_table"[^{]*\{[^}]*StorageBlobLogs', az, re.S):
+        out.append("StorageBlobLogs has its own retention: it must inherit the workspace default")
+    if not re.search(r'resource "azurerm_storage_account" "markers"', az):
+        out.append("no dedicated marker storage account")
+    return out
+
+
+def test_marker_stream_inherits_workspace_default():
+    assert marker_stream_problems(_text("azure")) == []
+
+
+@pytest.mark.parametrize("fault", [
+    lambda t: t.replace('log_analytics_destination_type = "Dedicated"', 'log_analytics_destination_type = "AzureDiagnostics"'),
+    lambda t: t.replace('category = "StorageWrite"', 'category = "StorageRead"'),
+    lambda t: t + '\nresource "azurerm_log_analytics_workspace_table" "pin" {\n  name = "StorageBlobLogs"\n  retention_in_days = 365\n}\n',
+    lambda t: t.replace('/blobServices/default"', '"'),
+])
+def test_marker_stream_planted_faults(fault):
+    assert marker_stream_problems(fault(_text("azure")))
+
+
+# --- task 69a: landing-zone configuration κ_LZ ---------------------------------------------------------
+
+@pytest.mark.parametrize("d", DIRS)
+def test_landing_zone_off_by_default_and_guarded(d):
+    t = _text(d)
+    assert re.search(r'variable "landing_zone_enabled"[^}]*default\s*=\s*false', t, re.S)
+    lz = (INFRA / d / "landing_zone.tf").read_text(encoding="utf-8")
+    assert "VALIDATE ONLY" in lz and 'resource "terraform_data" "landing_zone_guard"' in lz
+    # every landing-zone resource is gated by the flag
+    for res in re.findall(r'^resource "[^"]+" "[^"]+" \{\n(.*?)^\}', lz, re.S | re.M):
+        assert "count" in res.split("\n", 1)[0] or "count " in res, "ungated landing-zone resource"
+    if d == "aws":
+        assert "is_organization_trail         = true" in lz and "provider = aws.archive" in lz.replace("  ", " ")

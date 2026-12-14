@@ -43,3 +43,15 @@ variable "create_instance" {
   type        = bool
   default     = false
 }
+
+variable "landing_zone_enabled" {
+  description = "Add the landing-zone configuration κ_LZ (organisation trail into a separate log-archive account; task 69a)."
+  type        = bool
+  default     = false
+}
+
+variable "log_archive_profile" {
+  description = "Named AWS profile for the separate log-archive test account (used only when landing_zone_enabled)."
+  type        = string
+  default     = null
+}

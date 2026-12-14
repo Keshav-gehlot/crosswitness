@@ -30,6 +30,12 @@ Every trial uses ground-truth markers: actions whose every record carries a uniq
   <marker-bucket> --key markers/<id> --body /dev/null`.
 - **Azure marker** (Activity Log): `az tag update --resource-id <marker-rg-id> --operation Merge --tags
   cwmarker=<id>`.
+- **Azure blob marker** (StorageBlobLogs, a workspace table that inherits the workspace default
+  retention; task 73): `az storage blob upload --account-name <marker-storage-account> --container-name
+  cwmarkers --name <id> --data <id> --overwrite --auth-mode login`. Its StorageWrite resource log reaches
+  the workspace through the diagnostic setting in `infra/azure/markers.tf`; the collector writes it when
+  the session sets `azure.marker_storage_account` (marker kind `azure_blob`). Used where a scenario
+  changes the workspace default (S5 arm A); the AzureActivity markers stay as its survivor check.
 
 Markers run every 60 s from t0 − 10 min to t0 + 60 min, then every 15 min to the horizon. Markers
 before t0 test what the operation removes from the past; markers after t0 test what stops being

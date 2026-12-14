@@ -21,3 +21,8 @@ output "disk_id" {
 output "snapshot_id" {
   value = azurerm_snapshot.evidence.id
 }
+
+output "marker_storage_account" {
+  description = "Storage account for the StorageBlobLogs marker stream (S5 arm A; PROTOCOL P2)."
+  value       = azurerm_storage_account.markers.name
+}

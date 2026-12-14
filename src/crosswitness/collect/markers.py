@@ -57,6 +57,8 @@ def marker_kinds(session: Session) -> list[str]:
             kinds.append("aws_data")
     if session.azure:
         kinds.append("azure")
+        if session.azure.get("marker_storage_account"):
+            kinds.append("azure_blob")
     return kinds
 
 
@@ -87,7 +89,17 @@ class AzureMarkerWriter:
     def __init__(self, session: Session, run):
         z = session.azure
         self.rid, self.kind, self.run = z["marker_resource_id"], z.get("marker_kind", "tag"), run
+        self.storage_account = z.get("marker_storage_account")
         check_azure_subscription(lambda a: run(a, allow_write=False), z["subscription_ids"])
+
+    def blob(self, mid: str) -> None:
+        """Second Azure stream (task 73): a marker blob whose StorageWrite log lands in StorageBlobLogs,
+        a table that inherits the workspace's default retention (infra/azure/markers.tf)."""
+        acct = self.storage_account
+        if not acct:
+            raise CollectError("azure.marker_storage_account is not set")
+        self.run(["storage", "blob", "upload", "--account-name", acct, "--container-name", "cwmarkers",
+                  "--name", mid, "--data", mid, "--overwrite", "--auth-mode", "login"], allow_write=True)
 
     def write(self, mid: str) -> None:
         if self.kind == "tag":
@@ -116,6 +128,8 @@ def write_marker(mid: str, kind: str, aws: AwsMarkerWriter | None, azure: AzureM
             aws.data(mid)
         elif kind == "azure":
             azure.write(mid)
+        elif kind == "azure_blob":
+            azure.blob(mid)
         else:
             raise CollectError(f"unknown marker kind {kind}")
         return MarkerRecord(mid, kind, now().isoformat(), True)

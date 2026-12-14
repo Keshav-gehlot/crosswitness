@@ -170,3 +170,30 @@ def test_planted_faults_fail(mutate):
     assert bad != text
     with pytest.raises(AssertionError):
         check("S1", bad)
+
+
+def s5_arm_a_stream_problems(text):
+    """Task 73: S5 arm A must measure a marker stream in a table that inherits the workspace default."""
+    arms = section(text, "## Arms")
+    obs = section(text, "## Observations")
+    out = []
+    if "blob marker stream" not in arms:
+        out.append("arm A does not run the blob marker stream")
+    if "StorageBlobLogs" not in obs:
+        out.append("observations do not query StorageBlobLogs")
+    if "AzureActivity" not in obs or "survivor check" not in obs:
+        out.append("AzureActivity is no longer the documented-survivor check")
+    return out
+
+
+def test_s5_arm_a_has_an_inheriting_marker_stream():
+    assert s5_arm_a_stream_problems(runbook("S5")) == []
+
+
+@pytest.mark.parametrize("fault", [
+    lambda t: t.replace("blob marker stream", "marker stream"),
+    lambda t: t.replace("StorageBlobLogs", "AzureActivity"),
+    lambda t: t.replace("survivor check", "check"),
+])
+def test_s5_arm_a_planted_faults(fault):
+    assert s5_arm_a_stream_problems(fault(runbook("S5")))
