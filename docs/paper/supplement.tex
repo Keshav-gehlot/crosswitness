@@ -1,8 +1,10 @@
 % CROSSWITNESS -- supplementary material (task 48). Builds with plain pdflatex (article class).
 \documentclass[10pt]{article}
 \usepackage[margin=2.2cm]{geometry}
-\usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor,graphicx}
 \newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
+\newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
+\input{results_defaults}
 \newtheorem{lemma}{Lemma}
 \title{Supplementary material for\\ \emph{CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure}}
 \author{}
@@ -70,7 +72,23 @@ V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (co
 \end{tabular}\end{center}
 ``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
+\section{Planned trials per cell}
+Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration.
+\IfFileExists{generated/campaign_plan.tex}{\input{generated/campaign_plan.tex}}{\TBM{run scripts/campaign\_size.py}}
+
 \section{Additional results}
+\ifCWresults\CWstamp
+\IfFileExists{results/table_rq0_arcs.tex}{\input{results/table_rq0_arcs.tex}}{}
+\IfFileExists{results/table_detection.tex}{\input{results/table_detection.tex}}{}
+\IfFileExists{results/table_ecal.tex}{\input{results/table_ecal.tex}}{}
+\IfFileExists{results/table_effects.tex}{\input{results/table_effects.tex}}{}
+\IfFileExists{results/table_confirmatory.tex}{\input{results/table_confirmatory.tex}}{}
+\IfFileExists{results/table_tedd_sensitivity.tex}{\input{results/table_tedd_sensitivity.tex}}{}
+\IfFileExists{results/table_shared_budget.tex}{\input{results/table_shared_budget.tex}}{}
+\IfFileExists{results/table_vepa_gap.tex}{\input{results/table_vepa_gap.tex}}{}
+\IfFileExists{results/table_rq3_cost.tex}{\input{results/table_rq3_cost.tex}}{}
+\else
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
+\fi
 
 \end{document}

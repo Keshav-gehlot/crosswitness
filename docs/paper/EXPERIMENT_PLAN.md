@@ -25,7 +25,7 @@
 - Tests: two-sided paired sign-flip test over scenarios of the per-scenario mean coverage difference (`stats.signflip_pvalue`, exact for ≤ 16 scenarios); Holm correction across the pinned baselines. RQ1 is analysed with the scenario as the unit (`table_detection_by_scenario`), because every run of a scripted arm gets the same TEDD verdict; run-level Wilson intervals are reported as descriptive only. RQ0's per-cell intervals are descriptive.
 - TEDD's value(e) = 1 for all sources in the primary analysis; any other weighting is secondary and reported as such.
 - τ: decided by Keshav on 14 Dec 2026 to be fixed from the 3-trial timing pilot, before the main campaign; 0.5 until then. [Keshav: final τ after the pilot]
-- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; shared budget per window and copy-cost weights: decided by Keshav on 14 Dec 2026 to be fixed from the pilot, before the main campaign. [Keshav: size, window and weights after the pilot]
+- Budgets: per-alert budgets {0, 1, 2, 3, 5, 8} copy units; shared budget per window and copy-cost weights: decided by Keshav on 14 Dec 2026 to be fixed from the pilot, before the main campaign. [Keshav: size, window and weights after the pilot] Recorded in the campaign's `meta.json` as `shared_budget` (copy units) and `shared_window_s`; the harness's `table_shared_budget` uses them and produces no rows without them.
 
 ## What Keshav must fill before the freeze
 1. Freeze date and commit hash (above).

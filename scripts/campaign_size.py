@@ -79,7 +79,42 @@ def main(root: Path) -> int:
     cells_total = sum(r["configs"] for r in rows)
     print(f"\ncells: {cells_total}  runs (trials + controls): {sum(r['runs'] for r in rows)}  "
           f"trial-days: {sum(r['trial_days'] for r in rows):.0f}")
+    write_tex(rows, root / "docs" / "paper" / "generated" / "campaign_plan.tex")
     return 0
+
+
+def _key(s: str):
+    return (s[0], int("".join(c for c in s[1:] if c.isdigit()) or 0))
+
+
+def _n(x: float) -> str:
+    return f"{x:,.0f}".replace(",", "{,}")
+
+
+def _h(days: float) -> str:
+    return f"{days * 24:g}\\,h" if days < 1 else f"{days:g}\\,d"
+
+
+def write_tex(rows: list[dict], out: Path) -> None:
+    """The supplement's planned-trials table, one line per scenario (arms that share n and horizon merged)."""
+    by: dict[str, list[dict]] = {}
+    for r in rows:
+        by.setdefault(r["scenario"], []).append(r)
+    lines = ["% Written by scripts/campaign_size.py from docs/runbooks. Do not edit: rerun it.",
+             r"\begin{center}\footnotesize\begin{tabular}{@{}lrlrr@{}}\toprule",
+             r"Scenario & Arms & Trials per arm ($n$), horizon & Runs & Trial-days\\\midrule"]
+    for sid in sorted(by, key=_key):
+        rs = by[sid]
+        groups: dict[tuple, list[str]] = {}
+        for r in rs:
+            groups.setdefault((r["n"], r["horizon_days"]), []).append(r["arm"])
+        desc = "; ".join(f"{''.join(arms)}: {n} at {_h(h)}" for (n, h), arms in sorted(groups.items()))
+        lines.append(f"{sid} & {sum(r['configs'] for r in rs)} & {desc} & {_n(sum(r['runs'] for r in rs))} & "
+                     f"{_n(sum(r['trial_days'] for r in rs))}\\\\")
+    lines += [r"\midrule", f"Total & {sum(r['configs'] for r in rows)} & & {_n(sum(r['runs'] for r in rows))} & "
+              f"{_n(sum(r['trial_days'] for r in rows))}\\\\", r"\bottomrule\end{tabular}\end{center}"]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

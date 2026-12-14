@@ -20,3 +20,21 @@ def test_every_arm_sized_and_lake_excluded():
     assert not any(r["scenario"] in cs.EXCLUDED for r in rows)
     assert all(r["horizon_days"] > 0 for r in rows)
     assert sum(r["configs"] for r in rows) == 71
+
+
+def test_supplement_table_totals_match(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("cs", root / "scripts" / "campaign_size.py")
+    cs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cs)
+    rows = cs.cells(root / "docs" / "runbooks")
+    out = tmp_path / "plan.tex"
+    cs.write_tex(rows, out)
+    text = out.read_text()
+    total = [l for l in text.splitlines() if l.startswith("Total")][0]
+    assert f"& {sum(r['configs'] for r in rows)} &" in total
+    assert cs._n(sum(r["runs"] for r in rows)) in total
+    committed = root / "docs" / "paper" / "generated" / "campaign_plan.tex"
+    assert committed.read_text() == text, "rerun scripts/campaign_size.py: the supplement's table is stale"

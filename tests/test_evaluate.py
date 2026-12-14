@@ -223,3 +223,68 @@ def test_discount_sensitivity_table(synth):
     for r in rows:
         for k in ("attack_rate", "benign_rate", "auc_attack_over_benign"):
             assert 0.0 <= r[k] <= 1.0
+
+
+def _res(synth, **meta_changes):
+    meta, g, runs = E.load_results(synth)
+    meta.update(meta_changes)
+    return E.evaluate(meta, g, runs)
+
+
+def test_shared_budget_is_drawn_by_every_alert(synth):
+    # paper, Defences compared: one budget per window shared by all of a defence's alerts, benign ones included
+    res = _res(synth)
+    rows = {r["defence"]: r for r in res["shared_budget"]}
+    assert "TEDD+VEPA" in rows and "no response" not in rows
+    per_alert = {r["defence"]: r for r in res["ecal"]}
+    for name, r in rows.items():
+        assert r["alerts_starved"] <= r["alerts"]
+        # a shared pool can never preserve more than the same budget given afresh to every alert
+        assert r["coverage"] <= per_alert[name]["coverage"] + 1e-9
+    tiny = {r["defence"]: r for r in _res(synth, shared_budget=1.0, shared_window_s=10**9)["shared_budget"]}
+    assert tiny["ANY+VEPA"]["copy_cost_attack"] + tiny["ANY+VEPA"]["copy_cost_benign"] <= 1.0 + 1e-9
+    assert tiny["ANY+VEPA"]["alerts_starved"] > 0
+
+
+def test_shared_budget_absent_without_pilot_values(synth):
+    res = _res(synth, shared_budget=None)
+    assert res["shared_budget"] == [] and "not set" in res["shared_note"]
+
+
+def test_paper_macros_fill_every_default_and_stamp_synthetic(synth, tmp_path):
+    import re
+    from pathlib import Path
+    res = _res(synth)
+    syn = E.paper_macros(res, "synthetic")
+    meas = E.paper_macros(res, "measured")
+    assert r"\CWsynthetictrue" in syn and r"\CWsynthetictrue" not in meas
+    assert r"\CWresultstrue" in meas
+    defaults = (Path(__file__).resolve().parents[1] / "docs" / "paper" / "results_defaults.tex").read_text()
+    declared = set(re.findall(r"\\newcommand\{\\(CW\w+)\}", defaults))
+    renewed = set(re.findall(r"\\renewcommand\{\\(CW\w+)\}", meas))
+    assert renewed and renewed <= declared, renewed - declared
+    # the headline table's cells are all filled
+    for tag in ("None", "Any", "Best", "Tedd"):
+        for col in ("Att", "Ben", "Cov", "Cost"):
+            assert f"CW{tag}{col}" in renewed
+
+
+def test_no_synthetic_results_committed_to_the_paper():
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "docs" / "paper" / "results" / "paper_macros.tex"
+    if p.exists():
+        assert r"\CWsynthetictrue" not in p.read_text(), "synthetic results must never be built into the paper"
+
+
+def test_rq0_and_rq3_summaries(synth):
+    res = _res(synth)
+    rq0 = res["rq0"]
+    assert rq0["lost_arcs"] <= rq0["loss_arcs"] == len(rq0["arcs"])
+    assert all(0 <= a["ci_low"] <= a["p_loss"] <= a["ci_high"] <= 1 for a in rq0["arcs"])
+    comps = {r["component"] for r in res["rq3"]}
+    assert comps == {"TEDD score", "VEPA greedy plan", "VEPA exact plan (dp)"}
+    assert all(r["per_event_us"] is None or r["per_event_us"] > 0 for r in res["rq3"])
+
+
+def test_tex_escape_handles_specials():
+    assert E._tex_escape("a_b%c&d#e^f~g→h") == r"a\_b\%c\&d\#e\^{}f\textasciitilde{}g$\to$h"
