@@ -93,3 +93,12 @@ def test_turnbull_interval_censored_windows():
     assert abs(sum(w for *_, w in est) - 1) < 1e-9
     with pytest.raises(ValueError):
         S.turnbull([(5, 5)])          # planted fault: an exact window is not an interval here
+
+
+def test_signflip_floor_matches_exact_test():
+    """With k informative clusters all of one sign, the exact two-sided sign-flip p equals 2^(1-k), and
+    zero-difference clusters change nothing (14 Dec 2026: the RQ2 power floor)."""
+    from crosswitness.stats import signflip_floor, signflip_pvalue
+    for k in range(1, 9):
+        assert signflip_pvalue([0.1] * k + [0.0] * 6) == pytest.approx(signflip_floor(k))
+    assert signflip_floor(0) == 1.0 and signflip_floor(5) == 0.0625

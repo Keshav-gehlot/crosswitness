@@ -190,6 +190,15 @@ def signflip_pvalue(cluster_diffs, resamples: int = 10_000, seed: int = 20261211
     return (hits + 1) / (resamples + 1)
 
 
+def signflip_floor(informative_clusters: int) -> float:
+    """Smallest two-sided p the exact sign-flip test can return with k clusters whose difference is not zero:
+    only the observed sign pattern and its mirror are as extreme, so p >= 2 / 2^k. Zero-difference clusters do
+    not move the statistic and add nothing. With k = 5 the floor is 0.0625, so no single comparison can reach
+    0.05, whatever the effect."""
+    k = int(informative_clusters)
+    return 1.0 if k <= 0 else min(1.0, 2.0 ** (1 - k))
+
+
 def cluster_bootstrap_ci(cluster_diffs, confidence: float = 0.95, resamples: int = 10_000,
                          seed: int = 20261211) -> Interval:
     """Percentile bootstrap of the mean over clusters (resampling whole clusters)."""

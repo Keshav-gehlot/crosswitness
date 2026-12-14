@@ -61,7 +61,8 @@ h1 { font-size: var(--t-xl); line-height: 1.1; letter-spacing: -0.025em; }
 h2 { font-size: var(--t-l); line-height: 1.25; }
 h3 { font-size: var(--t-m); }
 p { margin: 0; max-width: 72ch; }
-code, .mono { font-family: var(--mono); font-size: 0.92em; overflow-wrap: anywhere; }
+code, .mono { font-family: var(--mono); font-size: 0.92em; overflow-wrap: break-word; }
+.hash-text { overflow-wrap: anywhere; font-size: var(--t-s); }
 .muted { color: var(--ink-2); }
 .small { font-size: var(--t-s); }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -278,11 +279,12 @@ pre.json { margin: 0; background: var(--surface-2); border-radius: var(--radius)
   .section-head { flex-wrap: wrap; }
   .steps li { grid-template-columns: 28px minmax(0, 1fr); }
   .steps li > .btn { grid-column: 2; justify-self: start; }
-  table.cards td.mono, table.cards td:has(.mono) { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  table.cards td.mono, table.cards td:has(.mono) { grid-column: 1 / -1; }
+  #effects-card table.cards td:first-child { grid-column: 1 / -1; }
   .figures, .composer { grid-template-columns: 1fr !important; }
   .btn, .seg button, .nav a, .side-foot button, .side-foot input, .kbd-btn { min-height: 44px; }
   .chain { min-width: 44px; min-height: 44px; justify-content: center; }
-  .section-head a { display: inline-flex; align-items: center; min-height: 44px; }
+  .section-head a, td a, details.tv summary, th button { display: inline-flex; align-items: center; min-height: 44px; }
   h1 { font-size: var(--t-xl); }
   table.cards thead { display: none; }
   table.cards tr { display: grid; grid-template-columns: 1fr 1fr; padding: 10px 4px; border-top: 1px solid var(--rule); }

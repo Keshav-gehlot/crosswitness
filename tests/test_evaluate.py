@@ -174,3 +174,17 @@ def test_effects_are_paired_and_clustered_and_rq1_has_a_scenario_table(synth):
     assert set(rows) == {r["scenario"] for r in runs}
     assert rows["B13"]["held_out"] and not rows["B1"]["held_out"]
     assert all(0.0 <= r["TEDD_alert_fraction"] <= 1.0 for r in rows.values())
+
+
+def test_effects_report_reach_and_power(synth):
+    """Every baseline row says how many savable markers its alerts reach and how many scenarios can differ;
+    a baseline that reaches none ties with no response, and every p respects the sign-flip floor."""
+    from crosswitness import evaluate
+    meta, g, runs = evaluate.load_results(synth)
+    res = evaluate.evaluate(meta, g, runs)
+    assert "savable" in res["reach_note"]
+    for e in res["effects"]:
+        assert e["p"] >= e["min_attainable_p"] - 1e-12
+        if e["savable_markers_reached"] == 0:
+            assert e["same_as_no_response"]
+        assert 0 <= e["informative_scenarios"] <= e["scenarios"]

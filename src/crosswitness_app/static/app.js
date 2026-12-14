@@ -17,6 +17,9 @@ const ago = t => {
   if (s < 86400) return Math.round(s / 3600) + " h ago";
   return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
+/* Identifiers (API operations, probes, sources) may break only at their own joints – after ".", "/", ":", "_"
+   or "-" – never inside a word; hashes, which have no joints, use .hash-text and may break anywhere. */
+const ident = s => esc(s).replace(/([./:_-])/g, "$1<wbr>");
 const stamp = t => t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
 const store = {
   get(k, f = "") { try { return localStorage.getItem(k) ?? f; } catch { return f; } },
@@ -277,6 +280,47 @@ function ecalChart(rows, width = 880) {
   const grid = ticks01.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - 22}"/><text class="tick" x="${x(t)}" y="${H - 6}" text-anchor="middle">${t * 100}%</text>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evidence coverage per defence over attack runs, highest first, with 95% intervals. Table view below."><g class="grid">${grid}</g>${body}</svg>`;
 }
+/* TEDD+VEPA against each baseline. Baselines whose rows are identical in every number are one group, named
+   member by member, so a tie reads as a tie rather than as fifteen copies of a result. Reach says why a
+   baseline ties: if its alerts reach no evidence a copy could still save, it equals no response. */
+function effectsCard(host, rows, note) {
+  const pv = v => { const n = num(v); return n == null ? "–" : n >= 1 ? "1" : String(+n.toPrecision(3)); };
+  const isTrue = v => v === true || v === "True" || v === "true";
+  const key = r => ["coverage_diff", "diff_ci_low", "diff_ci_high", "cliffs_delta", "p_holm", "informative_scenarios", "savable_markers_reached"]
+    .map(k => fix(r[k], 4)).join("|") + "|" + isTrue(r.same_as_no_response);
+  const groups = [];
+  for (const r of rows) {
+    const g = groups.find(x => x.key === key(r));
+    g ? g.members.push(r) : groups.push({ key: key(r), r, members: [r] });
+  }
+  groups.sort((a, b) => num(b.r.coverage_diff) - num(a.r.coverage_diff) || b.members.length - a.members.length);
+  const ks = [...new Set(rows.map(r => num(r.informative_scenarios)))].filter(k => k != null).sort((a, b) => a - b);
+  const list = xs => xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
+  const floorLine = ks.length ? `Only scenarios that lose evidence a copy could still save can differ: here ${list(ks)} of ${esc(rows[0]?.scenarios)}. With k such scenarios the exact sign-flip test cannot give p below 2<sup>1−k</sup> (${ks.map(k => `k = ${k}: ${pv(2 ** (1 - k))}`).join(", ")}), so a single comparison cannot reach 0.05 here however large the effect.` : "";
+  const name = r => r.baseline.replace(/\+VEPA$/, "");
+  host.innerHTML = `<h3>TEDD+VEPA against each baseline</h3>
+    <p class="sub">Paired by run, clustered by scenario; Holm-adjusted sign-flip p. ${esc(note.reach || "")}</p>
+    <div class="table-wrap"><table class="cards"><thead><tr>
+      <th scope="col" style="min-width:300px">Baseline with VEPA</th><th scope="col" class="num">Attack runs alerted</th><th scope="col" class="num">Savable markers reached</th>
+      <th scope="col" class="num">Coverage difference (95% CI)</th><th scope="col" class="num">Cliff's δ</th><th scope="col" class="num">Scenarios that differ</th><th scope="col" class="num">p (Holm)</th></tr></thead>
+    <tbody>${groups.map(g => {
+      const r = g.r, many = g.members.length > 1, tie = isTrue(r.same_as_no_response);
+      const lo = Math.min(...g.members.map(m => +m.attack_runs_alerted)), hi = Math.max(...g.members.map(m => +m.attack_runs_alerted));
+      const alerted = lo === hi ? fix(lo) : `${lo}–${hi}`;
+      return `<tr>
+        <td data-label="Baseline with VEPA">${many ? `<b>${g.members.length} rules</b>` : `<b>${esc(name(r))}</b>`}${tie ? ` <span class="small muted">tie with no response</span>` : ""}
+          ${many ? `<div class="small muted" style="margin-top:2px">${g.members.map(m => `<span style="white-space:nowrap">${esc(name(m))}</span>`).join(", ")}</div>` : ""}</td>
+        <td class="num" data-label="Attack runs alerted">${alerted}</td>
+        <td class="num" data-label="Savable markers reached">${fix(r.savable_markers_reached)}</td>
+        <td class="num" data-label="Coverage difference">${pct(r.coverage_diff)} <span class="muted small">(${pct(r.diff_ci_low)} to ${pct(r.diff_ci_high)})</span></td>
+        <td class="num" data-label="Cliff's δ">${fix(r.cliffs_delta)}<div class="small muted">${esc(r.magnitude)}</div></td>
+        <td class="num" data-label="Scenarios that differ">${fix(r.informative_scenarios)} of ${fix(r.scenarios)}</td>
+        <td class="num" data-label="p (Holm)">${pv(r.p_holm)}<div class="small muted" style="white-space:nowrap">raw ${pv(r.p)} · floor ${pv(r.min_attainable_p)}</div></td></tr>`;
+    }).join("")}</tbody></table></div>
+    ${floorLine ? `<p class="small muted" style="margin-top:12px;max-width:90ch">${floorLine}</p>` : ""}
+    ${tableView(rows, "every baseline, one row each")}`;
+}
+
 function tableView(rows, label) {
   if (!rows?.length) return "";
   const cols = Object.keys(rows[0]);
@@ -451,7 +495,7 @@ views.dataset = async id => {
         { key: "seq", label: "#", num: true },
         { key: "scenario", label: "Scenario", sortValue: r => r.scenario },
         { key: "label", label: "Label", render: r => tag(r.label) },
-        { key: "operation", label: "Operation", cls: "mono", render: r => `<span class="mono">${esc(r.operation)}</span>` },
+        { key: "operation", label: "Operation", cls: "mono", render: r => `<span class="mono">${ident(r.operation)}</span>` },
         { key: "timestamp", label: "Time (UTC)", render: r => esc(r.timestamp.replace("T", " ").slice(0, 16)) },
         { key: "markers", label: "Markers", num: true },
         { key: "markers_lost", label: "Lost", num: true, render: r => r.markers_lost ? `<span style="color:var(--bad)">${r.markers_lost}</span>` : "0" }] }));
@@ -485,11 +529,11 @@ async function showRun(id, seq) {
     const r = await api(`/api/datasets/${id}/runs/${seq}`);
     const ev = r.event || {}, mk = r.markers || [];
     openDrawer(`Run ${seq} · ${r.scenario}`, `
-      <dl class="kv"><dt>Label</dt><dd>${tag(r.label)}</dd><dt>Operation</dt><dd class="mono">${esc(ev.operation)}</dd><dt>Time</dt><dd>${esc(ev.timestamp)}</dd>
+      <dl class="kv"><dt>Label</dt><dd>${tag(r.label)}</dd><dt>Operation</dt><dd class="mono">${ident(ev.operation)}</dd><dt>Time</dt><dd>${esc(ev.timestamp)}</dd>
         <dt>Actor</dt><dd>${esc(ev.actor)}</dd><dt>Resource</dt><dd>${esc(ev.resource)}</dd><dt>Outcome</dt><dd>${esc(ev.outcome)}</dd>
         <dt>Configuration</dt><dd>${esc(r.config)}</dd><dt>Look-alike signals</dt><dd>${esc((r.signals || []).join(", ") || "none")}</dd></dl>
       <div><h3 style="margin-bottom:8px">Evidence markers (${mk.length})</h3><div class="table-wrap" style="max-height:300px"><table><thead><tr><th>Marker</th><th>Source</th><th>State</th><th class="num">Deadline</th></tr></thead><tbody>
-        ${mk.map(m => `<tr><td class="mono">${esc(m.id.split("-").pop())}</td><td>${esc(m.source)}</td><td>${m.lost ? tag("lost", "bad") : tag("kept", "good")}</td><td class="num">${m.lost ? fix(m.deadline_s, 0) + " s" : "–"}</td></tr>`).join("")}
+        ${mk.map(m => `<tr><td class="mono">${esc(m.id.split("-").pop())}</td><td>${ident(m.source)}</td><td>${m.lost ? tag("lost", "bad") : tag("kept", "good")}</td><td class="num">${m.lost ? fix(m.deadline_s, 0) + " s" : "–"}</td></tr>`).join("")}
       </tbody></table></div></div>
       <details class="tv"><summary>Raw record (JSON)</summary><pre class="json">${esc(JSON.stringify(r, null, 2))}</pre></details>`);
   } catch (e) { fail(e, () => showRun(id, seq)); }
@@ -544,7 +588,7 @@ views.evaluation = async id => {
           <div class="chart"><h3>VEPA against the exact optimum</h3><p class="sub">Planner gap to the exact optimum on the same instances, and how often a deadline constrains the plan.</p>
             <div class="table-wrap"><table><thead><tr><th>Planner</th><th class="num">Instances</th><th class="num">Mean gap</th><th class="num">Max gap</th><th class="num">Deadline binds</th></tr></thead>
             <tbody>${gap.map(g => `<tr><td>${esc(g.planner)}</td><td class="num">${fix(g.instances)}</td><td class="num">${fix(g.mean_gap)}</td><td class="num">${fix(g.max_gap)}</td><td class="num">${pct(g.deadline_binds_fraction, 0)} of ${esc(g.deadline_instances)}</td></tr>`).join("")}</tbody></table></div></div>
-          <div class="chart wide"><h3>TEDD+VEPA against each baseline</h3><p class="sub">Paired by run, clustered by scenario; Holm-adjusted p.</p><div id="effects"></div></div>
+          <div class="chart wide" id="effects-card"></div>
         </div></section>
       <section aria-labelledby="h-files"><div class="section-head"><h2 id="h-files">Outputs</h2><span class="muted small">LaTeX tables, CSVs and figures as the paper uses them</span></div>
         <div class="table-wrap"><table><tbody>${files.map(f => `<tr><td class="mono">${esc(f)}</td><td class="num"><a href="/api/evaluations/${id}/files/${encodeURIComponent(f)}" download>Download</a></td></tr>`).join("")}</tbody></table></div></section>`,
@@ -553,12 +597,7 @@ views.evaluation = async id => {
       const paint = () => $$(".plot[data-chart]", p).forEach(el => { const w = Math.round(el.clientWidth); if (w && +el.dataset.w !== w) { el.dataset.w = w; el.innerHTML = draw[el.dataset.chart](w); } });
       paint(); $$(".plot", p).forEach(wireTips);
       if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(paint)); $$(".plot", p).forEach(el => ro.observe(el)); }
-      mountTable($("#effects", p), table({ rows: T.table_effects || [], cards: false, sort: { key: "coverage_diff", dir: "desc" }, columns: [
-        { key: "baseline", label: "Baseline" },
-        { key: "coverage_diff", label: "Coverage difference", num: true, sortValue: r => num(r.coverage_diff), render: r => `${pct(r.coverage_diff)} <span class="muted small">(${pct(r.diff_ci_low)} to ${pct(r.diff_ci_high)})</span>` },
-        { key: "cliffs_delta", label: "Cliff's δ", num: true, sortValue: r => num(r.cliffs_delta) },
-        { key: "magnitude", label: "Magnitude" },
-        { key: "p_holm", label: "p (Holm)", num: true, sortValue: r => num(r.p_holm) }] }));
+      effectsCard($("#effects-card", p), T.table_effects || [], (T.notes || [])[0] || {});
     },
   };
 };
@@ -602,7 +641,7 @@ views.scenario = async sid => {
     html: `<div class="page-head"><div><h1>${esc(s.id)} · ${esc(s.title)}</h1>
         <p>${esc(s.provider.toUpperCase())} · ${s.kind === "attack" ? "attack" : "benign look-alike"}${s.held_out ? " (held out, not used to design TEDD's signals)" : ""}</p></div></div>
       <div class="two">
-        <section><h2 style="margin-bottom:10px">Operations</h2><p class="mono small">${s.operations.map(esc).join("<br>")}</p>
+        <section><h2 style="margin-bottom:10px">Operations</h2><p class="mono small">${s.operations.map(ident).join("<br>")}</p>
           <h2 style="margin:28px 0 10px">Evidence at risk</h2><p class="small muted" style="margin-bottom:6px">A hypothesis; RQ0 measures it.</p>
           <ul class="small">${s.evidence_at_risk.map(x => `<li>${esc(x)}</li>`).join("")}</ul></section>
         <section style="margin-top:0"><h2 style="margin-bottom:10px">Paired scenarios</h2>
@@ -700,10 +739,10 @@ views.collector = async () => {
             const out = $("#plan-out", host);
             const doit = async () => {
               try { const r = await api(`/api/sessions/${sid}/plan`, { method: "POST", json: { planned_t0: new FormData($("#pl", host)).get("t0") } });
-                out.innerHTML = `<dl class="kv" style="margin:8px 0 16px"><dt>Operation</dt><dd class="mono">${esc(r.operation)}</dd><dt>Configuration</dt><dd>${esc(r.config)}</dd>
+                out.innerHTML = `<dl class="kv" style="margin:8px 0 16px"><dt>Operation</dt><dd class="mono">${ident(r.operation)}</dd><dt>Configuration</dt><dd>${esc(r.config)}</dd>
                   <dt>Markers</dt><dd><b>${r.marker_count}</b> writes of ${esc(r.marker_kinds.join(", "))}, ${esc(stamp(r.first_marker))} to ${esc(stamp(r.last_marker))}</dd>
                   <dt>Offsets</dt><dd>${esc(r.offsets.join(", "))}; horizon ${esc(r.horizon)}</dd></dl>
-                  <div class="table-wrap"><table><thead><tr><th>Source</th><th>Probe</th><th>Recovers</th></tr></thead><tbody>${r.sources.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${esc(x.probe)}</td><td>${esc(x.recovers || "–")}</td></tr>`).join("")}</tbody></table></div>`; }
+                  <div class="table-wrap"><table><thead><tr><th>Source</th><th>Probe</th><th>Recovers</th></tr></thead><tbody>${r.sources.map(x => `<tr><td>${ident(x.name)}</td><td class="mono">${ident(x.probe)}</td><td>${x.recovers ? ident(x.recovers) : "–"}</td></tr>`).join("")}</tbody></table></div>`; }
               catch (x) { out.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
             };
             return btn ? busy(btn, doit) : doit();
@@ -724,7 +763,7 @@ views.audit = async () => {
     html: `<div class="page-head"><div><h1>Audit log</h1><p>Every change made through this app, each entry hashed with the one before it. Editing any entry breaks the chain from that point.</p></div></div>
       <div class="figures" style="grid-template-columns:1fr 2fr;margin-bottom:40px">
         <div class="figure"><div class="label">Chain</div><div class="value" style="color:var(${v.ok ? "--good" : "--bad"})">${v.ok ? "Intact" : "Broken"}</div><div class="ci">${v.ok ? `${v.entries} entries verified` : `first bad entry: ${esc(v.broken_at)}`}</div></div>
-        <div class="figure"><div class="label">Head hash</div><div class="mono" style="margin-top:10px;overflow-wrap:anywhere;font-size:13px">${esc(v.head || "–")}</div></div></div>
+        <div class="figure"><div class="label">Head hash</div><div class="mono hash-text" style="margin-top:10px">${esc(v.head || "–")}</div></div></div>
       <div id="t"></div>`,
     mount(p) {
       mountTable($("#t", p), table({ rows, sort: { key: "id", dir: "desc" }, pageSize: 100, columns: [

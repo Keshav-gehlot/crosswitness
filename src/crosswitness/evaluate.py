@@ -362,7 +362,18 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             r["total_cost"] = ca + cb
         r["coverage_per_cost"] = (r["coverage"] / r["total_cost"]) if r["total_cost"] else None
 
-    # task 79: paired by run, clustered by scenario, equal weight per scenario
+    # task 79: paired by run, clustered by scenario, equal weight per scenario.
+    # Reach (14 Dec 2026): a detector can only change coverage through runs it alerts on that lose evidence a copy
+    # could still save (a lost marker with a deadline). Reporting it says *why* two defences tie. Informative
+    # scenarios are the clusters whose mean difference is not zero; with k of them the exact two-sided sign-flip
+    # test cannot give p below 2^(1-k), so k and that floor are reported beside every p.
+    savable = lambda r: sum(1 for m in r["markers"] if m.get("lost") and m.get("deadline_s") is not None)
+
+    def reach(det):
+        hit = [r for r in attacks if alert_time(det, r) is not None]
+        return len(hit), sum(savable(r) for r in hit)
+
+    tedd_reach = reach("TEDD")
     effects, pvals = [], {}
     clusters = [r["scenario"] for r in attacks]
     for k in eng.keys:
@@ -370,9 +381,17 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         cm = stats.cluster_means([x - y for x, y in zip(a, b)], clusters)
         d = stats.cluster_bootstrap_ci(cm.values(), resamples=2000)
         pvals[k] = stats.signflip_pvalue(list(cm.values()), resamples=2000)
+        informative = sum(1 for v in cm.values() if abs(v) > 1e-12)
+        alerted, reached = reach(k)
         effects.append({"baseline": f"{k}+VEPA", "coverage_diff": d.estimate, "diff_ci_low": d.low,
-                        "diff_ci_high": d.high, "scenarios": len(cm), "cliffs_delta": stats.cliffs_delta(a, b),
+                        "diff_ci_high": d.high, "scenarios": len(cm), "informative_scenarios": informative,
+                        "min_attainable_p": stats.signflip_floor(informative),
+                        "attack_runs_alerted": alerted, "savable_markers_reached": reached,
+                        "same_as_no_response": cov[f"{k}+VEPA"] == cov["no response"],
+                        "cliffs_delta": stats.cliffs_delta(a, b),
                         "magnitude": stats.cliffs_magnitude(stats.cliffs_delta(a, b)), "p": pvals[k]})
+    reach_note = (f"TEDD alerts on {tedd_reach[0]} attack runs holding {tedd_reach[1]} savable markers; "
+                  f"{sum(1 for e in effects if e['savable_markers_reached'] == 0)} of {len(effects)} baselines reach none.")
     adj = stats.holm(pvals)
     for e in effects:
         e["p_holm"] = adj[e["baseline"].removesuffix("+VEPA")]
@@ -408,7 +427,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             k = sum(alert_time(det, r) is not None for r in rs)
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
-    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "vepa_gap": gap_rows,
+    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
             "budget": budget_rows, "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
 
@@ -490,7 +509,10 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     _write_table(out, "table_detection_by_scenario", res["detection_by_scenario"], "RQ1 per scenario: fraction of runs on which each detector alerted.", stamp)
     _write_table(out, "table_ecal", res["ecal"], "ECAL profile per defence over attack runs (bootstrap 95% CIs). " + res.get("replication_note", "") + ". Continuous replication is credited only for the first copy after each event (no marker write times in the results format).", stamp)
     _write_table(out, "table_effects", res["effects"],
-                 "TEDD+VEPA against each baseline with VEPA: coverage difference, Cliff's delta, Holm-adjusted p.", stamp)
+                 "TEDD+VEPA against each baseline with VEPA: coverage difference (cluster bootstrap), Cliff's delta, Holm-adjusted sign-flip p. "
+                 "Reach: attack runs a baseline alerts on and the lost-but-savable markers in them; a baseline that reaches none ties with no response. "
+                 "With k informative scenarios the exact sign-flip p cannot fall below min_attainable_p = 2^(1-k). "
+                 + res.get("reach_note", ""), stamp)
     _write_table(out, "table_vepa_gap", res["vepa_gap"], "VEPA planners' optimality gap against the exact optimum.", stamp)
     _write_table(out, "table_budget", res["budget"], "TEDD+VEPA coverage per budget.", stamp, tex=False)
     figs = _figures(out, res, stamp)

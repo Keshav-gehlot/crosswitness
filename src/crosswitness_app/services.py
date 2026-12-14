@@ -142,7 +142,7 @@ def run_evaluation(results: Path, out: Path) -> tuple[list[str], dict, float]:
     if out.exists():
         shutil.rmtree(out)
     files = evaluate.write_outputs(res, out, meta["provenance"], meta.get("note", ""))
-    tables = {}
+    tables = {"notes": [{"reach": res.get("reach_note", ""), **res.get("tedd_reach", {})}]}
     for p in sorted(out.glob("table_*.csv")):
         lines = [l for l in p.read_text(encoding="utf-8").splitlines() if not l.startswith("#")]
         tables[p.stem] = list(csv.DictReader(lines))
