@@ -102,3 +102,15 @@ def test_signflip_floor_matches_exact_test():
     for k in range(1, 9):
         assert signflip_pvalue([0.1] * k + [0.0] * 6) == pytest.approx(signflip_floor(k))
     assert signflip_floor(0) == 1.0 and signflip_floor(5) == 0.0625
+
+
+def test_one_sided_signflip_and_floor():
+    """The confirmatory contrast is one-sided: with k informative clusters all positive the exact p is 2^-k,
+    all negative gives 1, and k = 5 can reach 0.05 where the two-sided floor (0.0625) cannot."""
+    from crosswitness.stats import signflip_floor, signflip_pvalue
+    assert signflip_pvalue([0.1] * 5 + [0.0] * 10, alternative="greater") == pytest.approx(2 ** -5)
+    assert signflip_pvalue([-0.1] * 5, alternative="greater") == pytest.approx(1.0)
+    assert signflip_floor(5, "greater") == pytest.approx(0.03125)
+    assert signflip_floor(5, "greater") < 0.05 < signflip_floor(5)
+    with pytest.raises(ValueError):
+        signflip_pvalue([0.1], alternative="less")

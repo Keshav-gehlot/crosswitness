@@ -188,3 +188,23 @@ def test_effects_report_reach_and_power(synth):
         if e["savable_markers_reached"] == 0:
             assert e["same_as_no_response"]
         assert 0 <= e["informative_scenarios"] <= e["scenarios"]
+
+
+def test_confirmatory_contrast_is_single_and_honest(synth):
+    """RQ2's single pre-specified contrast: one row, one-sided, a shipped rule (never ANY), selection named,
+    and a verdict that refuses to decide when too few scenarios can differ."""
+    import json
+    from crosswitness import evaluate
+    meta, g, runs = evaluate.load_results(synth)
+    res = evaluate.evaluate(meta, g, runs)
+    (c,) = res["confirmatory"]
+    assert c["contrast"].split(" vs ")[1].removesuffix("+VEPA") not in ("ANY", "ANY-SUCCESS")
+    assert c["baseline_selection"].startswith("exploratory")
+    assert c["p_one_sided"] >= c["min_attainable_p"] - 1e-12
+    if c["min_attainable_p"] > 0.05:
+        assert c["verdict"].startswith("cannot be decided")
+    pinned = dict(meta, confirmatory_baseline="SEN-01")
+    (c2,) = evaluate.evaluate(pinned, g, runs)["confirmatory"]
+    assert c2["contrast"].endswith("SEN-01+VEPA") and c2["baseline_selection"] == "pre-specified on the pilot"
+    with pytest.raises(evaluate.EvalError):
+        evaluate.evaluate(dict(meta, confirmatory_baseline="ANY"), g, runs)

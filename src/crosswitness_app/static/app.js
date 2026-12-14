@@ -283,7 +283,7 @@ function ecalChart(rows, width = 880) {
 /* TEDD+VEPA against each baseline. Baselines whose rows are identical in every number are one group, named
    member by member, so a tie reads as a tie rather than as fifteen copies of a result. Reach says why a
    baseline ties: if its alerts reach no evidence a copy could still save, it equals no response. */
-function effectsCard(host, rows, note) {
+function effectsCard(host, rows, note, conf) {
   const pv = v => { const n = num(v); return n == null ? "–" : n >= 1 ? "1" : String(+n.toPrecision(3)); };
   const isTrue = v => v === true || v === "True" || v === "true";
   const key = r => ["coverage_diff", "diff_ci_low", "diff_ci_high", "cliffs_delta", "p_holm", "informative_scenarios", "savable_markers_reached"]
@@ -298,11 +298,16 @@ function effectsCard(host, rows, note) {
   const list = xs => xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
   const floorLine = ks.length ? `Only scenarios that lose evidence a copy could still save can differ: here ${list(ks)} of ${esc(rows[0]?.scenarios)}. With k such scenarios the exact sign-flip test cannot give p below 2<sup>1−k</sup> (${ks.map(k => `k = ${k}: ${pv(2 ** (1 - k))}`).join(", ")}), so a single comparison cannot reach 0.05 here however large the effect.` : "";
   const name = r => r.baseline.replace(/\+VEPA$/, "");
-  host.innerHTML = `<h3>TEDD+VEPA against each baseline</h3>
+  const verdictTag = v => v === "supported" ? tag("supported", "good") : v === "not supported" ? tag("not supported", "bad") : tag("undecided", "queued");
+  const confBlock = conf ? `<div class="notice" style="background:var(--surface-2);margin:0 0 18px">
+      <div><b style="color:var(--ink)">Confirmatory test:</b> ${esc(conf.contrast)} ${verdictTag(conf.verdict)}<br>
+      <span class="small">Difference ${pct(conf.coverage_diff)} (95% CI ${pct(conf.diff_ci_low)} to ${pct(conf.diff_ci_high)}) · one-sided p ${pv(conf.p_one_sided)}, floor ${pv(conf.min_attainable_p)} with ${esc(conf.informative_scenarios)} scenarios that differ · α ${esc(conf.alpha)} · baseline ${esc(conf.baseline_selection)}.
+      ${conf.verdict && conf.verdict.startsWith("cannot") ? "Too few scenarios can differ for this test to decide; more savable-loss scenarios are planned (task 87)." : ""}</span></div></div>` : "";
+  host.innerHTML = `${confBlock}<h3>TEDD+VEPA against each baseline <span class="small muted" style="font-weight:400">(descriptive)</span></h3>
     <p class="sub">Paired by run, clustered by scenario; Holm-adjusted sign-flip p. ${esc(note.reach || "")}</p>
     <div class="table-wrap"><table class="cards"><thead><tr>
-      <th scope="col" style="min-width:300px">Baseline with VEPA</th><th scope="col" class="num">Attack runs alerted</th><th scope="col" class="num">Savable markers reached</th>
-      <th scope="col" class="num">Coverage difference (95% CI)</th><th scope="col" class="num">Cliff's δ</th><th scope="col" class="num">Scenarios that differ</th><th scope="col" class="num">p (Holm)</th></tr></thead>
+      <th scope="col" style="min-width:240px">Baseline with VEPA</th><th scope="col" class="num">Attack runs alerted</th><th scope="col" class="num">Savable markers reached</th>
+      <th scope="col" class="num">Coverage difference (95% CI)</th><th scope="col" class="num">Cliff's δ</th><th scope="col" class="num">Scenarios that differ</th><th scope="col" class="num" style="min-width:104px">p (Holm)</th></tr></thead>
     <tbody>${groups.map(g => {
       const r = g.r, many = g.members.length > 1, tie = isTrue(r.same_as_no_response);
       const lo = Math.min(...g.members.map(m => +m.attack_runs_alerted)), hi = Math.max(...g.members.map(m => +m.attack_runs_alerted));
@@ -315,7 +320,7 @@ function effectsCard(host, rows, note) {
         <td class="num" data-label="Coverage difference">${pct(r.coverage_diff)} <span class="muted small">(${pct(r.diff_ci_low)} to ${pct(r.diff_ci_high)})</span></td>
         <td class="num" data-label="Cliff's δ">${fix(r.cliffs_delta)}<div class="small muted">${esc(r.magnitude)}</div></td>
         <td class="num" data-label="Scenarios that differ">${fix(r.informative_scenarios)} of ${fix(r.scenarios)}</td>
-        <td class="num" data-label="p (Holm)">${pv(r.p_holm)}<div class="small muted" style="white-space:nowrap">raw ${pv(r.p)} · floor ${pv(r.min_attainable_p)}</div></td></tr>`;
+        <td class="num" data-label="p (Holm)">${pv(r.p_holm)}<div class="small muted" style="white-space:nowrap">raw ${pv(r.p)}</div><div class="small muted" style="white-space:nowrap">floor ${pv(r.min_attainable_p)}</div></td></tr>`;
     }).join("")}</tbody></table></div>
     ${floorLine ? `<p class="small muted" style="margin-top:12px;max-width:90ch">${floorLine}</p>` : ""}
     ${tableView(rows, "every baseline, one row each")}`;
@@ -597,7 +602,7 @@ views.evaluation = async id => {
       const paint = () => $$(".plot[data-chart]", p).forEach(el => { const w = Math.round(el.clientWidth); if (w && +el.dataset.w !== w) { el.dataset.w = w; el.innerHTML = draw[el.dataset.chart](w); } });
       paint(); $$(".plot", p).forEach(wireTips);
       if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(paint)); $$(".plot", p).forEach(el => ro.observe(el)); }
-      effectsCard($("#effects-card", p), T.table_effects || [], (T.notes || [])[0] || {});
+      effectsCard($("#effects-card", p), T.table_effects || [], (T.notes || [])[0] || {}, (T.table_confirmatory || [])[0]);
     },
   };
 };

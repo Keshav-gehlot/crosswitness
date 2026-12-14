@@ -53,6 +53,7 @@ from .tedd import TEDD
 OUTPUTS = {
     "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
     "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
+    "table_confirmatory.csv / .tex": "confirmatory – RQ2's single pre-specified one-sided contrast, TEDD+VEPA vs the best shipped rule with VEPA (chosen on the pilot)",
     "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: paired coverage difference averaged per scenario, cluster-bootstrap interval, sign-flip p over scenarios, Holm-adjusted p",
     "table_detection_by_scenario.csv": "RQ1 with the scenario as the unit: fraction of runs each detector alerted on, per scenario",
     "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum, and the fraction of instances in which a deadline binds",
@@ -390,6 +391,32 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                         "same_as_no_response": cov[f"{k}+VEPA"] == cov["no response"],
                         "cliffs_delta": stats.cliffs_delta(a, b),
                         "magnitude": stats.cliffs_magnitude(stats.cliffs_delta(a, b)), "p": pvals[k]})
+    # RQ2 confirmatory contrast (Keshav, 15 Dec 2026; EXPERIMENT_PLAN): one directional test fixed in advance,
+    # TEDD+VEPA against the best shipped rule with VEPA. "Best" is chosen on the pilot and recorded in
+    # meta["confirmatory_baseline"] before the main campaign; without it (synthetic data) the rule with the
+    # highest coverage on the evaluated data is used and the row says the selection is exploratory.
+    # One-sided exact sign-flip over scenarios, alpha = 0.05, no multiplicity correction (a single test);
+    # the per-baseline rows above are descriptive.
+    shipped = [k for k in eng.keys if k not in ("ANY", "ANY-SUCCESS")]
+    chosen = meta.get("confirmatory_baseline")
+    if chosen is not None and chosen not in shipped:
+        raise EvalError(f"meta.confirmatory_baseline {chosen!r} is not a pinned shipped rule")
+    selection = "pre-specified on the pilot" if chosen else "exploratory: highest coverage on the evaluated data"
+    if not chosen:
+        chosen = max(shipped, key=lambda k: (fmean(cov[f"{k}+VEPA"]), k))
+    cm = stats.cluster_means([x - y for x, y in zip(cov["TEDD+VEPA"], cov[f"{chosen}+VEPA"])], clusters)
+    d = stats.cluster_bootstrap_ci(cm.values(), resamples=2000)
+    k_inf = sum(1 for v in cm.values() if abs(v) > 1e-12)
+    p_one = stats.signflip_pvalue(list(cm.values()), resamples=2000, alternative="greater")
+    confirmatory = [{"contrast": f"TEDD+VEPA vs {chosen}+VEPA", "baseline_selection": selection,
+                     "hypothesis": "TEDD+VEPA coverage greater (one-sided)", "coverage_diff": d.estimate,
+                     "diff_ci_low": d.low, "diff_ci_high": d.high, "scenarios": len(cm),
+                     "informative_scenarios": k_inf, "min_attainable_p": stats.signflip_floor(k_inf, "greater"),
+                     "p_one_sided": p_one, "alpha": 0.05,
+                     "verdict": ("supported" if p_one <= 0.05 else
+                                 "not supported" if stats.signflip_floor(k_inf, "greater") <= 0.05 else
+                                 "cannot be decided: too few scenarios differ")}]
+
     reach_note = (f"TEDD alerts on {tedd_reach[0]} attack runs holding {tedd_reach[1]} savable markers; "
                   f"{sum(1 for e in effects if e['savable_markers_reached'] == 0)} of {len(effects)} baselines reach none.")
     adj = stats.holm(pvals)
@@ -427,7 +454,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             k = sum(alert_time(det, r) is not None for r in rs)
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
-    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
+    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
             "budget": budget_rows, "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
 
@@ -513,6 +540,8 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
                  "Reach: attack runs a baseline alerts on and the lost-but-savable markers in them; a baseline that reaches none ties with no response. "
                  "With k informative scenarios the exact sign-flip p cannot fall below min_attainable_p = 2^(1-k). "
                  + res.get("reach_note", ""), stamp)
+    _write_table(out, "table_confirmatory", res["confirmatory"],
+                 "RQ2 confirmatory contrast, fixed in advance: TEDD+VEPA against the best shipped rule with VEPA, one-sided exact sign-flip test over scenarios, alpha 0.05, no multiplicity correction. The per-baseline table is descriptive.", stamp)
     _write_table(out, "table_vepa_gap", res["vepa_gap"], "VEPA planners' optimality gap against the exact optimum.", stamp)
     _write_table(out, "table_budget", res["budget"], "TEDD+VEPA coverage per budget.", stamp, tex=False)
     figs = _figures(out, res, stamp)

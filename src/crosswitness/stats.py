@@ -171,32 +171,39 @@ def cluster_means(diffs, clusters) -> dict:
     return {c: fmean(v) for c, v in out.items()}
 
 
-def signflip_pvalue(cluster_diffs, resamples: int = 10_000, seed: int = 20261211) -> float:
-    """Two-sided paired sign-flip permutation test of mean(cluster_diffs) = 0 (add-one estimate).
-    Exact enumeration when there are at most 16 clusters."""
+def signflip_pvalue(cluster_diffs, resamples: int = 10_000, seed: int = 20261211,
+                    alternative: str = "two-sided") -> float:
+    """Paired sign-flip permutation test of mean(cluster_diffs) = 0 over clusters (add-one estimate when
+    sampled). Exact enumeration when there are at most 16 clusters. ``alternative="greater"`` tests the
+    one-sided hypothesis mean > 0, used only for a single directional contrast fixed in advance."""
+    if alternative not in ("two-sided", "greater"):
+        raise ValueError("alternative must be 'two-sided' or 'greater'")
     xs = list(cluster_diffs)
     if not xs:
         raise ValueError("no clusters")
-    obs = abs(fmean(xs))
+    stat = (lambda m: abs(m)) if alternative == "two-sided" else (lambda m: m)
+    obs = stat(fmean(xs))
     n = len(xs)
     if n <= 16:
         hits = 0
         for mask in range(1 << n):
             s = sum(x if (mask >> i) & 1 else -x for i, x in enumerate(xs)) / n
-            hits += abs(s) >= obs - 1e-12
+            hits += stat(s) >= obs - 1e-12
         return hits / (1 << n)
     rng = random.Random(seed)
-    hits = sum(abs(fmean([x if rng.random() < 0.5 else -x for x in xs])) >= obs - 1e-12 for _ in range(resamples))
+    hits = sum(stat(fmean([x if rng.random() < 0.5 else -x for x in xs])) >= obs - 1e-12 for _ in range(resamples))
     return (hits + 1) / (resamples + 1)
 
 
-def signflip_floor(informative_clusters: int) -> float:
+def signflip_floor(informative_clusters: int, alternative: str = "two-sided") -> float:
     """Smallest two-sided p the exact sign-flip test can return with k clusters whose difference is not zero:
     only the observed sign pattern and its mirror are as extreme, so p >= 2 / 2^k. Zero-difference clusters do
     not move the statistic and add nothing. With k = 5 the floor is 0.0625, so no single comparison can reach
     0.05, whatever the effect."""
     k = int(informative_clusters)
-    return 1.0 if k <= 0 else min(1.0, 2.0 ** (1 - k))
+    if k <= 0:
+        return 1.0
+    return min(1.0, 2.0 ** (1 - k) if alternative == "two-sided" else 2.0 ** (-k))
 
 
 def cluster_bootstrap_ci(cluster_diffs, confidence: float = 0.95, resamples: int = 10_000,
