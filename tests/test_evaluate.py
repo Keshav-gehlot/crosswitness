@@ -208,3 +208,18 @@ def test_confirmatory_contrast_is_single_and_honest(synth):
     assert c2["contrast"].endswith("SEN-01+VEPA") and c2["baseline_selection"] == "pre-specified on the pilot"
     with pytest.raises(evaluate.EvalError):
         evaluate.evaluate(dict(meta, confirmatory_baseline="ANY"), g, runs)
+
+
+def test_discount_sensitivity_table(synth):
+    """RQ1 sensitivity the paper promises: as fixed, all discounts 1, and each of the eight signals halved and
+    doubled; rates and AUC are probabilities, and removing every discount cannot lower the benign alert rate."""
+    from crosswitness import evaluate
+    meta, g, runs = evaluate.load_results(synth)
+    rows = evaluate.evaluate(meta, g, runs)["tedd_sensitivity"]
+    assert len(rows) == 2 + 2 * 8
+    base, ones = rows[0], rows[1]
+    assert base["variant"].startswith("as fixed") and ones["variant"] == "all discounts set to 1"
+    assert ones["benign_rate"] >= base["benign_rate"]
+    for r in rows:
+        for k in ("attack_rate", "benign_rate", "auc_attack_over_benign"):
+            assert 0.0 <= r[k] <= 1.0

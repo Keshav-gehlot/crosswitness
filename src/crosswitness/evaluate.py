@@ -48,11 +48,12 @@ from .ecal import Recovery, profile
 from .graph import EvidenceGraph, Trial, dump, from_trials, load as load_graph
 from .schema import CloudEvent
 from .synthetic import SYNTHETIC_STAMP, synthetic_graph, synthetic_runs
-from .tedd import TEDD
+from .tedd import TEDD, load_rules
 
 OUTPUTS = {
     "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
     "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
+    "table_tedd_sensitivity.csv / .tex": "discount sensitivity – TEDD's alert rates and attack-over-benign AUC with discounts as fixed, all 1, and each halved or doubled",
     "table_confirmatory.csv / .tex": "confirmatory – RQ2's single pre-specified one-sided contrast, TEDD+VEPA vs the best shipped rule with VEPA (chosen on the pilot)",
     "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: paired coverage difference averaged per scenario, cluster-bootstrap interval, sign-flip p over scenarios, Holm-adjusted p",
     "table_detection_by_scenario.csv": "RQ1 with the scenario as the unit: fraction of runs each detector alerted on, per scenario",
@@ -258,6 +259,41 @@ def graph_resolver(meta: dict, g: EvidenceGraph, runs: list[dict]):
     return lambda r: g
 
 
+def _auc(pos: list[float], neg: list[float]) -> float | None:
+    """Probability that a random attack run outscores a random benign run (ties count one half)."""
+    if not pos or not neg:
+        return None
+    wins = sum((p > q) + 0.5 * (p == q) for p in pos for q in neg)
+    return wins / (len(pos) * len(neg))
+
+
+def _discount_sensitivity(runs: list[dict], G, tau: float) -> list[dict]:
+    from dataclasses import replace
+    base = load_rules()
+    variants = [("as fixed (TEDD-v1.0.0)", base),
+                ("all discounts set to 1", replace(base, signals={k: replace(s, discount=1.0) for k, s in base.signals.items()}))]
+    for k, s in sorted(base.signals.items()):
+        variants.append((f"{k} halved ({s.discount:g} → {s.discount / 2:g})",
+                         replace(base, signals={**base.signals, k: replace(s, discount=s.discount / 2)})))
+        variants.append((f"{k} doubled ({s.discount:g} → {min(1.0, s.discount * 2):g})",
+                         replace(base, signals={**base.signals, k: replace(s, discount=min(1.0, s.discount * 2))})))
+    rows = []
+    for name, rules in variants:
+        cache: dict[int, TEDD] = {}
+        score = {}
+        for r in runs:
+            gr = G(r)
+            t = cache.setdefault(id(gr), TEDD(gr, rules=rules))
+            score[id(r["event"])] = t.score(r["event"], r["config"], r["signals"]).score
+        att = [score[id(r["event"])] for r in runs if r["label"] == "attack"]
+        ben = [score[id(r["event"])] for r in runs if r["label"] == "benign"]
+        rows.append({"variant": name,
+                     "attack_rate": sum(s >= tau for s in att) / len(att) if att else None,
+                     "benign_rate": sum(s >= tau for s in ben) / len(ben) if ben else None,
+                     "auc_attack_over_benign": _auc(att, ben)})
+    return rows
+
+
 def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     eng = BaselineEngine()
     G = graph_resolver(meta, g, runs)             # task 78: never score a run with a graph built from it
@@ -375,6 +411,12 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         return len(hit), sum(savable(r) for r in hit)
 
     tedd_reach = reach("TEDD")
+
+    # RQ1 discount sensitivity (paper, Section 5; verification pass 15 Dec 2026): how TEDD's alert rates and its
+    # ranking of attack over benign runs change when every discount is set to one and when each signal's
+    # discount is halved or doubled (capped at 1, which means the signal no longer lowers risk). The discounts
+    # were fixed before any measurement; this table shows how much the conclusions lean on them.
+    sensitivity = _discount_sensitivity(runs, G, tau)
     effects, pvals = [], {}
     clusters = [r["scenario"] for r in attacks]
     for k in eng.keys:
@@ -454,7 +496,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             k = sum(alert_time(det, r) is not None for r in rs)
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
-    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
+    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
             "budget": budget_rows, "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
 
@@ -540,6 +582,8 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
                  "Reach: attack runs a baseline alerts on and the lost-but-savable markers in them; a baseline that reaches none ties with no response. "
                  "With k informative scenarios the exact sign-flip p cannot fall below min_attainable_p = 2^(1-k). "
                  + res.get("reach_note", ""), stamp)
+    _write_table(out, "table_tedd_sensitivity", res["tedd_sensitivity"],
+                 "RQ1: TEDD's alert rates at the threshold and the probability that an attack run outscores a benign run (AUC, ties one half), with the discounts as fixed, all set to 1, and each halved or doubled (capped at 1).", stamp)
     _write_table(out, "table_confirmatory", res["confirmatory"],
                  "RQ2 confirmatory contrast, fixed in advance: TEDD+VEPA against the best shipped rule with VEPA, one-sided exact sign-flip test over scenarios, alpha 0.05, no multiplicity correction. The per-baseline table is descriptive.", stamp)
     _write_table(out, "table_vepa_gap", res["vepa_gap"], "VEPA planners' optimality gap against the exact optimum.", stamp)
