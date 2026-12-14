@@ -29,6 +29,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
+CONTEXT_PROBES = frozenset({"aws_kms_key"})   # mirrors probes.CONTEXT_PROBES (kept import-free here)
+
 LOST_STATES = ("deleted", "not collected", "not recovered")
 STATES = ("surviving", "deleted", "not recovered", "inaccessible", "not generated", "not collected", "uncontrolled")
 
@@ -83,6 +85,8 @@ def classify(markers, t0: datetime, observations, sources, controls=()) -> list[
     ``sources`` is the session's source list (objects with ``name`` and ``recovers``).
     """
     written = [m for m in markers if m.ok]
+    # Context probes (key state and similar) are kept with the trial but are not evidence sources.
+    sources = [s for s in sources if getattr(s, "probe", None) not in CONTEXT_PROBES]
     evidence = [s.name for s in sources if not s.recovers]
     recovery = {s.name: [r.name for r in sources if r.recovers == s.name] for s in sources if not s.recovers}
     by, offsets = _index(observations)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import argparse
 import json
 import sys
@@ -12,13 +14,15 @@ from pathlib import Path
 from ..normalise import from_azure_activity, from_cloudtrail
 from . import record
 from .classify import summarise
-from .markers import AwsMarkerWriter, AzureMarkerWriter, marker_id, marker_kinds, marker_times, write_marker
+from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
+                      write_marker)
 from .probes import run_probe
 from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_aws_account,
                       check_azure_subscription, format_offset, load_session, parse_offset, schedule)
 
 DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
-AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts"}
+AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts", "ec2": "ec2", "ebs": "ebs",
+                "kms": "kms"}
 
 
 def _utc(text: str) -> datetime:
@@ -83,7 +87,7 @@ def cmd_markers(a):
     if not a.execute:
         print("dry run: add --execute to write markers as the operator identity")
         return
-    done = len(record.load_markers(s)) // max(1, len(kinds))
+    done = len([m for m in record.load_markers(s) if m.kind != "resource"]) // max(1, len(kinds))
     if done == 0:
         record.save_plan(s, planned, len(times), actor="operator")
     aws = azure = None
@@ -191,7 +195,7 @@ def cmd_observe(a):
         params = dict(src.params)
         if src.probe == "azure_activity_log" and "resource_group" not in params:
             params["resource_group"] = s.azure["marker_resource_id"].rstrip("/").split("/")[-1]
-        src2 = type(src)(src.name, src.probe, src.independence_group, params, src.recovers)
+        src2 = dataclasses.replace(src, params=params)
         res = run_probe(src2, s.trial, start, now, aws_clients=clients, az=_az)
         obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now)
         print(f"{src.name} {a.offset}: {len(obs['found'])} markers" + (" INACCESSIBLE" if res.inaccessible else "")
@@ -218,6 +222,27 @@ def cmd_export(a):
     print(f"next: python -m crosswitness.evaluate run {a.results_dir} OUT_DIR")
 
 
+RESOURCE_MARKER_BASE = 100000   # resource marker ids cw-<trial>-100000… never collide with timed markers
+
+
+def cmd_register(a):
+    """Register a resource marker (a snapshot, disk or blob that the baseline created and tagged)."""
+    s = load_session(a.session)
+    n = len([m for m in record.load_markers(s) if m.kind == "resource"])
+    mid = marker_id(s.trial, RESOURCE_MARKER_BASE + n)
+    print(f"next resource marker: {mid}")
+    print("  tag the resource cwmarker=" + mid + " (EBS snapshots: also put it in the description, which the "
+          "Recycle Bin listing returns; Azure blobs: put it in the blob content or name)")
+    if not a.execute:
+        print("dry run: add --execute --resource-id ID --created-at TIME after the resource exists")
+        return
+    if not a.resource_id or not a.created_at:
+        raise CollectError("--execute needs --resource-id and --created-at (the provider's creation time, UTC)")
+    rec = MarkerRecord(mid, "resource", _utc(a.created_at).isoformat(), True, a.resource_id)
+    record.save_marker(s, rec, actor="operator")
+    print(f"registered {mid} for {a.resource_id}")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m crosswitness.collect", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -225,6 +250,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("check"); p.add_argument("session"); p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_check)
     p = sub.add_parser("markers"); p.add_argument("session"); p.add_argument("--planned-t0", required=True)
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_markers)
+    p = sub.add_parser("register"); p.add_argument("session"); p.add_argument("--resource-id"); p.add_argument("--created-at")
+    p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_register)
     p = sub.add_parser("t0"); p.add_argument("session"); p.add_argument("--event-id")
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_t0)
     p = sub.add_parser("schedule"); p.add_argument("session"); p.add_argument("--cron", action="store_true"); p.set_defaults(fn=cmd_schedule)

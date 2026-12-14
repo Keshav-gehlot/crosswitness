@@ -22,7 +22,8 @@ class CollectError(ValueError):
 
 
 PROBES = ("aws_event_history", "aws_trail_s3", "aws_s3_versions", "aws_cloudwatch_logs",
-          "azure_activity_log", "azure_log_analytics")
+          "aws_ebs_snapshots", "aws_ebs_recycle_bin", "aws_lake", "aws_kms_key",
+          "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs")
 DEFAULT_OFFSETS = ("-5min", "+0", "+5min", "+15min", "+30min", "+1h", "+2h", "+6h", "+24h")  # P3
 _OFFSET_RE = re.compile(r"^([+-])(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$")
 
@@ -243,7 +244,9 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
     return acct
 
 
-AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"))
+AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"),
+                    ("snapshot", "list"), ("disk", "list"), ("storage", "blob", "list"),
+                    ("storage", "blob", "download"))
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"))
 
 

@@ -63,10 +63,22 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_cloudwatch_logs` | the trail's CloudWatch Logs copy (FilterLogEvents) | `aws.cwlogs` |
 | `azure_activity_log` | the Activity Log of the marker resource group | `azure.activity_log` |
 | `azure_log_analytics` | a workspace table (KQL, read-only query) | `azure.workspace` |
+| `aws_ebs_snapshots` | EBS snapshots owned by the account whose `cwmarker` tag or description names a marker; only `completed` ones count. `"check_blocks": true` also lists one page of blocks with the EBS direct API (ListSnapshotBlocks): a refusal makes the source *inaccessible* (S6) | `aws.ebs` |
+| `aws_ebs_recycle_bin` | snapshots in the Recycle Bin – a *recovery method* for `aws.ebs`; ListSnapshotsInRecycleBin returns no tags, so the marker must be in the snapshot's **description**. Restoring is a write: a marker here is owner-recoverable, never read (S6 arm B) | `aws.ebs.recycle_bin` |
+| `aws_lake` | a CloudTrail Lake event data store: GetEventDataStore (status, retention, federation, termination protection) every time, then a read-only SQL query (StartQuery / GetQueryResults) for the marker event name in the window. PENDING_DELETION → *inaccessible*, not queried. Queries are billed by bytes scanned (V1–V3, V6) | `aws.lake` |
+| `aws_kms_key` | **context probe**: DescribeKey state and DeletionDate of the trail key, kept with the trial; never classified as an evidence source (V4) | `aws.kms_key` |
+| `azure_compute` | managed snapshots (`"kind": "snapshot"`) or disks (`"kind": "disk"`) in a resource group whose `cwmarker` tag names a marker; only `Succeeded` ones count (S7). Reading blocks would need beginGetAccess, which the probe does not request | `azure.snapshots` |
+| `azure_blobs` | blobs under a prefix, downloaded read-only and matched for markers; `"mode": "versions"` reads previous versions as a *recovery method*. Soft-deleted blobs are counted in the notes but not read (undelete is a write) (S5 arm C) | `azure.blobs`, `azure.blobs.versions` |
 
 Readers go through a wrapper that refuses any API outside VEPA's read-only allow-list; the Azure runner
-accepts only `account show`, `monitor activity-log list` and `monitor log-analytics query`, plus the two
-marker writes for the operator.
+accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `snapshot list`,
+`disk list`, `storage blob list` and `storage blob download`, plus the two marker writes for the operator.
+
+**Resource markers (snapshots, disks, blobs).** These sources hold resources, not log lines, so the
+baseline creates each one with a marker id. `python -m crosswitness.collect register SESSION` prints the
+next id (`cw-<trial>-100000`, `…-100001`, …, a range that never meets the timed markers); tag the resource
+`cwmarker=<id>` (EBS snapshots: put the id in the description too), then record it with
+`register SESSION --execute --resource-id <id> --created-at <provider creation time>`.
 
 ## What the states mean
 `surviving`, `deleted`, `not recovered`, `inaccessible`, `not generated` and `not collected` are P4's
