@@ -289,6 +289,41 @@
    ]
   },
   {
+   "scenario": "S3",
+   "arm": "C",
+   "label": "κ_LZ archive setting deleted under the DeployIfNotExists policy",
+   "class": "b",
+   "lost": "the archive export after t0 until an owner's remediation task re-creates the setting",
+   "window_read_only": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "events after t0 are never exported to the archive until re-creation"
+   },
+   "window_owner": {
+    "kind": "undocumented",
+    "how": "a remediation task re-creates the setting; its completion time is not documented"
+   },
+   "survivors": [
+    "native Activity Log, 90 days",
+    "the single-account baseline's own export setting"
+   ],
+   "sources": [
+    {
+     "ref": "https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deploy-if-not-exists",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "deployIfNotExists runs after a create or update request; existing non-compliant resources can be remediated with a remediation task"
+    },
+    {
+     "ref": "Azure/azure-policy repository, built-in-policies/policyDefinitions/Monitoring/DataConnectorsAzureActivity.json",
+     "read_on": "2026-12-14",
+     "access": "read-directly",
+     "basis": "definition 2465583e-4e78-4c15-b6be-a36cbc7c8b0f, DeployIfNotExists, deploys setting 'subscriptionToLa'"
+    }
+   ],
+   "note": "Class (b): that deleting the setting triggers no automatic re-creation is our reading of the effect's documented triggers."
+  },
+  {
    "scenario": "S4",
    "arm": "A",
    "label": "log group retention 1 day",

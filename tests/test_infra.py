@@ -87,6 +87,16 @@ def test_landing_zone_off_by_default_and_guarded(d):
     assert "VALIDATE ONLY" in lz and 'resource "terraform_data" "landing_zone_guard"' in lz
     # every landing-zone resource is gated by the flag
     for res in re.findall(r'^resource "[^"]+" "[^"]+" \{\n(.*?)^\}', lz, re.S | re.M):
-        assert "count" in res.split("\n", 1)[0] or "count " in res, "ungated landing-zone resource"
+        gated = "count " in res or re.search(r"for_each\s*=\s*var\.landing_zone_enabled \?", res)
+        assert gated, "ungated landing-zone resource"
     if d == "aws":
         assert "is_organization_trail         = true" in lz and "provider = aws.archive" in lz.replace("  ", " ")
+
+
+def test_activity_log_policy_assignment_uses_the_read_definition():
+    lz = (INFRA / "azure" / "landing_zone.tf").read_text(encoding="utf-8")
+    assert "policyDefinitions/2465583e-4e78-4c15-b6be-a36cbc7c8b0f" in lz       # read 14 Dec 2026 (task 76)
+    assert 'resource "azurerm_subscription_policy_assignment" "activity_to_archive"' in lz
+    assert "logAnalytics" in lz and 'type = "SystemAssigned"' in lz
+    for rid in ("749f88d5-cbae-40b8-bcfc-e573ddc772fa", "92aaf0da-9dab-42b6-94a3-d43ce8d16293"):
+        assert rid in lz
