@@ -94,3 +94,66 @@ def test_copies_from_risk_and_limits():
         V.greedy([C(1, 1, 1), C(1, 2, 1)], T0, 10)
     with pytest.raises(V.VEPAError):
         V.Copy("x", "s", "s3:GetObject", -1, 1, 1, T0)
+
+
+def test_dp_equals_exhaustive_search_on_random_instances():
+    rng = random.Random(71)
+    for _ in range(200):
+        cs = [C(i, rng.randint(0, 20), rng.randint(0, 8), dur=rng.randint(0, 60), dl=rng.randint(0, 200))
+              for i in range(rng.randint(0, 9))]
+        b = rng.randint(0, 25)
+        d = V.dp(cs, T0, b)
+        assert d.value == _brute(cs, b), (cs, b)
+        assert V.feasible(list(d.copies), T0, b)
+        assert d.value == V.exact(cs, T0, b).value
+
+
+def test_dp_scales_beyond_exhaustive_limit():
+    rng = random.Random(3)
+    cs = [C(i, rng.randint(1, 30), rng.randint(1, 5), dur=rng.randint(10, 120), dl=rng.randint(60, 3000))
+          for i in range(60)]
+    with pytest.raises(V.VEPAError):
+        V.exact(cs, T0, 40)
+    d = V.dp(cs, T0, 40)
+    assert V.feasible(list(d.copies), T0, 40) and d.value >= V.greedy(cs, T0, 40).value
+
+
+def test_deadline_binds():
+    loose = [C(1, 5, 1, dur=10, dl=1000), C(2, 5, 1, dur=10, dl=1000)]
+    tight = [C(1, 5, 1, dur=10, dl=10), C(2, 5, 1, dur=10, dl=10)]   # one worker cannot finish both by t=10 s
+    assert not V.deadline_binds(loose, T0, 10) and V.deadline_binds(tight, T0, 10)
+    assert not V.deadline_binds(tight, T0, 1), "with budget for one copy only, the deadline does not bind"
+
+
+def test_dp_label_cap():
+    cs = [C(i, i + 1, i + 1, dur=i + 1, dl=10_000) for i in range(12)]
+    with pytest.raises(V.VEPAError, match="labels"):
+        V.dp(cs, T0, 100, max_labels=3)
+
+
+@pytest.mark.parametrize("mutation", ["no_deadline_check", "no_budget_check", "wrong_order"])
+def test_dp_mutations_are_caught(monkeypatch, mutation):
+    """Each mutation of the DP's recursion must make it disagree with exhaustive search somewhere."""
+    real_edf = V._edf
+    if mutation == "wrong_order":
+        monkeypatch.setattr(V, "_edf", lambda cs: sorted(cs, key=lambda c: (-c.deadline.timestamp(), c.id)))
+    rng = random.Random(5)
+    disagree = False
+    for _ in range(300):
+        cs = [C(i, rng.randint(1, 20), rng.randint(1, 8), dur=rng.randint(5, 60), dl=rng.randint(10, 150))
+              for i in range(rng.randint(2, 7))]
+        b = rng.randint(1, 25)
+        if mutation == "no_deadline_check":
+            got = V.dp(cs, T0, b, ignore_deadlines=True).value
+        elif mutation == "no_budget_check":
+            got = V.dp(cs, T0, 10**9).value
+        else:
+            got = V.dp(cs, T0, b).value
+        monkeypatch.setattr(V, "_edf", real_edf)
+        want = _brute(cs, b)
+        if mutation == "wrong_order":
+            monkeypatch.setattr(V, "_edf", lambda cs: sorted(cs, key=lambda c: (-c.deadline.timestamp(), c.id)))
+        if got != want:
+            disagree = True
+            break
+    assert disagree, f"mutation {mutation} survived"

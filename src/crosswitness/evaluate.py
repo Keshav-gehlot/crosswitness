@@ -50,7 +50,7 @@ OUTPUTS = {
     "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
     "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
     "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: coverage difference, Cliff's delta, Holm-adjusted p",
-    "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum",
+    "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum, and the fraction of instances in which a deadline binds",
     "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
     "fig_coverage.png": "fig_coverage – coverage per defence (needs matplotlib)",
     "fig_budget.png": "fig_budget – coverage against budget (needs matplotlib)",
@@ -245,19 +245,22 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     for e in effects:
         e["p_holm"] = adj[e["baseline"].removesuffix("+VEPA")]
 
-    gaps = []
+    gaps, binds = [], []
     for r in attacks:
         start = r["event"].timestamp
         cs = _copies(g, r, start, meta)
-        if not cs or len(cs) > vepa.MAX_EXACT:
+        if not cs:
             continue
-        opt = vepa.exact(cs, start, B)
+        opt = vepa.dp(cs, start, B)      # exact at any size (task 71); vepa.exact stays as a cross-check
+        binds.append(vepa.dp(cs, start, B, ignore_deadlines=True).value > opt.value + 1e-9)
         if opt.value > 0:
             gaps.append({"greedy": vepa.optimality_gap(vepa.greedy(cs, start, B), opt),
                          "edf": vepa.optimality_gap(vepa.edf(cs, start, B), opt)})
     gap_rows = [{"planner": p, "instances": len(gaps),
                  "mean_gap": fmean(x[p] for x in gaps) if gaps else None,
-                 "max_gap": max((x[p] for x in gaps), default=None)} for p in ("greedy", "edf")]
+                 "max_gap": max((x[p] for x in gaps), default=None),
+                 "deadline_binds_fraction": (sum(binds) / len(binds)) if binds else None,
+                 "deadline_instances": len(binds)} for p in ("greedy", "edf")]
 
     budget_rows = []
     for b in meta.get("budgets", [B]):
