@@ -32,7 +32,7 @@
 2. Ethics and legal record reference (LEGAL_NOTES.md §3, docs/ethics/).
 3. Threshold τ and the shared-budget size and window.
 4. Copy-cost weights (API call, GB read, GB egress) for the test accounts.
-5. Whether Lake scenarios are in scope (task 62).
+5. ~~Whether Lake scenarios are in scope (task 62)~~ – out: no AWS account existed on 14 Dec 2026, and new accounts cannot use CloudTrail Lake after 31 May 2026, so V1–V3, V6, B6–B8 and B11 are excluded and the exclusion is reported.
 6. The session budget cap and the stop rule for spend.
 7. n and the subscriptions or Regions for the long-horizon arms (14 Dec additions, task 74); S4 arm C's isolation unit.
 8. ~~Whether κ_LZ is in the frozen design~~ – **in scope** (Keshav, 14 Dec 2026): every attack and look-alike arm runs under κ_0 and κ_LZ. Needs an AWS Organization whose management account is the test account plus a separate log-archive account, and a second Azure subscription as archive (task 69a); the Azure Policy enforcement is task 76.
