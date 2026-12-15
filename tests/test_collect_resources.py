@@ -342,19 +342,45 @@ def test_backup_and_config_probes_are_read_only_and_track_bytes():
 
 
 def test_rq0_interval_endpoints_flow_from_classify_to_turnbull_and_rq3(tmp_path):
-    from tests.test_collect import ANALYSIS, _fill, load_session
+    import copy
     from crosswitness.collect import record
+    from crosswitness.collect.probes import ProbeResult
+    from crosswitness.collect.session import TEMPLATE, load_session
     from crosswitness.evaluate import evaluate, load_results
-    # Trial 1: aws.trail_s3 lost between +1h (3600 s) and +2h (7200 s) -> (3600, 7200]
-    t1 = _fill(tmp_path, "I1.json", "trial", lambda off: {0, 1} if off <= timedelta(hours=1) else set(), {0, 1})
-    # Trial 2: aws.trail_s3 lost between +6h (21600 s) and +24h (86400 s) -> (21600, 86400]
-    t2 = _fill(tmp_path, "I2.json", "trial", lambda off: {0, 1} if off <= timedelta(hours=6) else set(), {0, 1})
-    # Trial 3: aws.trail_s3 survives at +24h (86400 s) -> right-censored (86400, inf]
-    t3 = _fill(tmp_path, "I3.json", "trial", lambda off: {0, 1}, {0, 1})
-    ctl = _fill(tmp_path, "IC1.json", "control", lambda off: {0, 1}, {0, 1})
 
-    analysis = {**ANALYSIS, "cost_weights": {"api_call_cost": 0.001, "gb_read_cost": 0.09, "gb_storage_cost": 0.023}}
-    rep = record.export(tmp_path / "results", [load_session(p) for p in (t1, t2, t3, ctl)], analysis)
+    analysis = {"budget_per_alert": 2, "budgets": [0, 1, 2], "tedd_threshold": 0.1,
+                "copy_cost": 1, "copy_duration_s": 60, "shared_budget": 8.0, "shared_window_s": 86400.0,
+                "cost_weights": {"api_call_cost": 0.001, "gb_read_cost": 0.09, "gb_storage_cost": 0.023}}
+
+    def make_sess(tid, kind, found_a):
+        d = copy.deepcopy(TEMPLATE)
+        d["vault"] = str(tmp_path / "vault")
+        d["trial"] = tid
+        d["kind"] = kind
+        p = tmp_path / f"{tid}.json"
+        p.write_text(json.dumps(d), encoding="utf-8")
+        s = load_session(p)
+        record.save_plan(s, T0, 2, actor="operator")
+        for i in range(2):
+            record.save_marker(s, MarkerRecord(f"cw-{tid}-{i}", "aws_management", (T0 - timedelta(minutes=9 - i)).isoformat(), True), actor="operator")
+        if kind == "trial":
+            record.save_t0(s, {"eventID": f"e-{tid}"}, {"provider": "aws", "operation": s.operation, "timestamp": T0.isoformat(),
+                                                         "actor": "arn:aws:iam::0:user/op", "resource": "trail", "outcome": "success",
+                                                         "account": "000000000000", "region": "us-east-1", "raw_ref": "", "attributes": {}}, actor="reader")
+        for off in s.offsets:
+            for src, found in (("aws.event_history", {0, 1}), ("aws.trail_s3", found_a(off)), ("aws.trail_s3.versions", set())):
+                record.save_observation(s, src, off, ProbeResult({f"cw-{tid}-{i}" for i in found}), actor="reader", mode="test", observed_at=T0 + off)
+        return s
+
+    # Trial 1: lost between +1h (3600 s) and +2h (7200 s) -> (3600, 7200]
+    t1 = make_sess("I1", "trial", lambda off: {0, 1} if off <= timedelta(hours=1) else set())
+    # Trial 2: lost between +6h (21600 s) and +24h (86400 s) -> (21600, 86400]
+    t2 = make_sess("I2", "trial", lambda off: {0, 1} if off <= timedelta(hours=6) else set())
+    # Trial 3: survives at +24h (86400 s) -> right-censored (86400, inf]
+    t3 = make_sess("I3", "trial", lambda off: {0, 1})
+    ctl = make_sess("IC1", "control", lambda off: {0, 1})
+
+    rep = record.export(tmp_path / "results", [t1, t2, t3, ctl], analysis)
     meta, g, runs = load_results(tmp_path / "results")
     arc = next(a for a in g.loss_arcs if a.source == "aws.trail_s3")
     assert arc.censored_trials == 1
