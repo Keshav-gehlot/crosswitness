@@ -493,7 +493,7 @@
       "arm": "B",
       "arm_title": "table retention cut to 4 days",
       "lost": [
-        "AzureActivity rows older than the new total retention"
+        "Rows of the cut table older than the new total retention (StorageBlobLogs; AzureActivity in sub-arm B-AA)"
       ],
       "window_read_only": {
         "kind": "fixed",

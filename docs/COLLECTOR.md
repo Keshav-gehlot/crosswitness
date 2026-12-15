@@ -79,8 +79,9 @@ counted in the export report. Survival at the horizon is right-censored (P3).
   request parameters. For Azure, P2's tag write may not carry the tag value in the Activity Log record;
   if the pilot finds no ids, set `"azure": {"marker_kind": "deployment"}`, which names an empty group
   deployment after the marker so the id is in the record's resource id.
+- S5 arm A needs P2's resource-log marker: set `"azure": {"marker_storage_account": "<marker account from infra/azure outputs>"}` and a source `{"probe": "azure_log_analytics", "params": {"table": "StorageBlobLogs", ...}}`; markers of kind `azure_blob` are then written beside the Activity-Log markers (queue task 73). Check in the pilot that the StorageWrite record's Uri carries the id.
 - Do the timing points of the runbooks fit the observed delays (Tracebit's measured tail is 16 h)?
-- Long horizons (S5 34 days, S4 arm C 14 days) need parallel trials: queue task 74.
+- Long horizons (S5 34 days, S4 arm C 14 days, V7 31 days of seeding) run n = 12 parallel trials, one isolation unit each: EXPERIMENT_PLAN.md, "Long-horizon layout", and each runbook's `- Isolation unit` lines.
 
 Nothing here has been run against a cloud account yet; the tests use stubbed AWS clients and a fake
 Azure runner (`tests/test_collect.py`).

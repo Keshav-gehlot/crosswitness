@@ -71,6 +71,8 @@ def test_specific_requirements():
     assert "Arm C – overwrite" in v5 and "data events on for the log bucket only" in v5
     v6 = runbook("V6")
     assert "second isolated test account" in v6 and "B11 control" in v6 and "event data store's" in v6
+    s5 = runbook("S5")
+    assert "StorageBlobLogs" in section(s5, "## Observations") and "resource-log markers" in section(s5, "## Arms")
     v7 = runbook("V7")
     assert "at least 31 days before t0" in v7 and "--dry-run" in v7 and "+24 h" in v7
 
@@ -174,3 +176,37 @@ def test_planted_faults_fail(mutate):
     assert bad != text
     with pytest.raises(AssertionError):
         check("S1", bad)
+
+
+ISO_RE = re.compile(r"^- Isolation unit, arm ([A-Z]): (.+)$", re.M)
+LONG_H = 7 * 24
+
+
+def isolation_problems(sid, text):
+    """Task 74: every arm whose horizon exceeds 7 days names its per-trial isolation unit, so its n trials
+    can run in parallel (PROTOCOL P6)."""
+    timing = section(text, "## Timing points")
+    units = dict(ISO_RE.findall(timing))
+    return [f"{sid} arm {arm}: horizon {h:g} h but no '- Isolation unit, arm {arm}:' line"
+            for arm, (h, _) in horizons(text).items() if h > LONG_H and not units.get(arm, "").strip()]
+
+
+@pytest.mark.parametrize("sid", sorted(s for s in CAT if CAT[s].kind == "attack"))
+def test_long_horizon_arms_name_their_isolation_unit(sid):
+    assert isolation_problems(sid, runbook(sid)) == []
+
+
+def test_long_horizon_arms_are_the_expected_ones():
+    long_arms = {(s, a) for s in CAT if CAT[s].kind == "attack" for a, (h, _) in horizons(runbook(s)).items() if h > LONG_H}
+    assert long_arms == {("S5", "A"), ("S5", "B"), ("S4", "C"), ("V7", "A"), ("V7", "B"), ("V7", "C"), ("V4", "B"), ("V2", "A")}
+
+
+@pytest.mark.parametrize("sid, mutate", [
+    ("S5", lambda t: t.replace("- Isolation unit, arm A:", "- Isolation, arm A:")),
+    ("V4", lambda t: t.replace("- Isolation unit, arm B:", "- Isolation unit, arm C:")),
+    ("V7", lambda t: t.replace("- Isolation unit, arm C:", "- Isolation unit, arm C: \n-")),
+])
+def test_isolation_unit_planted_faults(sid, mutate):
+    text = runbook(sid)
+    bad = mutate(text)
+    assert bad != text and isolation_problems(sid, bad) != []

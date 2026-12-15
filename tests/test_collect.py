@@ -8,6 +8,7 @@ import copy
 import gzip
 import io
 import json
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -167,6 +168,36 @@ def test_aws_marker_writer_only_tags_the_marker_bucket(tmp_path):
         st_sts.add_response("get_caller_identity", {"Account": "123456789012", "Arn": "arn:aws:iam::000000000000:user/op", "UserId": "u"})
         with pytest.raises(CollectError):
             AwsMarkerWriter(s, s3, sts)
+
+
+def test_azure_blob_marker_writes_only_to_the_marker_account():
+    """Task 73: the resource-log marker is a blob upload to the session's marker account, nothing else."""
+    from crosswitness.collect.markers import AzureMarkerWriter, write_marker
+    sub = "00000000-0000-0000-0000-000000000001"
+    calls = []
+
+    def run(args, allow_write=False):
+        calls.append((tuple(args), allow_write))
+        return json.dumps({"id": sub})
+
+    sess = SimpleNamespace(azure={"subscription_ids": [sub], "marker_resource_id": f"/subscriptions/{sub}/resourceGroups/m",
+                                  "marker_storage_account": "cwmark12345678"})
+    w = AzureMarkerWriter(sess, run)
+    rec = write_marker("cw-S5-A-001-3", "azure_blob", None, w)
+    assert rec.ok
+    args, allowed = calls[-1]
+    assert allowed and args[:3] == ("storage", "blob", "upload")
+    assert args[args.index("--account-name") + 1] == "cwmark12345678" and args[args.index("--name") + 1] == "cw-S5-A-001-3"
+    sess.azure.pop("marker_storage_account")
+    assert not write_marker("cw-S5-A-001-4", "azure_blob", None, AzureMarkerWriter(sess, run)).ok
+
+
+def test_az_runner_refuses_blob_upload_without_write_permission():
+    from crosswitness.collect.session import az_runner
+    with pytest.raises(CollectError, match="refused"):
+        az_runner(["storage", "blob", "upload", "--account-name", "x"])
+    with pytest.raises(CollectError, match="refused"):
+        az_runner(["storage", "blob", "delete", "--account-name", "x"], allow_write=True)
 
 
 # --- probes ------------------------------------------------------------------------------------------

@@ -9,6 +9,8 @@
 # - a Log Analytics workspace with fixed retention and a storage account for logs (S3, S5)
 # - a subscription diagnostic setting sending the Activity Log to both (S3 deletes it in its runs)
 # - a storage lifecycle (management) policy with fixed retention (S5 shortens it)
+# - a marker storage account whose blob-write resource logs go to the workspace's StorageBlobLogs table,
+#   which inherits the workspace default retention (S5 arm A's losable marker stream, queue task 73)
 # - a managed disk and a snapshot of it (S7); optionally a small VM (S8, off by default)
 # - Reader and Log Analytics Reader roles for the defender's identity (read only)
 
@@ -47,6 +49,7 @@ locals {
   }
   # Storage account names: 3-24 lowercase letters and digits.
   storage_name = substr(replace("${var.prefix}logs${substr(md5(var.subscription_id), 0, 8)}", "-", ""), 0, 24)
+  marker_name  = substr(replace("${var.prefix}mark${substr(md5(var.subscription_id), 0, 8)}", "-", ""), 0, 24)
 }
 
 resource "azurerm_resource_group" "rg" {
@@ -111,6 +114,42 @@ resource "azurerm_monitor_diagnostic_setting" "activity" {
     content {
       category = enabled_log.value
     }
+  }
+}
+
+# --- Marker stream in a table that inherits the workspace default (S5 arm A, queue task 73) ---------------
+# AzureActivity keeps at least 90 days whatever the workspace default (Microsoft Learn, "Manage data
+# retention in a Log Analytics workspace", read 13 Dec 2026), so lowering the workspace retention cannot
+# remove the Activity-Log markers. Blob writes to this account (PROTOCOL P2, Azure resource-log marker)
+# produce StorageWrite records in StorageBlobLogs, an Analytics table that "inherit[s] the Log Analytics
+# workspace's default retention setting" unless its own retention is set (same page, read 15 Dec 2026).
+# No azurerm_log_analytics_workspace_table resource is declared for it on purpose: declaring one with a
+# retention would stop it inheriting. The account is never the target of a scenario operation, and S5
+# arm C's lifecycle policy is on the logs account, not this one.
+resource "azurerm_storage_account" "markers" {
+  name                            = local.marker_name
+  resource_group_name             = azurerm_resource_group.rg.name
+  location                        = azurerm_resource_group.rg.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  allow_nested_items_to_be_public = false
+  tags                            = local.tags
+}
+
+resource "azurerm_storage_container" "markers" {
+  name                  = "markers"
+  storage_account_id    = azurerm_storage_account.markers.id
+  container_access_type = "private"
+}
+
+resource "azurerm_monitor_diagnostic_setting" "marker_blob_logs" {
+  name                       = "${var.prefix}-marker-blob-to-law"
+  target_resource_id         = "${azurerm_storage_account.markers.id}/blobServices/default"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.logs.id
+
+  enabled_log {
+    category = "StorageWrite"
   }
 }
 
@@ -209,6 +248,12 @@ resource "azurerm_role_assignment" "law_reader" {
 
 resource "azurerm_role_assignment" "blob_reader" {
   scope                = azurerm_storage_account.logs.id
+  role_definition_name = "Storage Blob Data Reader"
+  principal_id         = var.defender_principal_object_id
+}
+
+resource "azurerm_role_assignment" "marker_blob_reader" {
+  scope                = azurerm_storage_account.markers.id
   role_definition_name = "Storage Blob Data Reader"
   principal_id         = var.defender_principal_object_id
 }

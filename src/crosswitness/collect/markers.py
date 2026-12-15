@@ -23,7 +23,7 @@ from .session import CollectError, Session, check_aws_account, check_azure_subsc
 @dataclass(frozen=True)
 class MarkerRecord:
     id: str
-    kind: str            # "aws_management" | "aws_data" | "azure"
+    kind: str            # "aws_management" | "aws_data" | "azure" | "azure_blob"
     written_at: str      # ISO UTC time the write call returned
     ok: bool
     detail: str = ""
@@ -57,6 +57,8 @@ def marker_kinds(session: Session) -> list[str]:
             kinds.append("aws_data")
     if session.azure:
         kinds.append("azure")
+        if session.azure.get("marker_storage_account"):
+            kinds.append("azure_blob")
     return kinds
 
 
@@ -87,7 +89,18 @@ class AzureMarkerWriter:
     def __init__(self, session: Session, run):
         z = session.azure
         self.rid, self.kind, self.run = z["marker_resource_id"], z.get("marker_kind", "tag"), run
+        self.marker_account = z.get("marker_storage_account")
+        self.marker_container = z.get("marker_container", "markers")
         check_azure_subscription(lambda a: run(a, allow_write=False), z["subscription_ids"])
+
+    def blob(self, mid: str) -> None:
+        """P2's resource-log marker (S5 arm A): a blob write to the dedicated marker account, whose StorageWrite
+        record reaches StorageBlobLogs, a table that inherits the workspace default retention (task 73)."""
+        account = self.marker_account
+        if not account:
+            raise CollectError("azure.marker_storage_account is not set in the session")
+        self.run(["storage", "blob", "upload", "--auth-mode", "login", "--account-name", account, "--container-name",
+                  self.marker_container, "--name", mid, "--data", mid, "--overwrite", "false"], allow_write=True)
 
     def write(self, mid: str) -> None:
         if self.kind == "tag":
@@ -116,6 +129,8 @@ def write_marker(mid: str, kind: str, aws: AwsMarkerWriter | None, azure: AzureM
             aws.data(mid)
         elif kind == "azure":
             azure.write(mid)
+        elif kind == "azure_blob":
+            azure.blob(mid)
         else:
             raise CollectError(f"unknown marker kind {kind}")
         return MarkerRecord(mid, kind, now().isoformat(), True)

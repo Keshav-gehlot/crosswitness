@@ -30,6 +30,11 @@ Every trial uses ground-truth markers: actions whose every record carries a uniq
   <marker-bucket> --key markers/<id> --body /dev/null`.
 - **Azure marker** (Activity Log): `az tag update --resource-id <marker-rg-id> --operation Merge --tags
   cwmarker=<id>`.
+- **Azure resource-log marker** (StorageBlobLogs, a table that inherits the workspace default retention;
+  S5 arm A): `az storage blob upload --auth-mode login --account-name <marker-account> -c markers -n <id>
+  --data <id>`. The diagnostic setting `<prefix>-marker-blob-to-law` sends its StorageWrite record to the
+  workspace; the reader finds it with `StorageBlobLogs | where Uri has "<id>"`. The marker account is
+  part of the baseline, like the marker bucket, and no scenario operation targets it.
 
 Markers run every 60 s from t0 − 10 min to t0 + 60 min, then every 15 min to the horizon. Markers
 before t0 test what the operation removes from the past; markers after t0 test what stops being
@@ -92,7 +97,9 @@ records were observed per run and keep the first per `operationId` for timing.
 - Timing pilot: 3 trials per cell, used only to size the main campaign and fix the offsets.
 - Main campaign: n trials per cell, fixed before data collection in the pre-registration. For a 95%
   Wilson half-width ≤ 0.15 at p = 0.5, n = 39 (`crosswitness.stats.wilson_trials_needed(0.15)`); the
-  paper's "about 43" is the Wald figure (queue task 29 fixes the sentence).
+  paper's "about 43" is the Wald figure (queue task 29 fixes the sentence). Arms whose horizon exceeds
+  7 days run n = 12 trials in parallel, each in its own isolation unit named in the runbook's
+  `- Isolation unit, arm X:` line (EXPERIMENT_PLAN.md, "Long-horizon layout").
 - Order of scenarios within a session is randomised (seeded; seed in the session log). Region, time
   and CLI and provider API versions are recorded per trial.
 

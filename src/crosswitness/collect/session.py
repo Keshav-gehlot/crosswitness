@@ -172,6 +172,9 @@ def load_session(path) -> Session:
             raise CollectError("azure.marker_resource_id must be inside an allow-listed subscription")
         if z.get("marker_kind", "tag") not in ("tag", "deployment"):
             raise CollectError("azure.marker_kind must be 'tag' (P2) or 'deployment'")
+        msa = z.get("marker_storage_account")
+        if msa is not None and not re.fullmatch(r"[a-z0-9]{3,24}", str(msa)):
+            raise CollectError("azure.marker_storage_account must be a storage account name (3-24 lowercase letters and digits)")
     sources = []
     for s in d["sources"]:
         src = Source(name=s["name"], probe=s["probe"], independence_group=s.get("independence_group", s["name"]),
@@ -244,7 +247,7 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
 
 
 AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"))
-AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"))
+AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 
 def az_runner(args: list[str], *, allow_write: bool = False, timeout: int = 300) -> str:

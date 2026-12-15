@@ -56,7 +56,7 @@ The adversarial internal review of 13 Dec 2026 (NOVELTY.md) narrowed the novelty
 | S4 | B – log group deleted | Every event in the group | 0 | 0 | a |
 | S4 | C – bucket lifecycle expires log files after 1 day | Log and digest files older than the rule; current versions get delete markers in the versioned bucket | unbounded | unbounded | b |
 | S5 | A – workspace retention lowered to 30 days | Data older than 30 days in tables that inherit the workspace default (not AzureActivity, which keeps at least 90 days) | fixed 720 h | fixed 720 h | b |
-| S5 | B – table retention cut to 4 days | AzureActivity rows older than the new total retention | fixed 720 h | fixed 720 h | a |
+| S5 | B – table retention cut to 4 days | Rows of the cut table older than the new total retention (StorageBlobLogs; AzureActivity in sub-arm B-AA) | fixed 720 h | fixed 720 h | a |
 | S5 | C – storage lifecycle deletes after 1 day | Exported log blobs older than the rule | unbounded 24 h | unbounded 24 h | b |
 | S6 | A – snapshot deleted | Blocks not referenced by any other snapshot of the volume ('only the data not needed for any other snapshot is removed') | 0 | 0 | a |
 | S6 | B – snapshot deleted with a Recycle Bin rule | For the read-only defender: access to the snapshot (restoring is a write) | 0 | fixed 24 h | c |

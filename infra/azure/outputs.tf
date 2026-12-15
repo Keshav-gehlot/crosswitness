@@ -10,6 +10,14 @@ output "storage_account" {
   value = azurerm_storage_account.logs.name
 }
 
+output "marker_storage_account" {
+  value = azurerm_storage_account.markers.name
+}
+
+output "marker_diagnostic_setting" {
+  value = azurerm_monitor_diagnostic_setting.marker_blob_logs.name
+}
+
 output "activity_diagnostic_setting" {
   value = azurerm_monitor_diagnostic_setting.activity.name
 }
