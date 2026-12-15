@@ -46,9 +46,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v7_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v8_and_point_at_core_attacks(cat):
     variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
+    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -179,6 +179,9 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("cloudtrail.amazonaws.com:PutResourcePolicy", {"V6", "B11"}),
     ("logs.amazonaws.com:PutAccountPolicy", {"V7", "B12"}),
     ("logs.amazonaws.com:DeleteAccountPolicy", {"V7", "B12"}),
+    ("rbin.amazonaws.com:UnlockRule", {"V8", "B16"}),
+    ("rbin.amazonaws.com:DeleteRule", {"V8", "B16"}),
+    ("rbin.amazonaws.com:UpdateRule", {"V8", "B16"}),
 ])
 def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected
@@ -193,6 +196,23 @@ def test_v7_is_the_account_level_retention_policy_variant(cat):
     (w,) = v7.documented_wait
     assert (w.arm, w.kind, w.hours, w.basis) == ("A", "typical", 96, "implied")
     assert any("dryRun" in f or "dry run" in f for f in b12.distinguishing_features)
+
+
+def test_v8_is_the_locked_recycle_bin_rule_variant(cat):
+    """Task 87: V8's documented wait (the unlock delay) gives a read-only defender a positive, fixed
+    window; S6's own DeleteSnapshot stays S6's operation, so a snapshot deletion still maps to S6 and B4."""
+    v8, b16 = cat["V8"], cat["B16"]
+    assert v8.variant_of == ("S6",) and v8.lookalikes == ("B16",) and b16.kind == "benign"
+    assert set(v8.operations) == set(b16.operations) == {
+        "rbin.amazonaws.com:UnlockRule", "rbin.amazonaws.com:DeleteRule", "rbin.amazonaws.com:UpdateRule"}
+    assert "ec2.amazonaws.com:DeleteSnapshot" not in v8.operations
+    waits = {w.arm: w for w in v8.documented_wait}
+    assert (waits["A"].kind, waits["A"].hours, waits["A"].basis) == ("fixed", 168, "stated")
+    assert (waits["B"].kind, waits["B"].hours) == ("fixed", 192)
+    assert any("must be 7 to 30 days" in e and "bypass" in e for e in v8.evidence_at_risk)
+    assert any("Region-level" in n and "cannot share a Region" in n for n in v8.notes), "isolation constraint stated"
+    from crosswitness.catalogue import logged_by_default
+    assert all(logged_by_default(o) for o in v8.operations), "Recycle Bin calls are management events"
 
 
 def test_v4_and_v5_reach_the_effects_of_s2_and_s4(cat):

@@ -39,7 +39,7 @@ def test_full_flow(tmp_path):
     assert {s["id"] for s in sc} >= {"S1", "S8", "V7", "B15"}
     assert any(a["arm"] == "D" for a in c.get("/api/scenarios/S7").json()["arms"])
     camp = c.get("/api/campaign").json()
-    assert camp["cells"] == 71
+    assert camp["cells"] == 76
     d = c.post("/api/datasets/synthetic", json={"name": "t", "seed": 3, "runs_per_scenario": 2}).json()
     assert d["provenance"] == "synthetic" and d["runs"] > 0
     detail = c.get(f"/api/datasets/{d['id']}").json()

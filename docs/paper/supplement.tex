@@ -68,6 +68,7 @@ V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed
 V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & -- & A\,a B\,a C\,b D\,a\\
 V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & -- & A\,c B\,c C\,a\\
 V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (control) & +23, +24, +25, +48, +72, +96\,h, +8\,d (A, B; A censored) & A\,b B\,c C\,a\\
+V8 & unlock, then rule deleted; unlock, then retention cut to 1 day; change tried during the delay (control) & +1\,h, +24\,h, +6\,d, lock end $\pm$10\,min, +8\,d (A), +9\,d (B) & A\,a B\,a C\,a\\
 \bottomrule
 \end{tabular}\end{center}
 ``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.

@@ -1,5 +1,5 @@
 {
- "_note": "Documentation-prediction table (queue task 68), FROZEN before the pilot: for every attack scenario and arm, what the provider's documentation predicts is lost, the window for a read-only defender and for an owner who may write, and the documented survivors, each with dated sources ('basis' is the passage relied on, verbatim or summarised; 'access' says how it was read). Class: (a) fully documented, (b) documented vaguely or by implication, (c) not documented. RQ0 reports per-cell agreement with this table; the narrowed novelty claim rests on cells where measurement and documentation disagree or documentation is silent. Built 14 Dec 2026 from passages read in this and earlier dated sessions (docs/paper/literature/reading-notes-*.md); no measured value is in it.",
+ "_note": "Documentation-prediction table (queue task 68), FROZEN before the pilot: for every attack scenario and arm, what the provider's documentation predicts is lost, the window for a read-only defender and for an owner who may write, and the documented survivors, each with dated sources ('basis' is the passage relied on, verbatim or summarised; 'access' says how it was read). Class: (a) fully documented, (b) documented vaguely or by implication, (c) not documented. RQ0 reports per-cell agreement with this table; the narrowed novelty claim rests on cells where measurement and documentation disagree or documentation is silent. Built 14 Dec 2026 from passages read in this and earlier dated sessions (docs/paper/literature/reading-notes-*.md); no measured value is in it. V8 rows (queue task 87) added 15 Dec 2026, before any pilot, from pages read that day; the rows frozen on 14 Dec are unchanged.",
  "frozen_on": "2026-12-14",
  "rows": [
   {
@@ -1391,6 +1391,115 @@
      "read_on": "2026-12-14",
      "access": "read-directly",
      "basis": "a dry run reports the impact as if the policy were already in effect"
+    }
+   ]
+  },
+  {
+   "scenario": "V8",
+   "arm": "A",
+   "label": "unlock, then delete the rule",
+   "class": "a",
+   "lost": "blocks referenced only by snapshots deleted after the rule is gone (as S6 A), from t0 + the unlock delay at the earliest",
+   "window_read_only": {
+    "kind": "fixed",
+    "hours": 168,
+    "how": "the 7-day unlock delay set at lock time (7 to 30 days allowed, cannot be bypassed); the snapshots are unchanged and their blocks readable until then"
+   },
+   "window_owner": {
+    "kind": "fixed",
+    "hours": 168,
+    "how": "re-locking during the delay resets it (stated), so the owner can keep the protection indefinitely by acting within the delay"
+   },
+   "survivors": [
+    "blocks shared with other snapshots of the volume",
+    "snapshots deleted before the rule was deleted, for the rule's retention period (Recycle Bin, owner-only restore)"
+   ],
+   "sources": [
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-lock.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "When you lock a retention rule, you must specify an unlock delay period ... You cannot modify or delete the retention rule during the unlock delay period. ... The unlock delay period must be 7 to 30 days. ... Relocking the retention rule resets the unlock delay period."
+    },
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-unlock.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "After you have unlocked the retention rule, you must wait for the unlock delay period to expire before you can modify or delete it. ... You can't bypass the unlock delay period."
+    },
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-delete-rule.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "When you delete a retention rule, it no longer retains new resources in the Recycle Bin after they have been deleted. Resources that were sent to the Recycle Bin before the retention rule was deleted continue to be retained ..."
+    }
+   ]
+  },
+  {
+   "scenario": "V8",
+   "arm": "B",
+   "label": "unlock, then shorten the retention to 1 day",
+   "class": "a",
+   "lost": "blocks referenced only by snapshots deleted after the retention was cut, once their 1 day in the Recycle Bin ends",
+   "window_read_only": {
+    "kind": "fixed",
+    "hours": 168,
+    "how": "the 7-day unlock delay; a snapshot in the Recycle Bin is not readable without a restore (a write), so the reader's window ends at the deletion"
+   },
+   "window_owner": {
+    "kind": "fixed",
+    "hours": 192,
+    "how": "the unlock delay, then 1 day in which the owner can restore the deleted snapshot from the Recycle Bin"
+   },
+   "survivors": [
+    "blocks shared with other snapshots of the volume"
+   ],
+   "sources": [
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-lock.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "When you lock a retention rule, you must specify an unlock delay period ... You cannot modify or delete the retention rule during the unlock delay period. ... The unlock delay period must be 7 to 30 days. ... Relocking the retention rule resets the unlock delay period."
+    },
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-unlock.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "After you have unlocked the retention rule, you must wait for the unlock delay period to expire before you can modify or delete it. ... You can't bypass the unlock delay period."
+    },
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-concepts.html",
+     "read_on": "2026-12-13",
+     "access": "read-directly",
+     "basis": "A resource in the Recycle Bin is kept for the rule's retention period and then permanently deleted (as row S6 B)."
+    }
+   ]
+  },
+  {
+   "scenario": "V8",
+   "arm": "C",
+   "label": "rule change attempted during the delay (control)",
+   "class": "a",
+   "lost": "nothing: a locked or pending-unlock rule cannot be modified or deleted",
+   "window_read_only": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "nothing is lost"
+   },
+   "window_owner": {
+    "kind": "zero",
+    "hours": 0,
+    "how": "nothing is lost"
+   },
+   "survivors": [
+    "every protected snapshot"
+   ],
+   "sources": [
+    {
+     "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-unlock.html",
+     "read_on": "2026-12-15",
+     "access": "read-directly",
+     "basis": "After you have unlocked the retention rule, you must wait for the unlock delay period to expire before you can modify or delete it. ... You can't bypass the unlock delay period."
     }
    ]
   }

@@ -61,6 +61,10 @@ _SOURCE = {
     "PutAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.7, 24 * 3600),
     "DeleteAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.5, 24 * 3600),
     "PutResourcePolicy": ("aws:cloudtrail-lake:channel", 0.5, 0),
+    # V8 (task 87): the snapshots stay readable through the unlock delay (7 days in the runbook)
+    "UnlockRule": ("aws:ebs:snapshot", 0.7, 7 * 24 * 3600),
+    "DeleteRule": ("aws:ebs:snapshot", 0.5, 7 * 24 * 3600),
+    "UpdateRule": ("aws:ebs:snapshot", 0.5, 7 * 24 * 3600),
 }
 _WITNESS = [("aws:cloudtrail:trail", "aws:cloudtrail:org-trail"),
             ("aws:s3:trail-bucket", "aws:cloudtrail:org-trail"),
@@ -116,6 +120,7 @@ _SIGNALS_FOR_BENIGN = {
     "B12": ["retention_not_reduced", "iac_role_with_change_record"],
     # held-out benign runs (task 72): signals appear only by chance, as they would in practice
     "B13": [], "B14": [], "B15": ["retention_not_reduced"],
+    "B16": ["retention_not_reduced", "iac_role_with_change_record"],
 }
 
 

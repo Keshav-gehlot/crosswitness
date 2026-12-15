@@ -48,6 +48,7 @@ The table lists every pinned rule that matches at least one operation of the sce
 | V5 | attack | GD-01, SIG-02 |
 | V6 | attack | none |
 | V7 | attack | none |
+| V8 | attack | none |
 | B1 | benign | ELA-04 |
 | B2 | benign | ELA-02, ELA-03, ELZ-01, GD-01, SEN-01, SEN-02, SIG-01 |
 | B3 | benign | none |
@@ -63,6 +64,7 @@ The table lists every pinned rule that matches at least one operation of the sce
 | B13 | benign | ELA-03, GD-01, SEN-01, SIG-01 |
 | B14 | benign | ELZ-01, SEN-02 |
 | B15 | benign | none |
+| B16 | benign | none |
 
 ## Catalogue operations no pinned rule matches
 
@@ -84,6 +86,9 @@ The table lists every pinned rule that matches at least one operation of the sce
 - logs.amazonaws.com:DeleteAccountPolicy
 - logs.amazonaws.com:PutAccountPolicy
 - logs.amazonaws.com:PutRetentionPolicy
+- rbin.amazonaws.com:DeleteRule
+- rbin.amazonaws.com:UnlockRule
+- rbin.amazonaws.com:UpdateRule
 - s3.amazonaws.com:DeleteObject
 - s3.amazonaws.com:DeleteObjects
 - s3.amazonaws.com:PutBucketLifecycleConfiguration
@@ -103,6 +108,7 @@ Each point is our reading of the rule texts above (access: read-directly for the
 6. **No rule for S5, S6 or S8** (Azure retention or lifecycle changes, EBS snapshot deletion, workload stop, deallocation or termination) in the sources read.
 7. **Look-alikes trip the same rules.** B1, B4, B9 and B10 match exactly the same pinned rules as S1, S7, V4 and V5; B2 matches every S2 rule except ELA-01 (it has no StopLogging) and every S3 rule. These rules decide by operation name plus the conditions above, which is the gap TEDD's evidence-impact features target. Whether TEDD separates them better is a hypothesis for RQ1, not a result.
 8. **V7 (CloudWatch Logs account-level retention policy, added 14 Dec 2026, task 70).** No pinned rule matches PutAccountPolicy or DeleteAccountPolicy. The pinned S4 rules match DeleteLogGroup (ELA-05, SEN-01) and PutBucketLifecycle (ELA-08); none matches a CloudWatch Logs retention change, whether per log group (PutRetentionPolicy) or account-wide. This is a check against the pinned set only: shipped rule repositories were not searched for these two names on 14 Dec 2026, so "no shipped rule" is not claimed.
+9. **V8 (locked Recycle Bin retention rule unlocked, then deleted or shortened, added 15 Dec 2026, task 87).** No pinned rule matches UnlockRule, DeleteRule or UpdateRule; the pinned S6-adjacent rules (ELZ-02, ELZ-03) are Azure snapshot rules, and nothing pinned matches the final EBS DeleteSnapshot either (item 6). This is a check against the pinned set only: shipped rule repositories were not searched for the Recycle Bin names on 15 Dec 2026, so "no shipped rule" is not claimed.
 
 ## Considered and not pinned
 

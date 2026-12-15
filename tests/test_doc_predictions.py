@@ -114,3 +114,36 @@ def test_planted_faults(fault):
     d = copy.deepcopy(doc())
     fault(d)
     assert problems(d)
+
+
+# --- task 87: scenarios whose documented read-only window is positive --------------------------------------
+LAKE = {"V1", "V2", "V3", "V6"}  # outside the measured set (task 62)
+
+
+def read_only_savable(d) -> set[str]:
+    """Measured-set scenarios with at least one arm whose read-only window is documented as positive
+    (fixed or typical with hours > 0, or unbounded): the scenarios RQ2 can count on to differ."""
+    out = set()
+    for r in d["rows"]:
+        w = r["window_read_only"]
+        if r["scenario"] in LAKE:
+            continue
+        if w["kind"] == "unbounded" or (w["kind"] in ("fixed", "typical") and (w.get("hours") or 0) > 0):
+            out.add(r["scenario"])
+    return out
+
+
+def test_documented_read_only_windows_match_the_plan():
+    # EXPERIMENT_PLAN.md (Power, 15 Dec 2026) states k = 4 by documentation: S4, S5, V7 and V8.
+    assert read_only_savable(doc()) == {"S4", "S5", "V7", "V8"}
+    plan = (ROOT / "docs/paper/EXPERIMENT_PLAN.md").read_text(encoding="utf-8")
+    assert "k = 4 by documentation" in plan
+
+
+def test_v8_read_only_window_planted_fault():
+    d = copy.deepcopy(doc())
+    for r in d["rows"]:
+        if r["scenario"] == "V8":
+            r["window_read_only"] = {"kind": "zero", "hours": 0, "how": "planted"}
+    assert "V8" not in read_only_savable(d)
+    assert read_only_savable(d) != read_only_savable(doc())

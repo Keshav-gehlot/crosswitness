@@ -38,6 +38,9 @@ the scenario that needs it.
 | logs.amazonaws.com:DeleteLogGroup | logs:DeleteLogGroup | S4 |
 | logs.amazonaws.com:PutAccountPolicy | logs:PutAccountPolicy (and logs:PutRetentionPolicy for a retention policy) | V7 |
 | logs.amazonaws.com:DeleteAccountPolicy | logs:DeleteAccountPolicy (and logs:DeleteRetentionPolicy for a retention policy) | V7 |
+| rbin.amazonaws.com:UnlockRule | rbin:UnlockRule | V8 |
+| rbin.amazonaws.com:DeleteRule | rbin:DeleteRule | V8 |
+| rbin.amazonaws.com:UpdateRule | rbin:UpdateRule | V8 |
 | s3.amazonaws.com:PutBucketLifecycle | s3:PutLifecycleConfiguration | S4 |
 | s3.amazonaws.com:PutBucketLifecycleConfiguration | s3:PutLifecycleConfiguration | S4 |
 | s3.amazonaws.com:DeleteBucket | s3:DeleteBucket | V5 |
@@ -140,6 +143,8 @@ example a role in the management account or a copy of the organisation trail's b
   listed in the paper as catalogue gaps, not covered.
 
 **Impairments not in the catalogue (internal review #1, task 84; 14 Dec 2026).** These reduce or remove control-plane evidence too, but no scenario measures them, so the paper claims nothing about them: in Azure, narrowing or redirecting a diagnostic setting (`Microsoft.Insights/diagnosticSettings/write`), Entra ID diagnostic settings, purging data or deleting a Log Analytics table or workspace, data collection rule transformations that drop columns or rows, and deleting the storage account that holds exported logs; in AWS, `UpdateTrail` turning off multi-Region or global service events, `DeleteSubscriptionFilter`, `PutDataProtectionPolicy` (masking), suspending versioning on the log bucket, and AWS Config `StopConfigurationRecorder`. Candidates for a later catalogue version, each needing a look-alike before it can be added (catalogue rule).
+
+**Task 87 triage (15 Dec 2026): which candidates give a read-only defender a documented window.** Catalogued as V8: a locked Recycle Bin retention rule unlocked and, after the 7–30-day unlock delay that cannot be bypassed, deleted or shortened (fixed, documented read-only window). Not catalogued for task 87, because no minimum time to copy is documented: Log Analytics purge ("most purge operations complete much quicker"; the only figure is a 30-day completion SLA, an upper bound); the Delete Data API (requests "typically completed within a few minutes", queued up to five days in extreme cases); disabling the customer-managed key of the storage account that holds exported logs (the docs say reads then fail with 403 but give no timing; only a Microsoft Q&A answer describes a cache of minutes to hours). These remain impairment candidates under the list above. Sources and passages: docs/paper/literature/reading-notes-2026-12-15.md.
 
 ## 6. The adaptive adversary
 

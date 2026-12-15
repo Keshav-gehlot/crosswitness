@@ -19,7 +19,7 @@ def test_every_arm_sized_and_lake_excluded():
     assert ("S7", "D") in names and ("S5", "E") in names and ("S8", "A") in names
     assert not any(r["scenario"] in cs.EXCLUDED for r in rows)
     assert all(r["horizon_days"] > 0 for r in rows)
-    assert sum(r["configs"] for r in rows) == 71
+    assert sum(r["configs"] for r in rows) == 76  # 71 + V8 A-C and B16 A-B (task 87)
 
 
 def test_supplement_table_totals_match(tmp_path):

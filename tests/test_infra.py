@@ -42,7 +42,8 @@ def test_reader_identity_is_read_only():
     block = re.search(r'data "aws_iam_policy_document" "reader_decrypt" \{(.*?)\n\}', aws, re.S).group(1)
     extra = {a for grp in re.findall(r'actions\s*=\s*\[([^]]*)\]', block) for a in re.findall(r'"([^"]+)"', grp)}
     assert set(extra) <= {"kms:Decrypt", "cloudtrail:StartQuery", "cloudtrail:GetQueryResults", "cloudtrail:DescribeQuery",
-                          "ebs:ListSnapshotBlocks", "ebs:ListChangedBlocks", "ebs:GetSnapshotBlock"}, extra
+                          "ebs:ListSnapshotBlocks", "ebs:ListChangedBlocks", "ebs:GetSnapshotBlock",
+                          "rbin:GetRule", "rbin:ListRules"}, extra
 
 
 def test_ci_validates_both():
