@@ -490,14 +490,21 @@ def test_lake_store_probe_queries_and_handles_pending_deletion():
         st.add_response("get_event_data_store", {"Status": "ENABLED", "RetentionPeriod": 30}, {"EventDataStore": arn})
         st.add_response("start_query", {"QueryId": QID})
         st.add_response("get_query_results", {"QueryStatus": "RUNNING"}, {"QueryId": QID, "EventDataStore": arn})
-        st.add_response("get_query_results", {"QueryStatus": "FINISHED", "QueryResultRows": [[{"requestParameters": f"cw-{TRIAL}-3"}]]},
-                        {"QueryId": QID, "EventDataStore": arn})
+        st.add_response("get_query_results", {"QueryStatus": "FINISHED", "QueryResultRows": [[{"requestParameters": f"cw-{TRIAL}-3"}]],
+                                              "NextToken": "page2"}, {"QueryId": QID, "EventDataStore": arn})
+        st.add_response("get_query_results", {"QueryStatus": "FINISHED", "QueryResultRows": [[{"requestParameters": f"cw-{TRIAL}-9"}]]},
+                        {"QueryId": QID, "EventDataStore": arn, "NextToken": "page2"})
         st.add_response("get_event_data_store", {"Status": "PENDING_DELETION"}, {"EventDataStore": arn})
         found = aws_lake_store(ct, TRIAL, START, END, p, sleep=lambda s: None)
         pending = aws_lake_store(ct, TRIAL, START, END, p, sleep=lambda s: None)
-    assert found.found == {f"cw-{TRIAL}-3"}
+    assert found.found == {f"cw-{TRIAL}-3", f"cw-{TRIAL}-9"}, "markers on a later result page count (Codex review)"
     assert pending.inaccessible and pending.found == set()
     assert "cloudtrail:StartQuery" in ct.calls and "cloudtrail:GetQueryResults" in ct.calls
+    # Without a query an enabled store confirms nothing (Codex review): no marker is reported found.
+    with Stubber(ct._client) as st:
+        st.add_response("get_event_data_store", {"Status": "ENABLED"}, {"EventDataStore": arn})
+        bare = aws_lake_store(ct, TRIAL, START, END, {"resources": {"cw-V2-A-001-0": arn}})
+    assert bare.found == set() and not bare.inaccessible and "not confirmed" in bare.notes[0]
 
 
 def test_resource_probes_cannot_write():
@@ -517,17 +524,27 @@ def test_azure_resource_and_blob_probes():
     rid = "/subscriptions/0/resourceGroups/rg/providers/Microsoft.Compute/snapshots/s1"
     calls = []
 
+    contents = {"y=2026/m=12/d=20/h=10/PT1H.json": f'{{"tags": "cwmarker=cw-{TRIAL}-1"}}', "y=2026/m=12/d=20/h=11/PT1H.json": "{}"}
+
     def run(args, allow_write=False):
         calls.append(args)
         if args[0] == "snapshot":
             return json.dumps({"provisioningState": "Succeeded"})
-        return json.dumps([{"name": f"cw-{TRIAL}-1.json", "versionId": "v1", "deleted": False},
-                           {"name": f"cw-{TRIAL}-2.json", "deleted": True}, {"name": "other.json"}])
+        if args[:3] == ["storage", "blob", "download"]:
+            name = args[args.index("--name") + 1]
+            with open(args[args.index("--file") + 1], "w") as f:
+                f.write(contents[name])
+            return "{}"
+        return json.dumps([{"name": "y=2026/m=12/d=20/h=10/PT1H.json", "versionId": "v1", "deleted": False},
+                           {"name": "y=2026/m=12/d=20/h=12/PT1H.json", "deleted": True},
+                           {"name": "y=2026/m=12/d=20/h=11/PT1H.json"}])
 
     r = azure_compute_resources(run, TRIAL, START, END, {"resources": {"cw-S7-A-001-0": rid}})
     assert r.found == {"cw-S7-A-001-0"} and calls[-1][:2] == ["snapshot", "show"]
     b = azure_blob_versions(run, TRIAL, START, END, {"account": "acct", "container": "insights-logs"})
-    assert b.found == {f"cw-{TRIAL}-1"} and b.inaccessible and "vd" in calls[-1]
+    assert b.found == {f"cw-{TRIAL}-1"} and b.inaccessible, "markers are read from blob contents, not names (Codex review)"
+    downloads = [c for c in calls if c[:3] == ["storage", "blob", "download"]]
+    assert len(downloads) == 2 and "--version-id" in downloads[0]
     with pytest.raises(CollectError):
         azure_compute_resources(run, TRIAL, START, END, {"resources": {"m": "/subscriptions/0/x/vaults/v"}})
 

@@ -318,7 +318,9 @@ def aws_lake_store(client, trial: str, start: datetime, end: datetime, params: d
         if status not in LAKE_READABLE:
             continue
         if not params.get("query"):
-            res.found.add(mid)
+            # An enabled store says nothing about whether the trial's markers were ingested: without a query the
+            # marker stays unconfirmed (not found), and the status is kept as an item.
+            res.notes.append(f"{arn}: status {status}; no query, markers not confirmed")
             continue
         store_id = arn.rsplit("/", 1)[-1]
         s, e = (x.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S") for x in (start, end))
@@ -343,7 +345,18 @@ def aws_lake_store(client, trial: str, start: datetime, end: datetime, params: d
         if out.get("QueryStatus") != "FINISHED":
             res.notes.append(f"{arn}: query {out.get('QueryStatus')}")
             continue
-        ids = set(pat.findall(json.dumps(out.get("QueryResultRows", []))))
+        rows = list(out.get("QueryResultRows", []))
+        token, pages = out.get("NextToken"), 1
+        try:
+            while token and pages < int(params.get("max_pages", 100)):
+                nxt = client.get_query_results(QueryId=qid, EventDataStore=arn, NextToken=token)
+                rows += nxt.get("QueryResultRows", [])
+                token, pages = nxt.get("NextToken"), pages + 1
+        except Exception as ex:  # noqa: BLE001
+            res.notes.append(f"{arn}: result page {pages + 1}: {_error_code(ex)}")
+        if token:
+            res.notes.append(f"{arn}: result page cap reached; later pages not read")
+        ids = set(pat.findall(json.dumps(rows)))
         res.found |= ids
         res.items.append({"store": arn, "query": qid, "markers": sorted(ids)})
     return res
@@ -393,11 +406,15 @@ def azure_compute_resources(run, trial: str, start: datetime, end: datetime, par
 
 
 def azure_blob_versions(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
-    """Exported log blobs with versions and soft-deleted blobs (S5 arm C): a current blob or a version is
-    readable (found); a soft-deleted blob exists but needs Undelete, a write, so it is inaccessible."""
+    """Exported log blobs, their versions and soft-deleted blobs (S5 arm C). Marker ids sit inside the exported
+    records, not in the time-partitioned blob names, so every current blob and version under the prefix is
+    downloaded (read-only) and searched. A soft-deleted blob needs Undelete, a write, before it can be read, so
+    any soft-deleted blob under the prefix makes the source inaccessible (its contents cannot be checked)."""
+    import os
+    import tempfile
     pat, res = marker_pattern(trial), ProbeResult(set())
-    args = ["storage", "blob", "list", "--auth-mode", "login", "--account-name", params["account"],
-            "--container-name", params["container"], "--include", "vd", "--num-results", str(params.get("max_blobs", 5000))]
+    base = ["--auth-mode", "login", "--account-name", params["account"], "--container-name", params["container"]]
+    args = ["storage", "blob", "list", *base, "--include", "vd", "--num-results", str(params.get("max_blobs", 5000))]
     if params.get("prefix"):
         args += ["--prefix", params["prefix"]]
     try:
@@ -407,16 +424,36 @@ def azure_blob_versions(run, trial: str, start: datetime, end: datetime, params:
         if "AuthorizationFailed" in str(e) or "AuthorizationPermissionMismatch" in str(e):
             res.inaccessible = True
         return res
-    for b in blobs:
-        ids = set(pat.findall(json.dumps(b.get("name", "")) + json.dumps(b.get("metadata") or {})))
-        if not ids:
-            continue
-        deleted = bool(b.get("deleted"))
-        res.items.append({"name": b.get("name"), "version": b.get("versionId"), "deleted": deleted, "markers": sorted(ids)})
-        if deleted:
+    cap = int(params.get("max_downloads", 2000))
+    for i, b in enumerate(blobs):
+        name, version = b.get("name"), b.get("versionId")
+        if b.get("deleted"):
             res.inaccessible = True
-        else:
-            res.found |= ids
+            res.items.append({"name": name, "version": version, "deleted": True})
+            continue
+        if i >= cap:
+            res.notes.append(f"download cap {cap} reached")
+            break
+        fd, path = tempfile.mkstemp(suffix=".blob")
+        os.close(fd)
+        try:
+            dl = ["storage", "blob", "download", *base, "--name", name, "--file", path]
+            if version:
+                dl += ["--version-id", version]
+            run(dl)
+            with open(path, "rb") as f:
+                body = f.read()
+        except CollectError as e:
+            res.notes.append(f"download {name}@{version or 'current'}: {e}")
+            if "AuthorizationPermissionMismatch" in str(e) or "AuthorizationFailed" in str(e):
+                res.inaccessible = True
+            continue
+        finally:
+            os.unlink(path)
+        ids = set(pat.findall(_text(body)))
+        res.found |= ids
+        res.items.append({"name": name, "version": version, "sha256": hashlib.sha256(body).hexdigest(),
+                          "markers": sorted(ids)})
     return res
 
 

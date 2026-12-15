@@ -248,7 +248,7 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
 
 
 AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"),
-                    ("snapshot", "show"), ("disk", "show"), ("storage", "blob", "list"))
+                    ("snapshot", "show"), ("disk", "show"), ("storage", "blob", "list"), ("storage", "blob", "download"))
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 
