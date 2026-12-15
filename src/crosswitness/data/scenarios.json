@@ -1,5 +1,5 @@
 {
-  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B12 are benign look-alikes. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
+  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B12 are benign look-alikes; H1-H3 are held-out benign look-alikes ('held_out_for'), written without reference to TEDD's signals and reported separately in RQ1. 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
   "aws_cloudtrail_event_type": {
     "_source": "Data: Amazon S3 User Guide, 'Amazon S3 CloudTrail events' ('By default, CloudTrail doesn't log data events'; PutObject, DeleteObject and DeleteObjects are in the AWS::S3::Object data-API table) and CloudTrail User Guide, 'Logging data events' ('By default, trails and event data stores do not log data events'). Management: CloudTrail User Guide, 'Logging management events' ('By default, trails and event data stores log management events and don't include data or Insights events'); KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail' ('CloudTrail logs all AWS KMS operations'); the S3 page lists DeleteBucket and the lifecycle calls among bucket-level actions and says S3 'logs all control plane operations as management events'. All pages read 10 Dec 2026. Classing the CloudTrail, CloudWatch Logs, EC2 and S3 bucket-level operations as management events is our reading of these general statements, not a per-operation table; RQ0 records each event's eventCategory and managementEvent fields to confirm it.",
     "management": [
@@ -677,6 +677,63 @@
         "For every log group the policy selects, the effective retention after the change (the longest applicable account policy, else the group's own setting) is at least the effective retention before it and at least the organisation's minimum – checked on DescribeLogGroups/DescribeAccountPolicies before and after, or on the change's dryRun result reporting zero groups with a shorter retention",
         "A deleted policy is covered by another policy with an equal or longer period over the same log-group prefixes",
         "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "H1",
+      "kind": "benign",
+      "provider": "aws",
+      "held_out_for": [
+        "S6"
+      ],
+      "title": "Held-out: a human administrator deletes, in the console and with no change record, a manual EBS snapshot taken for an incident that is closed; the volume no longer exists, so no newer snapshot of it exists",
+      "operations": [
+        "ec2.amazonaws.com:DeleteSnapshot"
+      ],
+      "distinguishing_features": [
+        "Benign by the organisation's own record (the incident ticket closed and the snapshot past its documented keep date), not by any configuration TEDD reads; the actor is a person, not the backup service, and no newer snapshot of the volume exists, so neither backup_service_newer_snapshot nor iac_role_with_change_record applies"
+      ],
+      "notes": [
+        "Held-out look-alike (queue task 72): written from operators' routine cleanup, not from TEDD's signals, and never used to write or tune a signal. RQ1 reports it separately from B1-B12."
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "H2",
+      "kind": "benign",
+      "provider": "azure",
+      "held_out_for": [
+        "S3"
+      ],
+      "title": "Held-out: diagnostic-setting migration whose new destination lags – a new setting to a new workspace is created minutes before the old one is deleted, but the new workspace's first records arrive more than 15 minutes after the old workspace's last",
+      "operations": [
+        "Microsoft.Insights/diagnosticSettings/delete"
+      ],
+      "distinguishing_features": [
+        "A replacement setting with the same categories existed before the deletion and every record later arrives in it; the gap is ingestion latency, which Azure Monitor documents as variable, so sink_matches() fails on its 15-minute gap rule although nothing is lost"
+      ],
+      "notes": [
+        "Held-out look-alike (queue task 72): built to sit just outside matching_replacement_sink, which B2 was written to satisfy. RQ1 reports it separately from B1-B12."
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "H3",
+      "kind": "benign",
+      "provider": "aws",
+      "held_out_for": [
+        "S4"
+      ],
+      "title": "Held-out: a FinOps role outside the deployment pipeline lowers a CloudWatch Logs group's retention from never-expire to the organisation's documented minimum with the CLI, with no change record",
+      "operations": [
+        "logs.amazonaws.com:PutRetentionPolicy"
+      ],
+      "distinguishing_features": [
+        "The new retention equals the organisation minimum, so retention_not_reduced() holds only if the detector is given that minimum; the actor is not the pipeline role and there is no change record, so iac_role_with_change_record does not apply"
+      ],
+      "notes": [
+        "Held-out look-alike (queue task 72): a cost-driven change by a different team. RQ1 reports it separately from B1-B12, and once with and once without the organisation minimum given to TEDD."
       ],
       "lookalikes": []
     }

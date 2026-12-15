@@ -77,3 +77,32 @@ def test_marker_stream_planted_faults(mutate):
     az = _text("azure")
     bad = mutate(az)
     assert bad != az and marker_stream_problems(bad) != []
+
+
+LZ = ["aws-lz", "azure-lz"]
+
+
+@pytest.mark.parametrize("d", LZ)
+def test_landing_zone_is_validate_only_and_guarded(d):
+    """Task 69: κ_LZ configurations follow the same rules as the baselines and are validated in CI."""
+    t = _text(d)
+    assert "VALIDATE ONLY" in t and 'resource "terraform_data" "isolation_guard"' in t
+    assert t.count("precondition") >= 2, "both accounts or subscriptions must be allow-listed and must differ"
+    assert 'backend "' not in t and not re.search(r"(?i)(secret|password)\s*=\s*\"[^\"]+\"", t)
+    ci = (INFRA.parent / ".github/workflows/ci.yml").read_text()
+    assert f"infra/{d}" in ci
+
+
+def test_aws_landing_zone_is_an_org_trail_into_another_account():
+    t = _text("aws-lz")
+    assert re.search(r"is_organization_trail\s*=\s*true", t) and re.search(r"enable_log_file_validation\s*=\s*true", t)
+    assert 'alias  = "archive"' in t and "provider      = aws.archive" in t, "the archive bucket lives in the log-archive account"
+    assert '"aws:PrincipalAccount"' in t and '"s3:DeleteObjectVersion"' in t, "workload principals cannot delete archived files"
+
+
+def test_azure_landing_zone_enforces_activity_log_routing_by_policy():
+    t = _text("azure-lz")
+    assert "2465583e-4e78-4c15-b6be-a36cbc7c8b0f" in t, "built-in 'Configure Azure Activity logs to stream to specified Log Analytics workspace'"
+    assert 'alias = "archive"' in t and "azurerm_subscription_policy_remediation" in t
+    roles = set(re.findall(r'role_definition_name\s*=\s*"([^"]+)"', t))
+    assert roles == {"Monitoring Contributor", "Log Analytics Contributor"}, "the two roles the policy definition lists"

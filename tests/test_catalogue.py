@@ -157,9 +157,9 @@ def test_every_attack_has_confusable_benign_lookalike(cat):
 
 def test_lookup_returns_attack_and_lookalike(cat):
     ids = {s.id for s in scenarios_for("aws", "ec2.amazonaws.com:DeleteSnapshot", cat)}
-    assert ids == {"S6", "B4"}
+    assert ids == {"S6", "B4", "H1"}
     ids = {s.id for s in scenarios_for("azure", "microsoft.insights/diagnosticsettings/DELETE", cat)}
-    assert ids == {"S3", "B2"}
+    assert ids == {"S3", "B2", "H2"}
 
 
 @pytest.mark.parametrize("op, expected", [
@@ -267,7 +267,8 @@ def _doc(cat):
          "evidence_at_risk": list(s.evidence_at_risk),
          "distinguishing_features": list(s.distinguishing_features),
          "variant_of": list(s.variant_of), "notes": list(s.notes),
-         "documented_wait": [dataclasses.asdict(w) for w in s.documented_wait]} for s in cat.values()]}
+         "documented_wait": [dataclasses.asdict(w) for w in s.documented_wait],
+         "held_out_for": list(s.held_out_for)} for s in cat.values()]}
 
 
 def _wait(d, sid, arm):
@@ -327,3 +328,26 @@ def test_v7_is_the_account_retention_policy_variant(cat):
     assert (waits["B"].kind, waits["B"].hours) == ("typical", 96)
     assert (waits["C"].kind, waits["C"].hours, waits["C"].basis) == ("unbounded", None, "implied")
     assert any("logs:PutAccountPolicy" in n and "logs:DeleteAccountPolicy" in n for n in v7.notes)
+
+
+def test_held_out_lookalikes(cat):
+    """Task 72: H1-H3 are benign, held out for an attack they share an operation with, and listed in no
+    attack's 'lookalikes' (whose features TEDD's signals use)."""
+    held = sorted(s.id for s in cat.values() if s.is_held_out)
+    assert held == ["H1", "H2", "H3"]
+    for h in held:
+        assert cat[h].kind == "benign" and all(cat[a].kind == "attack" for a in cat[h].held_out_for)
+    assert not any(lk in held for s in cat.values() for lk in s.lookalikes)
+
+
+@pytest.mark.parametrize("mutate, msg", [
+    (lambda d: _sc(d, "H1").update({"held_out_for": ["B4"]}), "not an attack"),
+    (lambda d: _sc(d, "H1").update({"held_out_for": ["S3"]}), "shares no operation"),
+    (lambda d: _sc(d, "S6").update({"lookalikes": ["B4", "H1"]}), "held-out look-alike may not be listed"),
+    (lambda d: _sc(d, "S6").update({"held_out_for": ["S4"]}), "only a benign scenario"),
+])
+def test_invalid_held_out_entries_rejected(cat, mutate, msg):
+    d = _doc(cat)
+    mutate(d)
+    with pytest.raises(CatalogueError, match=msg):
+        parse(d)

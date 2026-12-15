@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        dir: [infra/aws, infra/azure]
+        dir: [infra/aws, infra/azure, infra/aws-lz, infra/azure-lz]
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3

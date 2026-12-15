@@ -77,3 +77,51 @@ def test_vault_copy_only_counts_before_deadline(synth):
     from datetime import timedelta
     late = E.preserved(g, run, t + timedelta(days=30), 10, meta)
     assert early and not late
+
+
+def test_held_out_lookalikes_are_reported_apart(synth):
+    """Task 72: RQ1 reports derived (B1-B12) and held-out (H1-H3) look-alike runs separately."""
+    meta, g, runs = E.load_results(synth)
+    res = E.evaluate(meta, g, runs)
+    held = sum(1 for r in runs if r.get("held_out"))
+    derived = sum(1 for r in runs if r["label"] == "benign" and not r.get("held_out"))
+    assert held == 3 * 3 and derived == 12 * 3
+    for row in res["detection"]:
+        assert row["heldout_runs"] == held and row["benign_runs"] == derived
+    assert all("copy_cost_heldout" in r for r in res["ecal"])
+
+
+def _run(markers):
+    from datetime import datetime, timezone
+    from crosswitness.schema import CloudEvent
+    ev = CloudEvent(provider="aws", operation="logs.amazonaws.com:DeleteLogGroup",
+                    timestamp=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc), actor="a", resource="r",
+                    outcome="success", attributes={})
+    return {"event": ev, "markers": markers}
+
+
+def test_replication_keeps_only_markers_copied_between_write_and_deadline():
+    """Task 69: continuous replication keeps a marker iff a scheduled copy starts after the marker was
+    written and finishes before its deadline; copies made before the event count from t0."""
+    meta = {"copy_duration_s": 30.0}
+    old = {"id": "old", "source": "s", "lost": True, "deadline_s": 0, "age_s": 7200}
+    fresh = {"id": "fresh", "source": "s", "lost": True, "deadline_s": 0, "age_s": 60}
+    slow = {"id": "slow", "source": "s", "lost": True, "deadline_s": 3600, "age_s": 60}
+    kept = {"id": "kept", "source": "s", "lost": False, "deadline_s": None, "age_s": 60}
+    r = _run([old, fresh, slow, kept])
+    v = E.replicated(r, 3600, 600, meta)          # last copy 10 min before the event
+    assert set(v) == {"old", "slow", "kept"}       # 'fresh' was written after the last copy and lost at once
+    assert all(t >= r["event"].timestamp for t in v.values())
+    assert set(E.replicated(r, 86400, 43200, meta)) == {"kept"}   # last copy 12 h before, next 12 h after: only the unlost marker survives
+    with pytest.raises(E.EvalError):
+        E.replicated(r, 0, 0, meta)
+
+
+def test_replication_table_is_reported(synth):
+    meta, g, runs = E.load_results(synth)
+    rows = E.evaluate(meta, g, runs)["replication"]
+    rep = [x for x in rows if x["defence"].startswith("continuous replication")]
+    assert [x["copy_cost_per_day"] for x in rep] == sorted((x["copy_cost_per_day"] for x in rep), reverse=True)
+    covs = [x["coverage"] for x in rep]
+    assert covs == sorted(covs, reverse=True), "a shorter interval never keeps less (same phases)"
+    assert rows[-1]["defence"] == "TEDD+VEPA"

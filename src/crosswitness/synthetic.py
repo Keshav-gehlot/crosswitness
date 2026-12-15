@@ -97,6 +97,7 @@ class Run:
     """One SYNTHETIC scenario run: the event, its context, the label and the ground-truth markers."""
     scenario: str
     label: str                     # "attack" | "benign"
+    held_out: bool                 # a held-out benign look-alike (task 72), reported separately
     event: CloudEvent
     config: str
     signals: tuple[str, ...]
@@ -114,6 +115,8 @@ _SIGNALS_FOR_BENIGN = {
     "B10": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B11": ["policy_not_on_channel", "iac_role_with_change_record"],
     "B12": ["account_retention_shortens_none", "iac_role_with_change_record"],
+    # Held-out look-alikes (task 72): only the signals that would genuinely be observed on such a change.
+    "H1": [], "H2": [], "H3": ["retention_not_reduced"],
 }
 
 
@@ -145,5 +148,5 @@ def synthetic_runs(runs_per_scenario: int = 10, markers_per_source: int = 5, see
                             actor=f"synthetic-actor-{sid}", resource=f"synthetic-resource-{sid}-{i}",
                             outcome="success", attributes={"userAgent": ua, "synthetic": True})
             markers = {src: tuple(f"{sid}-{i}-{src}-m{k}" for k in range(markers_per_source))}
-            out.append(Run(sid, sc.kind, ev, CONFIG, tuple(sig), markers, ua))
+            out.append(Run(sid, sc.kind, sc.is_held_out, ev, CONFIG, tuple(sig), markers, ua))
     return out

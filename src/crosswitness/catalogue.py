@@ -116,6 +116,13 @@ class Scenario:
     variant_of: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     documented_wait: tuple[DocumentedWait, ...] = ()
+    held_out_for: tuple[str, ...] = ()
+
+    @property
+    def is_held_out(self) -> bool:
+        """A held-out benign look-alike (queue task 72): written without reference to TEDD's signals, never
+        used to write or tune one, and reported separately in RQ1."""
+        return bool(self.held_out_for)
 
     @property
     def is_core_attack(self) -> bool:
@@ -149,6 +156,7 @@ def parse(doc: dict) -> dict[str, Scenario]:
                 variant_of=tuple(raw.get("variant_of", [])),
                 notes=tuple(raw.get("notes", [])),
                 documented_wait=_parse_waits(raw.get("id", "?"), raw.get("documented_wait", [])),
+                held_out_for=tuple(raw.get("held_out_for", [])),
             )
         except KeyError as e:
             raise CatalogueError(f"scenario missing field {e}") from None
@@ -173,10 +181,19 @@ def parse(doc: dict) -> dict[str, Scenario]:
             raise CatalogueError(f"{sc.id}: only an attack scenario records documented_wait (look-alikes follow their attack)")
         if sc.variant_of and sc.kind != "attack":
             raise CatalogueError(f"{sc.id}: only an attack scenario can be a variant_of another")
+        if sc.held_out_for and sc.kind != "benign":
+            raise CatalogueError(f"{sc.id}: only a benign scenario can be held out")
         if sc.id in sc.variant_of:
             raise CatalogueError(f"{sc.id}: a scenario cannot be a variant_of itself")
         out[sc.id] = sc
     for sc in out.values():
+        for atk in sc.held_out_for:
+            if atk not in out or out[atk].kind != "attack":
+                raise CatalogueError(f"{sc.id}: held_out_for {atk} is not an attack scenario in the catalogue")
+            if not {o.lower() for o in sc.operations} & {o.lower() for o in out[atk].operations}:
+                raise CatalogueError(f"{sc.id}: shares no operation with {atk}, so it cannot be confused with it")
+        if sc.kind == "attack" and any(out.get(lk) is not None and out[lk].is_held_out for lk in sc.lookalikes):
+            raise CatalogueError(f"{sc.id}: a held-out look-alike may not be listed in 'lookalikes', whose features TEDD's signals use")
         for core in sc.variant_of:
             if core not in out or not out[core].is_core_attack:
                 raise CatalogueError(f"{sc.id}: variant_of {core} is not a core attack scenario in the catalogue")

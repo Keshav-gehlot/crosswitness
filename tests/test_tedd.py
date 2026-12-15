@@ -29,7 +29,7 @@ def test_rule_set_is_valid_and_covers_every_lookalike():
     rules = T.load_rules(cat)
     assert rules.version.startswith("TEDD-v1")
     covered = {lk for s in rules.signals.values() for lk in s.lookalikes}
-    assert covered == {sid for sid, s in cat.items() if s.kind == "benign"}
+    assert covered == {sid for sid, s in cat.items() if s.kind == "benign" and not s.is_held_out}
     # every look-alike's signals apply to at least one of its own operations
     for s in rules.signals.values():
         for lk in s.lookalikes:
@@ -151,3 +151,13 @@ def test_account_retention_shortens_none():
     assert not account_retention_shortens_none(groups, base, [{"days": 30, "prefixes": ["/cw/"]}])  # arm B
     assert not account_retention_shortens_none({"/cw/v7": 30}, base, [])                 # arm C, masked own retention
     assert account_retention_shortens_none({"/cw/v7": 30}, base, [], org_minimum_days=30)
+
+
+def test_no_signal_may_name_a_held_out_lookalike():
+    import copy
+    cat = load()
+    doc = json.loads(resources.files("crosswitness").joinpath("data/tedd_rules.json").read_text())
+    bad = copy.deepcopy(doc)
+    bad["signals"][1]["lookalikes"].append("H3")
+    with pytest.raises(T.TEDDError, match="held-out"):
+        T.parse_rules(bad, cat)

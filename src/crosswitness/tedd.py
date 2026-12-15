@@ -79,6 +79,8 @@ def parse_rules(doc: dict, catalogue: dict[str, Scenario] | None = None) -> Rule
             for lk in s.lookalikes:
                 if lk not in catalogue or catalogue[lk].kind != "benign":
                     raise TEDDError(f"{s.id}: {lk} is not a benign look-alike in the catalogue")
+                if catalogue[lk].is_held_out:
+                    raise TEDDError(f"{s.id}: {lk} is a held-out look-alike; no signal may be written from it (task 72)")
             for o in s.operations:
                 if o != "*" and operation_key(provider_of(o), o) not in known:
                     raise TEDDError(f"{s.id}: {o} is not a catalogue operation")
