@@ -1,5 +1,5 @@
 {
-  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V7 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy) and name it in 'variant_of'; B1-B12 are benign look-alikes designed from distinguishing features, and B13-B15 are held-out benign runs not derived from TEDD's signals (task 72). 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
+  "_note": "Scenario catalogue for RQ0. Core attacks are S1-S8; evasive variants V1-V11 reach a core scenario's effect through less-watched operations (V1-V3: CloudTrail Lake; V4: the trail's KMS key; V5: the trail's log bucket; V6: the resource policy of a CloudTrail Lake integration channel; V7: a CloudWatch Logs account-level retention policy; V8: AWS Backup recovery-point lifecycle; V9: Azure Log Analytics workspace purge; V10: AWS Config historical CI retention; V11: a locked EBS Recycle Bin retention rule) and name it in 'variant_of'; B1-B12 and B16-B19 are benign look-alikes designed from distinguishing features, and B13-B15 are held-out benign runs not derived from TEDD's signals (task 72). 'evidence_at_risk' entries are HYPOTHESES to be measured in isolated test accounts, or statements taken from the provider's API reference and marked as such; nothing here is a measured result. AWS operations are '<eventSource>:<eventName>' as CloudTrail records them; Azure operations are Activity Log operationName values. AWS API names are cross-checked against botocore in tests; Azure names still need checking against Azure Resource Provider operations docs. 'aws_cloudtrail_event_type' says whether CloudTrail records each AWS operation as a management event (logged by default) or a data event (not logged by default).",
   "aws_cloudtrail_event_type": {
     "_source": "Data: Amazon S3 User Guide, 'Amazon S3 CloudTrail events' ('By default, CloudTrail doesn't log data events'; PutObject, DeleteObject and DeleteObjects are in the AWS::S3::Object data-API table) and CloudTrail User Guide, 'Logging data events' ('By default, trails and event data stores do not log data events'). Management: CloudTrail User Guide, 'Logging management events' ('By default, trails and event data stores log management events and don't include data or Insights events'); KMS Developer Guide, 'Logging AWS KMS API calls with AWS CloudTrail' ('CloudTrail logs all AWS KMS operations'); the S3 page lists DeleteBucket and the lifecycle calls among bucket-level actions and says S3 'logs all control plane operations as management events'. All pages read 10 Dec 2026. Classing the CloudTrail, CloudWatch Logs, EC2 and S3 bucket-level operations as management events is our reading of these general statements, not a per-operation table; RQ0 records each event's eventCategory and managementEvent fields to confirm it.",
     "management": [
@@ -27,7 +27,10 @@
       "logs.amazonaws.com:PutAccountPolicy",
       "logs.amazonaws.com:DeleteAccountPolicy",
       "backup.amazonaws.com:UpdateRecoveryPointLifecycle",
-      "config.amazonaws.com:PutRetentionConfiguration"
+      "config.amazonaws.com:PutRetentionConfiguration",
+      "rbin.amazonaws.com:UnlockRule",
+      "rbin.amazonaws.com:DeleteRule",
+      "rbin.amazonaws.com:UpdateRule"
     ],
     "data": [
       "s3.amazonaws.com:PutObject",
@@ -851,6 +854,52 @@
       "lookalikes": []
     },
     {
+      "id": "V11",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S6"
+      ],
+      "title": "Locked EBS Recycle Bin retention rule unlocked, then deleted or shortened once the unlock delay passes",
+      "operations": [
+        "rbin.amazonaws.com:UnlockRule",
+        "rbin.amazonaws.com:DeleteRule",
+        "rbin.amazonaws.com:UpdateRule"
+      ],
+      "evidence_at_risk": [
+        "Blocks referenced only by EBS snapshots deleted after the rule is deleted (arm A) or shortened to 1 day (arm B) once the rule's unlock delay expires; Recycle Bin states 'The unlock delay period must be 7 to 30 days' and 'You can't bypass the unlock delay period', so snapshots stay protected through the delay (documented positive read-only window; task 87)"
+      ],
+      "lookalikes": [
+        "B19"
+      ],
+      "notes": [
+        "UnlockRule, DeleteRule and UpdateRule are CloudTrail management events on a locked Region-level EBS_SNAPSHOT retention rule; snapshots already sent to the Recycle Bin before DeleteRule continue to be retained for the rule's retention period (Recycle Bin lock, unlock and delete-rule docs, read 15 Dec 2026).",
+        "Isolation constraint: only Region-level rules without exclusion tags can be locked, so a locked rule retains every deleted EBS snapshot in its Region; V11/B19 trials cannot share a Region with another V11, B19, S6 or B4 trial."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "fixed",
+          "hours": 168,
+          "what": "Unlock delay period must be 7 to 30 days and cannot be bypassed; a locked rule cannot be modified or deleted until the delay expires.",
+          "source": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-unlock.html",
+          "read_on": "2026-12-15",
+          "access": "read-directly",
+          "basis": "stated"
+        },
+        {
+          "arm": "B",
+          "kind": "fixed",
+          "hours": 192,
+          "what": "7-day unlock delay (168 h) before RetentionPeriod can be shortened to 1 day (24 h in the Recycle Bin before permanent deletion).",
+          "source": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-lock.html",
+          "read_on": "2026-12-15",
+          "access": "read-directly",
+          "basis": "stated"
+        }
+      ]
+    },
+    {
       "id": "B18",
       "kind": "benign",
       "provider": "aws",
@@ -860,6 +909,24 @@
       ],
       "distinguishing_features": [
         "The new RetentionPeriodInDays is at least the existing retention configuration or the organisation's minimum",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "B19",
+      "kind": "benign",
+      "provider": "aws",
+      "title": "Planned change to a locked Recycle Bin retention rule: unlocked to lengthen retention or replace with an equal or longer locked rule",
+      "operations": [
+        "rbin.amazonaws.com:UnlockRule",
+        "rbin.amazonaws.com:DeleteRule",
+        "rbin.amazonaws.com:UpdateRule"
+      ],
+      "distinguishing_features": [
+        "Another locked Region-level rule for the same resource type, with an equal or longer retention period, exists before the old rule is deleted (ListRules / GetRule)",
+        "An UpdateRule after the delay keeps or lengthens RetentionPeriod and is followed by LockRule",
+        "No DeleteSnapshot of the snapshots the rule protected between the end of the delay and the re-lock or replacement",
         "Change made by an infrastructure-as-code pipeline role under a change record"
       ],
       "lookalikes": []

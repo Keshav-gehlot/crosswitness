@@ -68,6 +68,9 @@ _SOURCE = {
     "UpdateRecoveryPointLifecycle": ("aws:backup:recovery-point", 0.7, 4 * 3600),
     "workspaces/purge/action": ("azure:log-analytics:workspace", 0.7, 6 * 3600),
     "PutRetentionConfiguration": ("aws:config:history", 0.6, 12 * 3600),
+    "UnlockRule": ("aws:ebs:snapshot", 0.7, 7 * 24 * 3600),
+    "DeleteRule": ("aws:ebs:snapshot", 0.5, 7 * 24 * 3600),
+    "UpdateRule": ("aws:ebs:snapshot", 0.5, 7 * 24 * 3600),
 }
 _WITNESS = [("aws:cloudtrail:trail", "aws:cloudtrail:org-trail"),
             ("aws:s3:trail-bucket", "aws:cloudtrail:org-trail"),
@@ -126,6 +129,7 @@ _SIGNALS_FOR_BENIGN = {
     "B16": ["retention_not_reduced", "iac_role_with_change_record"],
     "B17": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B18": ["retention_not_reduced", "iac_role_with_change_record"],
+    "B19": ["retention_not_reduced", "iac_role_with_change_record"],
     # held-out benign runs (task 72): signals appear only by chance, as they would in practice
     "B13": [], "B14": [], "B15": ["retention_not_reduced"],
 }

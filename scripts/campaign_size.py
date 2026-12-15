@@ -7,7 +7,7 @@ fixed on 14 Dec 2026 (docs/paper/EXPERIMENT_PLAN.md):
 * n = 12 when it is longer (Keshav, 14 Dec 2026),
 * S8 is a fixed-outcome control with n = 3, and so is its look-alike B5 (internal review #1, task 83),
 * one control run after every three trials, at least three per cell (PROTOCOL P5),
-* S5 arm B runs under kappa_0 and kappa_LZ; every other arm under one configuration,
+* single-subscription baseline kappa_0 is the primary configuration (kappa_LZ deferred pending a second Azure archive subscription and AWS Organization log-archive account, 16 Dec 2026 amendment),
 * the CloudTrail Lake arms (V1-V3, V6) and their look-alikes (B6-B8, B11) are excluded: accounts created after 31 May 2026 cannot use
   Lake (task 62).
 
@@ -29,7 +29,7 @@ UNIT_DAYS = {"d": 1.0, "h": 1 / 24, "min": 1 / 1440}
 EXCLUDED = {"V1", "V2", "V3", "V6", "B6", "B7", "B8", "B11"}  # Lake arms and their look-alikes
 AS_OTHER = re.compile(r"## Timing points\s+As ([SVB]\d+)\b")
 FIXED_N = {"S8": 3, "B5": 3}  # B5 is S8's look-alike and runs as many trials (P6)
-TWO_CONFIGS = {("S5", "B")}
+TWO_CONFIGS: set[tuple[str, str]] = set()
 
 
 def trials_for(scenario: str, horizon_days: float) -> int:

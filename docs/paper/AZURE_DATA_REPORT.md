@@ -1,6 +1,7 @@
 # CROSSWITNESS Azure data report
 
-**Collection date:** 15 December 2026 (UTC)  
+**Collection date:** 15 December 2026 (UTC); constraints re-verified and partially resolved 16 December 2026 (UTC)
+
 **Scope:** Azure infrastructure inventory and currently available audit data. This is not an RQ0 campaign result.
 
 ## Summary
@@ -9,7 +10,16 @@ The Azure baseline is deployed in one enabled subscription. It has a Log Analyti
 
 This collection found 96 `AzureActivity` rows in the workspace over the preceding seven days, with timestamps from 2026-12-15 10:14:51Z through 11:27:42Z. The rows are setup and inspection activity, not S3 trial markers or a diagnostic-setting deletion. The `StorageBlobLogs` query returned zero rows. No marker writes or scenario operation were run, so the data does not measure lost sets, recovery windows, survivor sets, alerts, evidence coverage, or cost per benign alert.
 
-The complete Azure setup for the paper is not ready. The active subscription is a Free Trial subscription, only one subscription is accessible, the defender roles are assigned to the same user who is Owner, there is no subscription-level budget returned by the CLI query, and the experiment plan remains a draft. The second archive subscription required for `κ_LZ` is unavailable. AWS account details are still absent. The study's planned 2,974 runs across 71 cells therefore have not been collected.
+On 16 December 2026, three technical constraints from the 15 December report were resolved in code and live infrastructure, and the landing-zone design was amended for single-subscription reality:
+
+- **Separate Owner/Reader principals (resolved):** Created Entra ID application and service principal `crosswitness-defender-reader` (app ID `306f6448-8e96-4cbf-9695-bbcc52acc648`, object ID `c86d96ba-7bc2-41d8-8661-58be0d66ab03`, no secret stored in git) and re-applied `infra/azure`. Live `az role assignment list` confirms Keshav's user principal holds only `Owner`, while `crosswitness-defender-reader` holds `Reader`, `cw-snapshot-sas-reader`, `Log Analytics Reader`, and `Storage Blob Data Reader`.
+- **Terraform `Dedicated` diagnostic-setting drift (resolved):** Azure Monitor stores Storage blob logs in `StorageBlobLogs` natively and returns `logAnalyticsDestinationType: null` on GET (confirmed via `az rest`). Added `lifecycle { ignore_changes = [log_analytics_destination_type] }` in `infra/azure/markers.tf`; live `terraform plan -detailed-exitcode` now returns `No changes` (exit 0). Resource-specific ingestion of a marker blob still awaits the first P2 test write.
+- **Native Activity Log vs workspace discrepancy (diagnosed/resolved):** `az monitor activity-log list --start-time 2026-12-08...` without `--end-time` defaults to `--offset 6h`, querying only `2026-12-08T00:00Z..06:00Z` before deployment. Querying with explicit `--start-time 2026-12-15T00:00:00Z --end-time 2026-12-16T23:59:59Z` (matching `probes.py:azure_activity_log`) returned **397** native Activity Log events; `docs/runbooks/S3.md` was also updated to require `--end-time`.
+- **`κ_LZ` second archive subscription (design amended):** Because only one subscription is accessible, `docs/paper/EXPERIMENT_PLAN.md`, `scripts/campaign_size.py`, and the manuscript defer `κ_LZ` as an optional landing-zone extension until a second Azure archive subscription and AWS Organization log-archive account are provisioned; primary campaign plans run under `κ_0` (84 cells, 3,542 runs, 9,553 trial-days across S1–S8 and V4–V11 excluding Lake).
+- **Remaining person/host gates:**
+  1. **Isolated non–Free-Trial subscription:** Subscription `0530` remains `FreeTrial_2014-09-01` under Individual MCA billing profile `HU6E-62Z7-BG7-PGB` with `spendingLimit = On` (`az consumption budget list` = `[]`). Upgrading to Pay-As-You-Go and removing `spending_limit = On` requires billing authorization in the Azure Portal.
+  2. **Windows time sync (`w32tm`):** Service `w32time` is `Running`, `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly` measured a `+0.898s..+0.903s` offset, and `w32tm /query /status` reports `Leap Indicator: 3(not synchronized)` because `w32tm /resync` requires an elevated Administrator shell (`0x80070005 Access is denied` in a non-elevated shell).
+  3. **AWS test account & pre-registration freeze:** AWS account details, written legal/ethics record, and freeze commit are still pending.
 
 ## Deployed Azure baseline
 
@@ -44,15 +54,15 @@ The raw workspace query saved only selected audit columns (`TimeGenerated`, oper
 
 The experiment plan (`docs/paper/EXPERIMENT_PLAN.md`) is explicitly marked **DRAFT, NOT YET PRE-REGISTERED**. It still needs the freeze date and commit, session spend cap and stop rule, final detector threshold and copy-cost weights, and a written legal/guide record. `docs/paper/LEGAL_NOTES.md` §3 asks Keshav to get written confirmation from SRMIST legal or the guide. `docs/ethics/README.md` says the exemption request and Form A are drafts and nothing has been submitted; it proposes asking for written confirmation that full review is not required.
 
-The design has already fixed the shared preservation budget at 8 copy units per 24-hour window. That is a design parameter, not a measured Azure cost or campaign result. The plan counts 71 arm-configuration cells and 2,974 runs including controls; the results directory required for the paper does not exist yet.
+The design has already fixed the shared preservation budget at 8 copy units per 24-hour window. That is a design parameter, not a measured Azure cost or campaign result. The amended single-subscription (`κ_0` primary) plan counts 84 arm-configuration cells and 3,542 runs including controls (`scripts/campaign_size.py`, excluding Lake V1–V3/V6 and deferring `κ_LZ` until multi-subscription archive access is provisioned); the results directory required for the paper does not exist yet.
 
-Azure is only partially provisioned for the paper's full design:
+Azure status after the 16 December 2026 remediation:
 
-1. `κ_LZ` needs a separate allow-listed archive subscription and workspace. `az account list --all` returned only the active subscription.
-2. Protocol P1 requires distinct operator, read-only reader, and vault-writer identities. Azure RBAC currently shows Owner and Reader assignments for the same user principal; the CLI reports no separate identities.
-3. A session budget cap is not set. The Free Trial spending limit is on, but it is not the protocol's campaign-specific budget and stop rule. Microsoft explains that spending-limit behavior depends on the subscription offer and credit; the billing scope was not inspected.
-4. The native Activity Log query and the workspace copy disagree, and dedicated-table routing has not been validated with a marker write.
-5. No AWS test account is configured, so the cross-cloud RQ0/RQ1/RQ2/RQ3 results cannot be collected from the current Azure access alone.
+1. **`κ_LZ` second archive subscription:** `az account list --all` returned only subscription `0530`; `κ_LZ` is deferred in `EXPERIMENT_PLAN.md` and `scripts/campaign_size.py` (`TWO_CONFIGS = set()`) so single-subscription `κ_0` runs are not blocked on a second subscription. `infra/azure/landing_zone.tf` stays ready with `landing_zone_enabled = false`.
+2. **Owner vs Reader principals (resolved):** Entra ID service principal `crosswitness-defender-reader` (`306f6448-8e96-4cbf-9695-bbcc52acc648`, object ID `c86d96ba-7bc2-41d8-8661-58be0d66ab03`) now holds all four defender read roles (`Reader`, `cw-snapshot-sas-reader`, `Log Analytics Reader`, `Storage Blob Data Reader`), while Keshav's user principal holds only `Owner` (`az role assignment list` verified). A dedicated operator/vault-writer separation and a runtime credential for the SP are configured only at trial start (no secret committed).
+3. **Free Trial / budget cap (open billing gate):** Subscription `0530` remains `FreeTrial_2014-09-01` (`spendingLimit = On`) under Individual MCA billing profile `HU6E-62Z7-BG7-PGB` (`az consumption budget list` = `[]`). Upgrading to Pay-As-You-Go and removing `spendingLimit = On` requires Keshav's interactive billing action in the Azure Portal before P8 campaign runs.
+4. **Native Activity Log & `Dedicated` drift (resolved/diagnosed):** Passing explicit `--start-time` and `--end-time` (avoiding Azure CLI's `--offset 6h` default) returned **397** native Activity Log events; `infra/azure/markers.tf` now ignores API-echoed `null` drift on `log_analytics_destination_type` (`terraform plan -detailed-exitcode` exits `0`). Dedicated `StorageBlobLogs` ingestion still awaits a P2 marker blob test write.
+5. **`w32tm` & AWS account (open host/account gates):** `w32time` is running with `+0.898s..+0.903s` measured offset against `time.windows.com`, awaiting an elevated Administrator `w32tm /resync /force` (`0x80070005 Access is denied` non-elevated); AWS isolated test account setup is still pending.
 
 No subscription diagnostic setting was deleted. The subscription setting `cw-activity-to-law` remains enabled. The project runbook requires isolated test accounts, a frozen plan, custody setup, clock verification, and the P8 spend stop condition before a trial. Results must stay labelled not measured until the campaign has produced and verified its source records.
 

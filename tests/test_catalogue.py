@@ -46,9 +46,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v10_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v11_and_point_at_core_attacks(cat):
     variants = sorted((s.id for s in cat.values() if s.is_evasive_variant), key=lambda x: int(x[1:]))
-    assert variants == [f"V{i}" for i in range(1, 11)]
+    assert variants == [f"V{i}" for i in range(1, 12)]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -181,6 +181,9 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("logs.amazonaws.com:DeleteAccountPolicy", {"V7", "B12"}),
     ("backup.amazonaws.com:UpdateRecoveryPointLifecycle", {"V8", "B16"}),
     ("config.amazonaws.com:PutRetentionConfiguration", {"V10", "B18"}),
+    ("rbin.amazonaws.com:UnlockRule", {"V11", "B19"}),
+    ("rbin.amazonaws.com:DeleteRule", {"V11", "B19"}),
+    ("rbin.amazonaws.com:UpdateRule", {"V11", "B19"}),
 ])
 def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected
@@ -195,6 +198,20 @@ def test_v7_is_the_account_level_retention_policy_variant(cat):
     (w,) = v7.documented_wait
     assert (w.arm, w.kind, w.hours, w.basis) == ("A", "typical", 96, "implied")
     assert any("dryRun" in f or "dry run" in f for f in b12.distinguishing_features)
+
+
+def test_v11_is_the_locked_recycle_bin_rule_variant(cat):
+    """Task 87 / PR #2 integration: V11's unlock delay gives a read-only defender a fixed 168 h window."""
+    v11, b19 = cat["V11"], cat["B19"]
+    assert v11.variant_of == ("S6",) and v11.lookalikes == ("B19",) and b19.kind == "benign"
+    assert set(v11.operations) == set(b19.operations) == {
+        "rbin.amazonaws.com:UnlockRule", "rbin.amazonaws.com:DeleteRule", "rbin.amazonaws.com:UpdateRule"}
+    assert "ec2.amazonaws.com:DeleteSnapshot" not in v11.operations
+    waits = {w.arm: w for w in v11.documented_wait}
+    assert (waits["A"].kind, waits["A"].hours, waits["A"].basis) == ("fixed", 168, "stated")
+    assert (waits["B"].kind, waits["B"].hours) == ("fixed", 192)
+    assert any("cannot share a Region" in n for n in v11.notes)
+    assert all(logged_by_default(o) for o in v11.operations)
 
 
 def test_v4_and_v5_reach_the_effects_of_s2_and_s4(cat):

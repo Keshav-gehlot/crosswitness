@@ -383,6 +383,12 @@ data "aws_iam_policy_document" "reader_decrypt" {
     resources = ["arn:${data.aws_partition.current.partition}:ec2:*::snapshot/*"]
   }
   statement {
+    # V11 and B19 (task 87): the reader observes a retention rule's LockState and LockEndTime.
+    sid       = "RecycleBinRuleReads"
+    actions   = ["rbin:GetRule", "rbin:ListRules"]
+    resources = ["*"]
+  }
+  statement {
     sid       = "EvidenceKeyViaEbs"
     actions   = ["kms:Decrypt"]
     resources = [aws_kms_key.evidence.arn]

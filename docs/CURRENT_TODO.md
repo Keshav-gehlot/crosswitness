@@ -55,9 +55,9 @@
 
 ### P3: complete prior work and submission gates
 
-- [ ] Obtain and read full texts of GHOST and QUEST (AUTOPILOT 66), and Aboalenen et al. 2025 and Sanda et al. 2026 (AUTOPILOT 21); update closest-work comparison and novelty assessment.
-- [ ] Obtain the Thakur 2026 manuscript if it will be cited (AUTOPILOT 65); otherwise remove any claim that depends on its unavailable full text.
-- [ ] Revisit the novelty search after the full-text reads; the current search is bounded and does not establish novelty.
+- [ ] Obtain and read full texts of GHOST and QUEST (AUTOPILOT 66), and Aboalenen et al. 2025 and Sanda et al. 2026 (AUTOPILOT 21); update closest-work comparison and novelty assessment. (16 Dec 2026: all four confirmed paywalled/`oa_status: closed` with 0 OpenAlex citations; direct DOI/IEEE/Springer links verified.)
+- [x] Obtain the Thakur 2026 manuscript if it will be cited (AUTOPILOT 65); otherwise remove any claim that depends on its unavailable full text. (Decided 16 Dec 2026: excluded from `references.bib` and `crosswitness.tex` unless a manuscript becomes available; public repo read in task 23 shows post-collection tampering only.)
+- [x] Revisit the novelty search after the 16 Dec abstract checks (`docs/NOVELTY.md` updated 16 Dec 2026 via OpenAlex/Crossref APIs + OA checks; kill criterion not met; final novelty claim stays withdrawn pending the four full-text reads in tasks 21 and 66 plus Scopus/WoS/venue searches).
 - [ ] Complete remaining independent/in-project manuscript reviews after measured results; obtain and record supervisor review.
 - [ ] Agree the author list and order; finish author-owned disclosure/ethics/legal and coordinated-disclosure items if applicable.
 - [ ] Refresh full, condensed and supplement page counts after edits. The old 8/7/2 counts predate the current 28-entry bibliography.

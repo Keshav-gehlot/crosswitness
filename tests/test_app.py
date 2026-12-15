@@ -36,12 +36,12 @@ def test_full_flow(tmp_path):
     assert c.get("/api/health").json()["status"] == "ok"
     assert "CROSSWITNESS" in c.get("/").text
     sc = c.get("/api/scenarios").json()
-    assert {s["id"] for s in sc} >= {"S1", "S8", "V10", "B18"}
+    assert {s["id"] for s in sc} >= {"S1", "S8", "V11", "B19"}
     assert c.get("/api/scenarios/S1").json()["predictions_frozen_on"]
     assert all(x.get("read_on") for x in c.get("/api/scenarios/S1").json()["arms"][0]["sources"])
     assert any(a["arm"] == "D" for a in c.get("/api/scenarios/S7").json()["arms"])
     camp = c.get("/api/campaign").json()
-    assert camp["cells"] == 80
+    assert camp["cells"] == 84
     assert camp["sources"] and "31 May 2026" not in camp["rules"]
     d = c.post("/api/datasets/synthetic", json={"name": "t", "seed": 3, "runs_per_scenario": 2}).json()
     assert d["provenance"] == "synthetic" and d["runs"] > 0

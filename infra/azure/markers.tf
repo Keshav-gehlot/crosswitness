@@ -39,4 +39,10 @@ resource "azurerm_monitor_diagnostic_setting" "marker_blob_logs" {
   enabled_log {
     category = "StorageWrite"
   }
+
+  # Azure Monitor stores Storage blob logs in StorageBlobLogs natively and returns null on GET, causing
+  # perpetual in-place plan drift if Dedicated is not ignored.
+  lifecycle {
+    ignore_changes = [log_analytics_destination_type]
+  }
 }
