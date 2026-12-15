@@ -1,5 +1,6 @@
-# CROSSWITNESS web application (backend + frontend). Synthetic and imported results only: the image
-# holds no cloud credentials and the app never calls a cloud API.
+# CROSSWITNESS web application (backend + frontend). It holds no cloud credentials. Besides
+# synthetic and imported results, it can perform read-only identity checks on the host's configured
+# AWS profiles (STS GetCallerIdentity); Azure checks need the az CLI on the host, not in the image.
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CW_DATA_DIR=/data CW_REPO_ROOT=/app
 WORKDIR /app

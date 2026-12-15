@@ -25,7 +25,9 @@
       "kms.amazonaws.com:DisableKey",
       "kms.amazonaws.com:ScheduleKeyDeletion",
       "logs.amazonaws.com:PutAccountPolicy",
-      "logs.amazonaws.com:DeleteAccountPolicy"
+      "logs.amazonaws.com:DeleteAccountPolicy",
+      "backup.amazonaws.com:UpdateRecoveryPointLifecycle",
+      "config.amazonaws.com:PutRetentionConfiguration"
     ],
     "data": [
       "s3.amazonaws.com:PutObject",
@@ -719,6 +721,148 @@
       "notes": [
         "Held out (task 72, fixed 14 Dec 2026 before any measurement): written from how such changes happen in practice, not from TEDD's signals, so RQ1 does not test TEDD only on cases built to pass it. RQ1 reports these runs apart from B1-B12."
       ]
+    },
+    {
+      "id": "V8",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S4",
+        "S6"
+      ],
+      "title": "AWS Backup recovery-point lifecycle shortened so backups expire and are removed",
+      "operations": [
+        "backup.amazonaws.com:UpdateRecoveryPointLifecycle"
+      ],
+      "evidence_at_risk": [
+        "Backup recovery points (such as EBS snapshot backups in an AWS Backup vault) whose DeleteAfterDays is shortened expire earlier; AWS Backup randomizes deletions within 8 hours following expiration, giving a read-only defender up to 8 hours to read underlying snapshot metadata or blocks"
+      ],
+      "lookalikes": [
+        "B16"
+      ],
+      "notes": [
+        "Documented wait (task 87, read 16 Dec 2026): AWS Backup User Guide ('Deleting backups') states 'AWS Backup randomizes its deletions within 8 hours following recovery point expiration to maintain performance.' A marker still retrievable at +24 h is right-censored."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "typical",
+          "hours": 8,
+          "what": "(AWS Backup randomizes its deletions within 8 hours following recovery point expiration to maintain performance.)",
+          "source": "https://docs.aws.amazon.com/aws-backup/latest/devguide/deleting-backups.html",
+          "read_on": "2026-12-16",
+          "access": "read-directly",
+          "basis": "stated"
+        }
+      ]
+    },
+    {
+      "id": "V9",
+      "kind": "attack",
+      "provider": "azure",
+      "variant_of": [
+        "S5"
+      ],
+      "title": "Azure Log Analytics workspace data purge removing selected audit rows",
+      "operations": [
+        "Microsoft.OperationalInsights/workspaces/purge/action"
+      ],
+      "evidence_at_risk": [
+        "Rows matching the purge filter in the targeted Log Analytics table are permanently deleted asynchronously; Microsoft sets a formal 30-day completion SLA, while unpurged rows remain queryable read-only in the interim and the native Activity Log (90 days) survives"
+      ],
+      "lookalikes": [
+        "B17"
+      ],
+      "notes": [
+        "Documented wait (task 87, read 16 Dec 2026): Microsoft Learn ('Personal data management in Azure Monitor Logs') states 'While most purge operations complete much quicker, the formal SLA for the completion of purge operations is set at 30 days due to their heavy impact on the data platform.'"
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "unbounded",
+          "hours": null,
+          "what": "While most purge operations complete much quicker, the formal SLA for the completion of purge operations is set at 30 days due to their heavy impact on the data platform.",
+          "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/personal-data-mgmt",
+          "read_on": "2026-12-16",
+          "access": "read-directly",
+          "basis": "stated"
+        }
+      ]
+    },
+    {
+      "id": "V10",
+      "kind": "attack",
+      "provider": "aws",
+      "variant_of": [
+        "S4"
+      ],
+      "title": "AWS Config historical configuration-item retention shortened",
+      "operations": [
+        "config.amazonaws.com:PutRetentionConfiguration"
+      ],
+      "evidence_at_risk": [
+        "Historical AWS Config configuration items older than the shortened RetentionPeriodInDays (30-day minimum, down from the 2,557-day default) become eligible for asynchronous background housekeeping, remaining readable via GetResourceConfigHistory and SelectResourceConfig until removed"
+      ],
+      "lookalikes": [
+        "B18"
+      ],
+      "notes": [
+        "Documented wait (task 87, read 16 Dec 2026): PutRetentionConfiguration sets RetentionPeriodInDays (30 to 2557 days) for historical configuration items; background removal has no guaranteed hourly completion bound."
+      ],
+      "documented_wait": [
+        {
+          "arm": "A",
+          "kind": "unbounded",
+          "hours": null,
+          "what": "PutRetentionConfiguration sets RetentionPeriodInDays (30 to 2557 days) for historical configuration items; AWS Config removes older items asynchronously via background housekeeping without a stated hourly completion bound.",
+          "source": "botocore 1.44.23 service model, AWS Config PutRetentionConfiguration documentation",
+          "read_on": "2026-12-16",
+          "access": "read-directly",
+          "basis": "implied"
+        }
+      ]
+    },
+    {
+      "id": "B16",
+      "kind": "benign",
+      "provider": "aws",
+      "title": "Planned AWS Backup lifecycle update extending retention or moving to cold storage without shortening expiry",
+      "operations": [
+        "backup.amazonaws.com:UpdateRecoveryPointLifecycle"
+      ],
+      "distinguishing_features": [
+        "The new Lifecycle.DeleteAfterDays is at least the previous setting or the organisation's minimum (or adds MoveToColdStorageAfterDays without shortening total retention)",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "B17",
+      "kind": "benign",
+      "provider": "azure",
+      "title": "Authorised compliance purge on non-audit data or with a matching archive copy already exported",
+      "operations": [
+        "Microsoft.OperationalInsights/workspaces/purge/action"
+      ],
+      "distinguishing_features": [
+        "An existing archive sink or storage export already holds a matching copy of the purged window with equal or longer retention",
+        "Change made by an infrastructure-as-code or compliance role under a change record"
+      ],
+      "lookalikes": []
+    },
+    {
+      "id": "B18",
+      "kind": "benign",
+      "provider": "aws",
+      "title": "Planned AWS Config retention update keeping or lengthening historical CI retention",
+      "operations": [
+        "config.amazonaws.com:PutRetentionConfiguration"
+      ],
+      "distinguishing_features": [
+        "The new RetentionPeriodInDays is at least the existing retention configuration or the organisation's minimum",
+        "Change made by an infrastructure-as-code pipeline role under a change record"
+      ],
+      "lookalikes": []
     }
   ]
 }

@@ -16,9 +16,12 @@ Every file written is hashed into the custody log with the acting identity, the 
 from __future__ import annotations
 
 import json
+import math
+import shutil
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..catalogue import load as load_catalogue
 from ..custody import CustodyLog, sha256_bytes, verify
@@ -102,7 +105,9 @@ def save_observation(session: Session, source: str, offset, result, *, actor: st
     obs = {"source": source, "offset": off, "offset_s": offset.total_seconds(),
            "observed_at": (observed_at or datetime.now(timezone.utc)).isoformat(),
            "found": sorted(result.found), "inaccessible": result.inaccessible, "notes": result.notes,
-           "raw_sha256": sha256_bytes(raw), "mode": mode}
+           "raw_sha256": sha256_bytes(raw), "mode": mode,
+           "api_calls": len(result.calls), "calls": list(result.calls),
+           "bytes_transferred": int(result.bytes_transferred or len(raw)), "storage_bytes": len(raw)}
     _write(session, "observations.jsonl", (json.dumps(obs, sort_keys=True) + "\n").encode(), actor=actor,
            action="observation", source=source, details={"offset": off})
     return obs
@@ -145,12 +150,47 @@ def witness_arcs(sessions, measured_on: str) -> list[WitnessArc]:
     return [WitnessArc(s, w, measured_on) for s, w in sorted(arcs)]
 
 
-def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False) -> dict:
+def _session_rq3(session: Session, obs: list[dict]) -> dict:
+    markers = load_markers(session)
+    marker_calls = sum(1 for m in markers if m.kind != "resource")
+    t0_calls = 1 if (session.kind == "trial" and (session.trial_dir / "t0.json").is_file()) else 0
+    probe_calls = sum(int(o.get("api_calls", 0)) for o in obs)
+    bytes_tx = sum(int(o.get("bytes_transferred", 0)) for o in obs)
+    storage = sum(p.stat().st_size for p in session.trial_dir.rglob("*") if p.is_file()) if session.trial_dir.is_dir() else 0
+    return {
+        "marker_api_calls": marker_calls,
+        "t0_api_calls": t0_calls,
+        "probe_api_calls": probe_calls,
+        "api_calls": marker_calls + t0_calls + probe_calls,
+        "bytes_transferred": bytes_tx,
+        "storage_bytes": storage,
+    }
+
+
+def _trial_interval(sts: list[MarkerState], lost: list[MarkerState]) -> tuple[float | None, float | None]:
+    """Conservative (L, R] recovery-window interval across a trial's markers in one source."""
+    if lost:
+        if any(x.window_low_s is None for x in lost):
+            return (None, None)
+        best = min(lost, key=lambda x: (x.window_low_s, math.inf if x.window_high_s is None else x.window_high_s))
+        return (best.window_low_s, best.window_high_s)
+    with_iv = [x for x in sts if x.window_low_s is not None]
+    if not with_iv:
+        return (None, None)
+    best = min(with_iv, key=lambda x: (x.window_low_s, math.inf if x.window_high_s is None else x.window_high_s))
+    return (best.window_low_s, best.window_high_s)
+
+
+def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False, anchor_path=None) -> dict:
     """Write meta.json, graph.json and runs.jsonl for crosswitness.evaluate (P10).
 
     ``analysis`` holds the pre-registered analysis parameters (EXPERIMENT_PLAN.md): budget_per_alert,
     budgets, tedd_threshold, copy_cost, copy_duration_s, shared_budget, shared_window_s. Provenance is "measured" only if every
     observation of every exported session was made by a live probe; anything else is "synthetic".
+
+    The custody logs are copied into ``custody/``. Their head hashes are written to a separate anchor
+    file outside ``results_dir`` (by default ``<results_dir>.custody-anchor.json``); keep that file
+    apart from the bundle so the app can check the logs against an independently held head.
     """
     need = ("budget_per_alert", "budgets", "tedd_threshold", "copy_cost", "copy_duration_s",
             "shared_budget", "shared_window_s")
@@ -158,19 +198,47 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     if missing:
         raise CollectError(f"analysis parameters missing {missing}: take them from the frozen pre-registration")
     cat, rules = load_catalogue(), load_rules()
-    trials, trial_rows, runs, modes, report = [], [], [], set(), {"sessions": [], "excluded_uncontrolled": 0}
+    sessions = list(sessions)
+    seen_trials = set()
     for s in sessions:
+        if s.trial in seen_trials:
+            raise CollectError(f"duplicate trial id in export: {s.trial}")
+        seen_trials.add(s.trial)
+    out = Path(results_dir)
+    out_resolved = out.resolve()
+    anchor = Path(anchor_path) if anchor_path is not None else out.parent / f"{out.name}.custody-anchor.json"
+    anchor = anchor.resolve()
+    if anchor == out_resolved or anchor.is_relative_to(out_resolved):
+        raise CollectError("the custody anchor must be stored outside the results directory")
+    trials, trial_rows, runs, states_rows, modes = [], [], [], [], set()
+    custody_heads = {}
+    rq3_totals = {"sessions": len(sessions), "trials": 0, "controls": 0,
+                  "marker_api_calls": 0, "t0_api_calls": 0, "probe_api_calls": 0,
+                  "api_calls": 0, "bytes_transferred": 0, "storage_bytes": 0}
+    for s in sessions:
+        check = verify(s.custody_path)
+        if not check.ok:
+            raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
+        custody_heads[s.trial] = check.head
+    report = {"sessions": [], "excluded_uncontrolled": 0}
+    for s in sessions:
+        obs = load_observations(s)
+        s_rq3 = _session_rq3(s, obs)
+        rq3_totals["trials" if s.kind == "trial" else "controls"] += 1
+        for k in ("marker_api_calls", "t0_api_calls", "probe_api_calls", "api_calls", "bytes_transferred", "storage_bytes"):
+            rq3_totals[k] += s_rq3[k]
         if s.kind != "trial":
             continue
-        if not verify(s.custody_path).ok:
-            raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
-        obs = load_observations(s)
         modes |= {o["mode"] for o in obs}
         last = max((o["offset_s"] for o in obs), default=None)
         if last is None or last < s.horizon.total_seconds():
             if not allow_partial:
                 raise CollectError(f"{s.trial}: horizon {format_offset(s.horizon)} not observed yet")
         states = classify_session(s, sessions)
+        observed_on = max((o["observed_at"] for o in obs), default=None)
+        states_rows.extend({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm,
+                            "operation": s.operation, "config": s.config,
+                            "observed_on": observed_on, **st.as_dict()} for st in states)
         sig = s_signals(s, rules)
         measured_on = max((o["observed_at"][:10] for o in obs), default="")
         by_source = {}
@@ -184,7 +252,8 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         for src, sts in sorted(by_source.items()):
             lost = [x for x in sts if x.lost]
             win = min(((x.window_s or 0.0) for x in lost), default=None)
-            tr = Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on)
+            t_lo, t_hi = _trial_interval(sts, lost)
+            tr = Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on, t_lo, t_hi)
             trials.append(tr)
             trial_rows.append({"trial_id": s.trial, **asdict(tr)})
         groups = {x.name: x.independence_group for x in s.sources}
@@ -198,29 +267,73 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
                 continue
             wit = next((w for w in survivors.get(st.marker, []) if groups[w] != groups[st.source]), None)
             markers.append({"id": f"{st.marker}@{st.source}", "source": st.source, "lost": st.lost,
-                            "deadline_s": st.window_s, "witness": wit, "witness_survives": wit is not None,
+                            "deadline_s": st.window_s, "window_low_s": st.window_low_s, "window_high_s": st.window_high_s,
+                            "witness": wit, "witness_survives": wit is not None,
                             "integrity_verified": None, "complete": not st.lost,
                             "independence_group": groups[st.source]})
         label = "attack" if cat[s.scenario].kind == "attack" else "benign"
         runs.append({"scenario": s.scenario, "trial_id": s.trial, "label": label, "config": s.config, "signals": sig,
-                     "event": load_event(s), "markers": markers})
-        report["sessions"].append({"trial": s.trial, "markers": len(markers)})
+                     "event": load_event(s), "markers": markers, "rq3": s_rq3})
+        report["sessions"].append({"trial": s.trial, "markers": len(markers), **s_rq3})
     if not trials:
         raise CollectError("no trial sessions with classifiable markers to export")
     provenance = "measured" if modes == {"live"} else "synthetic"
     note = "" if provenance == "measured" else f"{SYNTHETIC_STAMP} (collector run on test-mode observations)"
     measured_on = max(t.measured_on for t in trials)
     g = from_trials(trials, provenance=provenance, witness_arcs=witness_arcs(sessions, measured_on), note=note)
-    out = Path(results_dir)
     out.mkdir(parents=True, exist_ok=True)
-    meta = {"provenance": provenance, "note": note, **{k: analysis[k] for k in need}}
+    custody_dir = out / "custody"
+    if custody_dir.exists():
+        if custody_dir.is_symlink() or not custody_dir.is_dir():
+            raise CollectError(f"{custody_dir} is not a plain directory")
+        shutil.rmtree(custody_dir)
+    custody_dir.mkdir(parents=True)
+    for s in sessions:
+        shutil.copyfile(s.custody_path, custody_dir / f"{s.trial}.jsonl")
+    custody_bytes = sum(p.stat().st_size for p in custody_dir.glob("*.jsonl"))
+    rq3_totals["storage_bytes"] += custody_bytes
+    meta = {"provenance": provenance, "note": note, "custody_heads": custody_heads,
+            "rq3_collection": rq3_totals,
+            **{k: analysis[k] for k in need}}
+    if "cost_weights" in analysis:
+        meta["cost_weights"] = analysis["cost_weights"]
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     (out / "graph.json").write_text(json.dumps(dump(g), indent=2) + "\n", encoding="utf-8")
     (out / "runs.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in runs), encoding="utf-8")
     # task 78: raw trials with ids, so the evaluation scores each run with a leave-one-trial-out graph
     (out / "trials.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in trial_rows), encoding="utf-8")
+    (out / "states.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in states_rows), encoding="utf-8")
+    anchor.parent.mkdir(parents=True, exist_ok=True)
+    anchor.write_text(json.dumps({"custody_heads": custody_heads}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report["custody_anchor"] = str(anchor)
     report["provenance"] = provenance
     return report
+
+
+def bundle(results_dir, archive_path=None) -> Path:
+    """Package an exported results directory for transfer to the web application."""
+    root = Path(results_dir).resolve()
+    if not root.is_dir():
+        raise CollectError(f"results directory does not exist: {root}")
+    destination = Path(archive_path) if archive_path else root.with_suffix(".zip")
+    destination = destination.resolve()
+    if destination.is_relative_to(root):
+        raise CollectError("the archive must be outside the results directory")
+    if destination.exists():
+        raise CollectError(f"archive already exists: {destination}")
+    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl")]
+    members.extend(sorted((root / "custody").glob("*.jsonl")) if (root / "custody").is_dir() else [])
+    missing = [p.name for p in members[:3] if not p.is_file()]
+    if missing:
+        raise CollectError(f"results directory lacks {', '.join(missing)}")
+    if any(p.is_symlink() or not p.resolve().is_relative_to(root) for p in members if p.exists()):
+        raise CollectError("refusing to package symlinked results")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(destination, "x", compression=ZIP_DEFLATED) as archive:
+        for path in members:
+            if path.is_file():
+                archive.write(path, path.relative_to(root).as_posix())
+    return destination
 
 
 def s_signals(session: Session, rules) -> list[str]:

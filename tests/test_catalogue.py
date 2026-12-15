@@ -46,9 +46,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v7_and_point_at_core_attacks(cat):
-    variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
+def test_evasive_variants_are_v1_to_v10_and_point_at_core_attacks(cat):
+    variants = sorted((s.id for s in cat.values() if s.is_evasive_variant), key=lambda x: int(x[1:]))
+    assert variants == [f"V{i}" for i in range(1, 11)]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -179,6 +179,8 @@ def test_lookup_returns_attack_and_lookalike(cat):
     ("cloudtrail.amazonaws.com:PutResourcePolicy", {"V6", "B11"}),
     ("logs.amazonaws.com:PutAccountPolicy", {"V7", "B12"}),
     ("logs.amazonaws.com:DeleteAccountPolicy", {"V7", "B12"}),
+    ("backup.amazonaws.com:UpdateRecoveryPointLifecycle", {"V8", "B16"}),
+    ("config.amazonaws.com:PutRetentionConfiguration", {"V10", "B18"}),
 ])
 def test_evasive_operations_map_to_variant_and_lookalike(cat, op, expected):
     assert {s.id for s in scenarios_for("aws", op, cat)} == expected

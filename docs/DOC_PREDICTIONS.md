@@ -54,5 +54,8 @@ Classes: **(a)** fully documented · **(b)** documented vaguely ('typically', 'm
 | V7 A – 30-day account-level retention policy | b | log events older than 30 days in the covered groups | typical 96 h | fixed 24 h | the same events in the trail's S3 files | botocore 1.44.23 service model, CloudWatch Logs PutAccountPolicy (2026-12-14, read-directly) |
 | V7 B – long account-level policy deleted | c | events older than the group's own retention | undocumented | undocumented | the same events in the trail's S3 files | botocore 1.44.23 service model, CloudWatch Logs DeleteAccountPolicy (2026-12-14, read-directly) |
 | V7 C – dry run (control) | a | nothing | zero 0 h | zero 0 h | every event | botocore 1.44.23 service model, CloudWatch Logs PutAccountPolicy (2026-12-14, read-directly) |
+| V8 A – recovery-point lifecycle shortened | b | expired recovery points (and unshared snapshot blocks) | typical 8 h | typical 8 h | other recovery points or snapshots sharing blocks; Event history | https://docs.aws.amazon.com/aws-backup/latest/devguide/deleting-backups.html (2026-12-16, read-directly) |
+| V9 A – Log Analytics workspace data purge | b | rows matching the purge query in the targeted table | unbounded | unbounded | the native Azure Activity Log (90 days); archive storage exports if configured | https://learn.microsoft.com/en-us/azure/azure-monitor/logs/personal-data-mgmt (2026-12-16, read-directly) |
+| V10 A – AWS Config retention shortened to 30 days | b | historical configuration items older than 30 days | unbounded | unbounded | current resource configurations; S3 Config snapshots if delivered separately | botocore 1.44.23 service model, AWS Config PutRetentionConfiguration (2026-12-16, read-directly) |
 
-Totals: 48 arms – (a) 24, (b) 14, (c) 10.
+Totals: 51 arms – (a) 24, (b) 17, (c) 10.

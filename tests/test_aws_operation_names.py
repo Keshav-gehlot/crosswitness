@@ -10,7 +10,8 @@ from crosswitness.catalogue import load, provider_of
 
 botocore_session = pytest.importorskip("botocore.session")
 
-SERVICE = {"cloudtrail": "cloudtrail", "logs": "logs", "s3": "s3", "ec2": "ec2", "kms": "kms"}
+SERVICE = {"cloudtrail": "cloudtrail", "logs": "logs", "s3": "s3", "ec2": "ec2", "kms": "kms",
+           "backup": "backup", "config": "config"}
 
 
 def test_aws_operations_exist_in_botocore():

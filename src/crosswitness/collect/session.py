@@ -6,8 +6,10 @@ A session file describes one trial (or one control run) of one scenario arm. Exa
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -23,6 +25,7 @@ class CollectError(ValueError):
 
 PROBES = ("aws_event_history", "aws_trail_s3", "aws_s3_versions", "aws_cloudwatch_logs",
           "aws_ebs_snapshots", "aws_ebs_recycle_bin", "aws_lake", "aws_kms_key",
+          "aws_backup_recovery_points", "aws_config_history",
           "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs")
 DEFAULT_OFFSETS = ("-5min", "+0", "+5min", "+15min", "+30min", "+1h", "+2h", "+6h", "+24h")  # P3
 _OFFSET_RE = re.compile(r"^([+-])(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$")
@@ -253,6 +256,17 @@ AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 
+def _az_cli_python(az_path: str | None) -> Path | None:
+    """Find the Azure CLI's bundled Python next to the resolved az launcher, or in its default install."""
+    if az_path:
+        shim = Path(az_path)
+        candidates = (shim.parent / "python.exe", shim.parent.parent / "python.exe")
+    else:
+        candidates = (Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+                      / "Microsoft SDKs" / "Azure" / "CLI2" / "python.exe",)
+    return next((p for p in candidates if p.is_file()), None)
+
+
 def az_runner(args: list[str], *, allow_write: bool = False, timeout: int = 300) -> str:
     """Run the Azure CLI with JSON output. Only listed read commands, or listed marker writes when allowed."""
     words = tuple(a for a in args if not a.startswith("-"))
@@ -261,7 +275,25 @@ def az_runner(args: list[str], *, allow_write: bool = False, timeout: int = 300)
         ok = [c for c in AZ_WRITE_COMMANDS if words[:len(c)] == c]
     if not ok:
         raise CollectError(f"refused az command: {' '.join(shlex.quote(a) for a in args[:4])} ...")
-    out = subprocess.run(["az", *args, "--output", "json"], capture_output=True, text=True, timeout=timeout)
+    resolved = shutil.which("az")
+    if os.name == "nt":
+        cli_python = _az_cli_python(resolved)
+        if cli_python is not None:
+            # The Windows MSI exposes az.cmd, which CreateProcess cannot execute directly.
+            command = [str(cli_python), "-IBm", "azure.cli", *args, "--output", "json"]
+            out = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        elif resolved is None:
+            raise CollectError("Azure CLI is not installed or not available on PATH")
+        elif resolved.lower().endswith((".cmd", ".bat")):
+            comspec = os.environ.get("ComSpec", "cmd.exe")
+            line = subprocess.list2cmdline([resolved, *args, "--output", "json"])
+            out = subprocess.run(f'"{comspec}" /d /s /c "{line}"', capture_output=True, text=True, timeout=timeout)
+        else:
+            out = subprocess.run([resolved, *args, "--output", "json"], capture_output=True, text=True, timeout=timeout)
+    else:
+        if resolved is None:
+            raise CollectError("Azure CLI is not installed or not available on PATH")
+        out = subprocess.run(["az", *args, "--output", "json"], capture_output=True, text=True, timeout=timeout)
     if out.returncode != 0:
         raise CollectError(f"az {' '.join(args[:3])} failed: {out.stderr.strip()[:300]}")
     return out.stdout

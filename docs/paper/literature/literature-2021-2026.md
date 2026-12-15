@@ -48,7 +48,7 @@ Relevance key: ★★★ = must read (close to the RQ0 claim), ★★ = cite in 
 | ★★ (abstract, §4 and §7 read 12 Dec 2026: hypervisor classifier triggers VM memory dumps on a private OpenNebula cloud; draft sentence supported; §10) | 2022 | P. Purnaye, V. Y. Kulkarni, "BiSHM: Evidence detection and preservation model for cloud forensics" | Open Computer Science | 10.1515/comp-2022-0241 |
 | ★★ | 2021 | K. Awuson-David et al., "BCFL logging: An approach to acquire and preserve admissible digital forensics evidence in cloud ecosystem" | Future Generation Computer Systems | 10.1016/j.future.2021.03.001 |
 | ★ | 2021 | M. S. Das, A. Govardhan, V. L. Doddapaneni, "A Model of Cloud Forensic Application With Assurance of Cloud Log" | Int. J. Digital Crime and Forensics | 10.4018/ijdcf.20210901.oa7 |
-| ★ | 2026 | A. Srinivasan, J. Paramadilok, "CUSTOS: Toward Forensic-Ready Zero Trust at the Capture-Containment Boundary" | arXiv | 2608.17068 |
+| ★ | 2026 | A. Srinivasan, J. Paramadilok, "CUSTOS: Toward Forensic-Ready Zero Trust at the Capture-Containment Boundary" | arXiv | 2608.17068 (full v3 read 15 Dec 2026; preservation and capture--containment comparison prior art) |
 
 Note: the 2026 zero-trust "CUSTOS" is a different system from Paccagnella et al.'s 2020 Custos, which the paper already cites. Don't mix them up.
 

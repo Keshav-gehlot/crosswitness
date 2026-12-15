@@ -111,7 +111,12 @@ def missing_records(tex: str, novelty: str, references: str) -> list[str]:
 
 @pytest.fixture(scope="module")
 def texts():
-    return PAPER.read_text(), NOVELTY.read_text(), REFERENCES.read_text()
+    # These documents are UTF-8; use the same encoding on Windows and Unix.
+    return (
+        PAPER.read_text(encoding="utf-8"),
+        NOVELTY.read_text(encoding="utf-8"),
+        REFERENCES.read_text(encoding="utf-8"),
+    )
 
 
 def test_every_named_search_has_a_dated_record(texts):
@@ -133,7 +138,8 @@ def test_paragraph_dates_parse_as_expected(texts):
 def test_fault_wrong_date_is_caught(texts):
     tex, nov, ref = texts
     para = novelty_paragraph(tex)
-    planted = tex.replace(para, para.replace("(12 Dec)", "(13 Dec)", 1))
+    # Use an unrecorded date; another search entry also exists on 13 Dec.
+    planted = tex.replace(para, para.replace("(12 Dec 2026)", "(31 Dec 2026)", 1))
     assert planted != tex
     assert any(m.startswith("IEEE Xplore") for m in missing_records(planted, nov, ref))
 

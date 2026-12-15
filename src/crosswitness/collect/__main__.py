@@ -6,6 +6,7 @@ import dataclasses
 
 import argparse
 import json
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -22,13 +23,14 @@ from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_a
 
 DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
 AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts", "ec2": "ec2", "ebs": "ebs",
-                "kms": "kms"}
+                "kms": "kms", "backup": "backup", "config": "config"}
 
 
 def _utc(text: str) -> datetime:
-    t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    # Python 3.10 takes at most six fractional digits; normalise Z and longer fractions first.
+    t = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00")))
     if t.tzinfo is None:
-        raise CollectError("give times with a zone, e.g. 2026-12-20T10:00:00Z")
+        raise CollectError("give an ISO 8601 time with a timezone, e.g. YYYY-MM-DDTHH:MM:SSZ")
     return t.astimezone(timezone.utc)
 
 
@@ -222,6 +224,11 @@ def cmd_export(a):
     print(f"next: python -m crosswitness.evaluate run {a.results_dir} OUT_DIR")
 
 
+def cmd_bundle(a):
+    path = record.bundle(a.results_dir, a.output)
+    print(f"created {path}; includes trial states and custody logs when present")
+
+
 RESOURCE_MARKER_BASE = 100000   # resource marker ids cw-<trial>-100000… never collide with timed markers
 
 
@@ -260,6 +267,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("classify"); p.add_argument("session"); p.add_argument("--controls", nargs="*", default=[]); p.set_defaults(fn=cmd_classify)
     p = sub.add_parser("export"); p.add_argument("results_dir"); p.add_argument("sessions", nargs="+")
     p.add_argument("--analysis", required=True); p.add_argument("--allow-partial", action="store_true"); p.set_defaults(fn=cmd_export)
+    p = sub.add_parser("bundle"); p.add_argument("results_dir"); p.add_argument("--output"); p.set_defaults(fn=cmd_bundle)
     a = ap.parse_args(argv)
     try:
         a.fn(a)

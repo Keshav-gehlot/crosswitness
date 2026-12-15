@@ -20,7 +20,9 @@ const ago = t => {
 /* Identifiers (API operations, probes, sources) may break only at their own joints – after ".", "/", ":", "_"
    or "-" – never inside a word; hashes, which have no joints, use .hash-text and may break anywhere. */
 const ident = s => esc(s).replace(/([./:_-])/g, "$1<wbr>");
-const stamp = t => t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+const stamp = t => t ? new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+const sourceDate = t => t ? new Date(`${t}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "date not recorded";
+const localDateTime = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const store = {
   get(k, f = "") { try { return localStorage.getItem(k) ?? f; } catch { return f; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
@@ -43,10 +45,42 @@ async function api(path, opts = {}) {
   if (!r.ok) {
     const d = typeof body === "object" ? body.detail : body;
     const msg = typeof d === "string" ? d : Array.isArray(d) ? d.map(x => x.msg).join("; ") : `Request failed (${r.status})`;
-    throw new ApiError(r.status === 401 ? "This server needs an API token for changes. Enter it in the sidebar." : msg, r.status);
+    throw new ApiError(r.status === 401 ? "This server needs an API token. Enter it in the sidebar." : msg, r.status);
   }
   return body;
 }
+
+async function protectedFile(path, filename, openInTab = false) {
+  const popup = openInTab ? window.open("about:blank", "_blank") : null;
+  if (openInTab && !popup) { toast("Allow pop-ups to open the analyst console.", { bad: true }); return; }
+  const headers = {};
+  const token = $("#token").value.trim();
+  if (token) headers.Authorization = "Bearer " + token;
+  try {
+    const response = await fetch(path, { headers });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new ApiError(response.status === 401 ? "This server needs an API token. Enter it in the sidebar." : (body.detail || `Request failed (${response.status})`), response.status);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    if (popup) { popup.opener = null; popup.location.replace(url); }
+    else {
+      const link = document.createElement("a");
+      link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    popup?.close();
+    fail(error);
+  }
+}
+
+document.addEventListener("click", event => {
+  const open = event.target.closest("[data-api-open]");
+  const download = event.target.closest("[data-api-download]");
+  if (open) protectedFile(open.dataset.apiOpen, "", true);
+  else if (download) protectedFile(download.dataset.apiDownload, download.dataset.filename || "download");
+});
 
 /* ------------------------------------------------------------------ toasts */
 function toast(message, { action, onAction, bad = false, timeout } = {}) {
@@ -383,8 +417,8 @@ views.overview = async () => {
       </div></section>`;
   }
   const steps = [
-    [ds.length > 0, "Load results", "Generate a synthetic dataset, or upload the results zip the collector exports.", "#/datasets", "Open datasets"],
-    [evs.some(e => e.status === "done"), "Evaluate", "Run TEDD, the 16 pinned vendor rules and VEPA over a dataset to get the RQ1–RQ3 tables.", ds[0] ? `#/datasets/${ds[0].id}` : "#/datasets", "Open a dataset"],
+    [ds.length > 0, "Load results", "Generate synthetic data to check the analysis, or export and bundle measured collector results.", "#/datasets", "Open datasets"],
+    [evs.some(e => e.status === "done"), "Evaluate", "Run TEDD, the 16 pinned rules and VEPA to produce the RQ0–RQ3 outputs supported by the dataset.", ds[0] ? `#/datasets/${ds[0].id}` : "#/datasets", "Open a dataset"],
     [s.sessions > 0, "Plan a trial", "Create a collector session for a scenario arm and check its marker schedule. Planning only.", "#/collector", "Plan a trial"],
     [measured > 0, "Measure", "Run the campaign in the isolated test accounts after the legal confirmation and the plan freeze.", "#/campaign", "View the campaign"],
   ];
@@ -423,9 +457,10 @@ views.datasets = async () => {
           <div><button class="btn primary" type="submit">Generate dataset</button></div>
         </form>
         <form id="upload" novalidate>
-          <h3>Upload measured results</h3><p class="small muted">A zip with <code>meta.json</code>, <code>graph.json</code> and <code>runs.jsonl</code>, as written by <code>crosswitness.collect export</code>.</p>
+          <h3>Upload results</h3><p class="small muted">Export with <code>crosswitness.collect export</code>, package the results with <code>crosswitness.collect bundle</code>, then upload the ZIP. Measured bundles must include P4 states, custody logs, and the separate custody anchor JSON that export writes beside the results directory.</p>
           <label class="field">Results zip<input name="file" type="file" accept=".zip,application/zip" required></label>
-          <label class="field">Name<input name="name" value="Measured results" maxlength="200"></label><p class="err" id="upload-err"></p>
+          <label class="field">Custody anchor JSON (measured bundles)<input name="anchor" type="file" accept=".json,application/json"></label>
+          <label class="field">Name<input name="name" value="Results" maxlength="200"></label><p class="err" id="upload-err"></p>
           <div><button class="btn" type="submit">Upload and validate</button></div>
         </form></div></section>
       <section aria-labelledby="h-all"><div class="section-head"><h2 id="h-all">All datasets</h2><span class="muted small">${rows.length} on record</span></div><div id="ds-table"></div></section>`,
@@ -475,7 +510,7 @@ views.dataset = async id => {
     html: `<div class="page-head"><div><h1>${esc(d.name)}</h1>
         <p>${tag(d.provenance)} &nbsp;${d.runs.toLocaleString()} runs · ${markers.toLocaleString()} evidence markers, ${lost.toLocaleString()} lost without a response · τ = ${esc(d.meta.tedd_threshold)} · budget ${esc(d.meta.budget_per_alert)} per alert</p></div>
         <div class="actions"><button class="btn primary" id="run-ev" type="button">Run evaluation</button>
-          <a class="btn" href="/api/datasets/${id}/console" target="_blank" rel="noopener">Open analyst console</a>
+          <button class="btn" type="button" data-api-open="/api/datasets/${id}/console">Open analyst console</button>
           <button class="btn quiet danger" id="del" type="button">Delete</button></div></div>
       ${d.provenance === "synthetic" ? syntheticNotice : ""}
       <section aria-labelledby="h-evs"><div class="section-head"><h2 id="h-evs">Evaluations</h2></div><div id="ev-table"></div></section>
@@ -566,6 +601,7 @@ views.evaluations = async () => {
 views.evaluation = async id => {
   const e = await api(`/api/evaluations/${id}`);
   const d = await api(`/api/datasets/${e.dataset_id}`).catch(() => null);
+  const stateSummary = await api(`/api/datasets/${e.dataset_id}/rq0/states?limit=1`).catch(() => null);
   const base = { title: `Evaluation ${id}`, crumbs: [["Evaluations", "#/evaluations"], [`Evaluation ${id}`]] };
   if (e.status === "queued" || e.status === "running") {
     return { ...base, html: `<div class="page-head"><div><h1>Evaluation ${id}</h1><p>${tag(e.status)} &nbsp;Scoring every run with TEDD and the pinned rules, planning copies with VEPA, then computing intervals. This usually takes a few seconds.</p></div></div>${skeleton()}`,
@@ -577,26 +613,35 @@ views.evaluation = async id => {
   }
   const T = e.tables, files = e.files || [];
   const gap = T.table_vepa_gap || [];
+  const costs = T.table_rq3_cost || [];
+  const sensitivity = T.table_tedd_sensitivity || [];
   return {
     ...base,
-    html: `<div class="page-head"><div><h1>Evaluation ${id}</h1><p>${esc(d?.name || "Dataset " + e.dataset_id)} · finished ${esc(ago(e.finished_at))} in ${esc(e.seconds)} s</p></div>
-        <div class="actions"><a class="btn" href="#/datasets/${e.dataset_id}">Open dataset</a><a class="btn" href="/api/datasets/${e.dataset_id}/console" target="_blank" rel="noopener">Analyst console</a></div></div>
+    html: `<div class="page-head"><div><h1>Evaluation ${id}</h1><p>${esc(d?.name || "Dataset " + e.dataset_id)} · ${d?.provenance === "measured" ? "measured input" : "synthetic input"} · finished ${esc(ago(e.finished_at))} in ${esc(e.seconds)} s</p></div>
+        <div class="actions"><a class="btn" href="#/datasets/${e.dataset_id}">Open dataset</a><button class="btn" type="button" data-api-open="/api/datasets/${e.dataset_id}/console">Analyst console</button></div></div>
       ${d?.provenance === "synthetic" ? syntheticNotice : ""}
+      <section aria-labelledby="h-rq0"><div class="section-head"><h2 id="h-rq0">RQ0 · What evidence is lost, how long is it recoverable, and what survives?</h2></div>
+        <div class="chart"><p class="sub">Loss estimates and recovery-window summaries by operation, configuration and evidence source, derived from the dataset's evidence graph. The interval shown for loss probability is Wilson; the window columns are graph summaries, not confidence intervals.</p>
+          ${stateSummary?.available ? `<p class="sub">P4 marker-state records · ${fix(stateSummary.total)} source observations · last observation ${esc(stamp(stateSummary.observed_on))}</p>${tableView(Object.entries(stateSummary.counts).map(([state, count]) => ({ state, markers: count })).concat([{ state: "delayed (surviving marker missed earlier)", markers: stateSummary.delayed }]), "P4 evidence-state counts")}${stateSummary.uncontrolled ? `<p class="sub">Excluded from P4 loss and survival counts: ${fix(stateSummary.uncontrolled)} uncontrolled marker observations (controls did not attribute the absence to the operation).</p>` : ""}` : `<p class="sub">This results bundle contains no trial-level P4 state file; state counts are unavailable for this dataset.</p>`}
+          ${tableView(T.table_rq0_arcs, "loss arcs by operation, configuration and evidence source") || `<div class="empty"><p>No RQ0 loss arcs are available in this evaluation.</p></div>`}</div></section>
       <section aria-labelledby="h-rq1"><div class="section-head"><h2 id="h-rq1">RQ1 · Does TEDD separate attacks from look-alikes?</h2></div>
         <div class="chart"><h3>Alert rate by detector</h3><p class="sub">Share of runs each detector alerted on, 95% Wilson intervals. Sorted by the gap between attack and benign runs.</p>
-          <div class="plot" data-chart="detection"></div>${tableView(T.table_detection, "alert rates")}${tableView(T.table_detection_by_scenario, "alert rates per scenario")}</div></section>
+          <div class="plot" data-chart="detection"></div>${tableView(T.table_detection, "alert rates")}${tableView(T.table_detection_by_scenario, "alert rates per scenario")}${tableView(sensitivity, "TEDD discount and ranking sensitivity")}</div></section>
       <section aria-labelledby="h-rq2"><div class="section-head"><h2 id="h-rq2">RQ2 · How much evidence does preservation keep?</h2></div>
         <div class="chart-grid">
           <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of lost evidence markers recovered over attack runs, each detector driving VEPA, with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
-          <div class="chart"><h3>Coverage against budget</h3><p class="sub">TEDD+VEPA at each per-alert copy budget.</p><div class="plot" data-chart="budget"></div>${tableView(T.table_budget, "coverage per budget")}
+          <div class="chart"><h3>Coverage against budget</h3><p class="sub">TEDD+VEPA at each per-alert copy budget.</p><div class="plot" data-chart="budget"></div>${tableView(T.table_budget, "coverage per budget")}${tableView(T.table_shared_budget, "coverage under the shared 24-hour budget")}
           </div>
           <div class="chart"><h3>VEPA against the exact optimum</h3><p class="sub">Planner gap to the exact optimum on the same instances, and how often a deadline constrains the plan.</p>
             <div class="table-wrap"><table><thead><tr><th>Planner</th><th class="num">Instances</th><th class="num">Mean gap</th><th class="num">Max gap</th><th class="num">Deadline binds</th></tr></thead>
             <tbody>${gap.map(g => `<tr><td>${esc(g.planner)}</td><td class="num">${fix(g.instances)}</td><td class="num">${fix(g.mean_gap)}</td><td class="num">${fix(g.max_gap)}</td><td class="num">${pct(g.deadline_binds_fraction, 0)} of ${esc(g.deadline_instances)}</td></tr>`).join("")}</tbody></table></div></div>
           <div class="chart wide" id="effects-card"></div>
         </div></section>
+      <section aria-labelledby="h-rq3"><div class="section-head"><h2 id="h-rq3">RQ3 · What does each component cost?</h2></div>
+        <div class="chart"><p class="sub">Compute time per event on the evaluation machine named in the result rows. Cloud API calls, transferred bytes and storage use still need collector instrumentation before RQ3 is complete; these timings do not represent those costs.</p>
+          ${tableView(costs, "TEDD and VEPA compute time, with evaluation machine") || `<div class="empty"><p>No component timing rows are available.</p></div>`}</div></section>
       <section aria-labelledby="h-files"><div class="section-head"><h2 id="h-files">Outputs</h2><span class="muted small">LaTeX tables, CSVs and figures as the paper uses them</span></div>
-        <div class="table-wrap"><table><tbody>${files.map(f => `<tr><td class="mono">${esc(f)}</td><td class="num"><a href="/api/evaluations/${id}/files/${encodeURIComponent(f)}" download>Download</a></td></tr>`).join("")}</tbody></table></div></section>`,
+        <div class="table-wrap"><table><tbody>${files.map(f => `<tr><td class="mono">${esc(f)}</td><td class="num"><button class="btn quiet" type="button" data-api-download="/api/evaluations/${id}/files/${encodeURIComponent(f)}" data-filename="${esc(f)}">Download</button></td></tr>`).join("")}</tbody></table></div></section>`,
     mount(p) {
       const draw = { detection: w => detectionChart(T.table_detection || [], w), ecal: w => ecalChart(T.table_ecal || [], w), budget: w => budgetChart(T.table_budget || [], w) };
       const paint = () => $$(".plot[data-chart]", p).forEach(el => { const w = Math.round(el.clientWidth); if (w && +el.dataset.w !== w) { el.dataset.w = w; el.innerHTML = draw[el.dataset.chart](w); } });
@@ -611,14 +656,15 @@ views.scenarios = async () => {
   const rows = await api("/api/scenarios");
   const { params } = currentRoute();
   let kind = params.get("kind") || "all", q = params.get("q") || "";
-  const group = r => r.id.startsWith("S") ? "attack" : r.id.startsWith("V") ? "variant" : "benign";
+  const group = r => r.kind === "attack" ? (r.id.startsWith("V") ? "variant" : "attack") : "benign";
+  const counts = Object.fromEntries(["attack", "variant", "benign"].map(k => [k, rows.filter(r => group(r) === k).length]));
   const order = r => "SVB".indexOf(r.id[0]) * 1000 + parseInt(r.id.slice(1), 10);
   const shadows = {};   // look-alike -> attacks that list it
   rows.forEach(r => r.lookalikes.forEach(b => (shadows[b] ||= []).push(r.id)));
   return {
     title: "Scenario catalogue", crumbs: [["Scenario catalogue"]],
-    html: `<div class="page-head"><div><h1>Scenario catalogue</h1><p>Every attack shares an operation with a benign look-alike, so no detector can win by matching operation names.</p></div></div>
-      <div class="toolbar"><div class="seg" id="kind">${[["all", "All"], ["attack", "Attacks S1–S8"], ["variant", "Evasive V1–V7"], ["benign", "Look-alikes B1–B15"]].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === kind}">${l}</button>`).join("")}</div>
+    html: `<div class="page-head"><div><h1>Scenario catalogue</h1><p>Browse the documented attack and benign scenarios, their operations, evidence and source records.</p></div></div>
+      <div class="toolbar"><div class="seg" id="kind">${[["all", `All (${rows.length})`], ["attack", `Attacks (${counts.attack})`], ["variant", `Variants (${counts.variant})`], ["benign", `Benign (${counts.benign})`]].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === kind}">${l}</button>`).join("")}</div>
         <label class="visually-hidden" for="sq">Search scenarios</label><input id="sq" type="search" placeholder="Search operation or title" value="${esc(q)}" style="min-width:240px">
         <span class="count" id="sc-count"></span></div><div id="t"></div>`,
     mount(p) {
@@ -652,7 +698,7 @@ views.scenario = async sid => {
         <section style="margin-top:0"><h2 style="margin-bottom:10px">Paired scenarios</h2>
           <p class="small">${[...s.lookalikes.map(x => `<a href="#/scenarios/${esc(x)}">${esc(x)}</a> (look-alike)`), ...s.resembles.map(x => `<a href="#/scenarios/${esc(x)}">${esc(x)}</a> (resembles)`), ...s.variant_of.map(x => `<a href="#/scenarios/${esc(x)}">${esc(x)}</a> (variant of)`)].join(" · ") || "None"}</p></section>
       </div>
-      <section aria-labelledby="h-arms"><div class="section-head"><h2 id="h-arms">Arms and what the documentation predicts</h2><span class="small muted">Frozen before the pilot</span></div>
+      <section aria-labelledby="h-arms"><div class="section-head"><h2 id="h-arms">Arms and what the documentation predicts</h2><span class="small muted">Predictions frozen ${esc(sourceDate(s.predictions_frozen_on))}</span></div>
         <p class="small muted" style="margin-bottom:12px">${Object.entries(DOC).map(([k, v]) => `<span class="doc ${k}">${k}</span> ${esc(v)}`).join(" &nbsp; ")}</p><div id="arms"></div></section>`,
     mount(p) {
       mountTable($("#arms", p), table({ rows: s.arms, pageSize: 100, columns: [
@@ -661,7 +707,8 @@ views.scenario = async sid => {
         { key: "class", label: "Doc.", render: r => `<span class="doc ${esc(r.class)}" title="${esc(DOC[r.class] || "")}">${esc(r.class)}</span>` },
         { key: "lost", label: "Predicted loss", sortable: false },
         { key: "window", label: "Read-only window", sortable: false, render: r => esc(r.window_read_only?.kind || "–") + (r.window_read_only?.hours != null ? ` · ${r.window_read_only.hours} h` : "") },
-        { key: "survivors", label: "What survives", sortable: false, render: r => esc((r.survivors || []).join("; ") || "–") }],
+        { key: "survivors", label: "What survives", sortable: false, render: r => esc((r.survivors || []).join("; ") || "–") },
+        { key: "sources", label: "Sources checked", sortable: false, render: r => (r.sources || []).map(x => `<a href="${esc(x.ref)}" target="_blank" rel="noopener noreferrer">${esc(sourceDate(x.read_on))}</a>`).join(" · ") || "–" }],
         empty: `<div class="empty"><p>Benign look-alikes have no documentation prediction; they share the arms of the attack they resemble.</p></div>` }));
     },
   };
@@ -669,10 +716,10 @@ views.scenario = async sid => {
 
 views.campaign = async () => {
   const c = await api("/api/campaign");
-  const max = Math.max(...c.rows.map(r => r.trial_days));
+  const max = Math.max(1, ...c.rows.map(r => r.trial_days));
   return {
     title: "Campaign plan", crumbs: [["Campaign plan"]],
-    html: `<div class="page-head"><div><h1>Campaign plan</h1><p>Counted from the runbooks' horizon lines and the sample-size rules fixed on 14 December 2026.</p></div></div>
+    html: `<div class="page-head"><div><h1>Campaign plan</h1><p>Counts and horizons are calculated from the current campaign rules and runbooks.</p></div></div>
       <div class="figures"><div class="figure"><div class="label">Arm–configuration cells</div><div class="value">${c.cells}</div></div>
         <div class="figure"><div class="label">Runs including controls</div><div class="value">${c.runs.toLocaleString()}</div></div>
         <div class="figure"><div class="label">Trial-days</div><div class="value">${Math.round(c.trial_days).toLocaleString()}</div><div class="ci">trials × horizon, not calendar time</div></div></div>
@@ -695,13 +742,15 @@ views.collector = async () => {
   const { params } = currentRoute(); const open = params.get("session");
   return {
     title: "Collector plans", crumbs: [["Collector plans"]],
-    html: `<div class="page-head"><div><h1>Collector plans</h1><p>Create a trial's session file and check its marker schedule and probes. Nothing here writes markers or calls a cloud API.</p></div></div>
-      <div class="notice"><div><b>Planning only.</b> Writing markers and probing accounts runs from a terminal with <code>--execute</code>, after the legal confirmation (task 54) and the plan freeze (task 52).</div></div>
+    html: `<div class="page-head"><div><h1>Cloud collector</h1><p>Configure an isolated test account, verify the host login, then review the collection plan.</p></div></div>
+      <div class="notice"><div><b>Identity checks are read-only.</b> AWS uses the named local profiles; Azure uses the host's Azure CLI login. Only identities listed in the session allowlist can pass. This app does not run the scenario operation.</div></div>
       <div class="two"><section style="margin-top:0"><div class="composer" style="grid-template-columns:1fr"><form id="new" novalidate>
           <h3>New session</h3>
           <div class="row"><label class="field">Trial ID<input name="trial" id="trial" placeholder="S2-A-001" maxlength="100" autocomplete="off" required aria-describedby="trial-err"></label>
             <label class="field">Scenario<select name="scenario">${scen.map(s => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join("")}</select></label>
             <label class="field">Arm<input name="arm" value="A" maxlength="1" style="width:64px" autocomplete="off" aria-describedby="trial-err"></label></div>
+          <label class="field">Cloud account settings (JSON)<textarea name="provider" rows="9" spellcheck="false" placeholder='{"aws":{"account_ids":["123456789012"],"region":"us-east-1","reader_profile":"cw-reader","operator_profile":"cw-operator","marker_bucket":"cw-markers-123456789012","data_markers":false},"sources":[{"name":"aws.event_history","probe":"aws_event_history","independence_group":"aws-control-plane"},{"name":"aws.trail_s3","probe":"aws_trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}},{"name":"aws.trail_s3.versions","probe":"aws_s3_versions","recovers":"aws.trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}}]}'></textarea></label>
+          <p class="small muted">Paste the provider block and source list from your isolated account's infrastructure outputs and runbook. For Azure, provide <code>"aws": null</code>, an <code>azure</code> block with <code>subscription_ids</code>, <code>marker_resource_id</code> and <code>marker_kind</code>, plus Azure probes in <code>sources</code>. Credentials stay on this computer; never paste keys or passwords here.</p>
           <p class="err" id="trial-err"></p><div><button class="btn primary" type="submit">Create session</button></div></form></div>
         <div class="section-head" style="margin-top:32px"><h2>Sessions</h2></div><div id="t"></div></section>
         <section style="margin-top:0" id="plan" aria-live="polite"><div class="empty"><h3>No session selected</h3><p>Choose a session to see its sources, offsets and the marker schedule for a planned operation time.</p></div></section></div>`,
@@ -725,7 +774,11 @@ views.collector = async () => {
       form.addEventListener("submit", e => { e.preventDefault(); if (!check()) return;
         const f = new FormData(form);
         busy(e.submitter, async () => {
-          try { const s = await api("/api/sessions", { method: "POST", json: { trial: f.get("trial").trim(), scenario: f.get("scenario"), arm: f.get("arm").trim() } });
+          try {
+            let overrides = {};
+            const providerText = f.get("provider").trim();
+            if (providerText) { try { overrides = JSON.parse(providerText); } catch { throw new Error("Cloud account settings must be valid JSON."); } }
+            const s = await api("/api/sessions", { method: "POST", json: { trial: f.get("trial").trim(), scenario: f.get("scenario"), arm: f.get("arm").trim(), overrides } });
             sessions.unshift(s); rowActions.set(`session:${s.id}`, () => showPlan(s.id)); t.redraw(sessions); form.reset(); form.elements.arm.value = "A";
             toast(`Session ${s.trial} created`); showPlan(s.id); }
           catch (x) { err.textContent = x.message; }
@@ -735,15 +788,18 @@ views.collector = async () => {
         const host = $("#plan", p); host.innerHTML = skeleton();
         const q = new URLSearchParams(); q.set("session", sid); setQuery(q);
         try {
-          const s = await api(`/api/sessions/${sid}`);
+          const [s, health] = await Promise.all([api(`/api/sessions/${sid}`), api("/api/health")]);
+          const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time";
           host.innerHTML = `<div class="section-head"><h2>${esc(s.trial)}</h2><span class="small muted">${esc(s.scenario)} arm ${esc(s.arm)}</span></div>
-            <form id="pl" class="toolbar"><label class="field">Planned operation time (UTC)<input name="t0" value="2026-12-20T10:00:00Z" style="min-width:230px"></label>
+            <div class="toolbar"><button class="btn primary" id="connect-cloud" type="button">Check cloud connection</button><span class="small muted">Runs read-only identity checks against the configured allowlists.</span></div><div id="connect-result" role="status"></div>
+            <form id="pl" class="toolbar"><label class="field">Planned operation time (${esc(zone)})<input name="t0" type="datetime-local" value="${esc(localDateTime(health.time))}" required style="min-width:230px"></label>
               <button class="btn" type="submit" style="align-self:end">Check schedule</button></form><div id="plan-out"></div>
             <details class="tv"><summary>Session file (JSON)</summary><pre class="json">${esc(JSON.stringify(s.body, null, 2))}</pre></details>`;
           const runPlan = async (btn) => {
             const out = $("#plan-out", host);
             const doit = async () => {
-              try { const r = await api(`/api/sessions/${sid}/plan`, { method: "POST", json: { planned_t0: new FormData($("#pl", host)).get("t0") } });
+              try { const input = new FormData($("#pl", host)).get("t0"); if (!input) throw new Error("Choose a planned operation time.");
+                const r = await api(`/api/sessions/${sid}/plan`, { method: "POST", json: { planned_t0: new Date(input).toISOString() } });
                 out.innerHTML = `<dl class="kv" style="margin:8px 0 16px"><dt>Operation</dt><dd class="mono">${ident(r.operation)}</dd><dt>Configuration</dt><dd>${esc(r.config)}</dd>
                   <dt>Markers</dt><dd><b>${r.marker_count}</b> writes of ${esc(r.marker_kinds.join(", "))}, ${esc(stamp(r.first_marker))} to ${esc(stamp(r.last_marker))}</dd>
                   <dt>Offsets</dt><dd>${esc(r.offsets.join(", "))}; horizon ${esc(r.horizon)}</dd></dl>
@@ -752,6 +808,13 @@ views.collector = async () => {
             };
             return btn ? busy(btn, doit) : doit();
           };
+          $("#connect-cloud", host).addEventListener("click", e => busy(e.currentTarget, async () => {
+            const out = $("#connect-result", host);
+            try {
+              const r = await api(`/api/sessions/${sid}/connect`, { method: "POST" });
+              out.innerHTML = `<p class="good">Connected: ${Object.entries(r.providers).map(([name, v]) => `${esc(name.toUpperCase())} · ${esc(Object.values(v.identities || {}).join(", ") || v.subscription)}`).join("; ")}</p>`;
+            } catch (x) { out.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+          }));
           $("#pl", host).addEventListener("submit", e => { e.preventDefault(); runPlan(e.submitter); });
           runPlan();
         } catch (x) { host.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
@@ -868,8 +931,15 @@ $("#menu").addEventListener("click", () => { const open = $("#shell").dataset.na
 $("#nav-scrim").addEventListener("click", closeNav);
 $("#nav").addEventListener("click", e => { if (e.target.closest("a")) closeNav(); });
 $("#token").value = (() => { try { return sessionStorage.getItem("cw-token") || ""; } catch { return ""; } })();
-$("#token").addEventListener("change", e => { try { sessionStorage.setItem("cw-token", e.target.value); } catch { /* blocked */ } });
+$("#token").addEventListener("change", e => {
+  try { sessionStorage.setItem("cw-token", e.target.value); } catch { /* storage blocked */ }
+  render();
+});
 api("/api/health").then(h => { $("#server").innerHTML = `Server ${esc(h.version)} · ${esc(h.database)}${h.auth ? " · token required" : " · local"}`; })
   .catch(() => { $("#server").textContent = "Server unreachable"; });
+
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+}
 
 render();

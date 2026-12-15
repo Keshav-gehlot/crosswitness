@@ -16,7 +16,7 @@
 | Discussion, limitations, threats to validity | 0.75 | 0.5 | 0.5 | Limitations kept in full; discussion shortened |
 | Related work | 0.75 | 0.5 | 0.5 | Closest work (from NOVELTY.md) kept; broad survey cut |
 | Conclusion + AI-use acknowledgment | 0.25 | 0.25 | 0.25 | Kept |
-| References | 1.25 | 1.0 | 0.75 | **26 references (Keshav, 15 Dec 2026, task 86: cap raised from 15 to about 25; the short build cites all 26, with GHOST and QUEST discussed in full only in the long build)**, priority to the papers whose PDFs he shared, plus Dhooghe 2026 and Khan 2026; provider documentation, detection rules and practitioner pages are dated URL footnotes, not references. Superseded: 'about 35–45 refs in full; about 25–30 in condensed' |
+| References | 1.25 | 1.0 | 0.75 | **28 references (16 Dec 2026):** the cap is approximate; the current bibliography adds CUSTOS, GHOST, QUEST, and two workflow papers relevant to log impairment and cloud evidence collection. Aboalenen et al. 2025 and Sanda et al. 2026 are cited from publisher abstracts while full texts remain unavailable. Recheck all version page counts after the manuscript edits. |
 | **Total** | **11** | **8** | **7** | |
 
 ## Writing rules so condensing stays easy

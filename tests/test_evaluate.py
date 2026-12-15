@@ -14,6 +14,10 @@ def synth(tmp_path_factory):
 
 
 def test_one_command_regenerates_everything_and_stamps_synthetic(synth, tmp_path):
+    meta = json.loads((synth / "meta.json").read_text())
+    assert meta["generated_at"]
+    first = json.loads((synth / "runs.jsonl").read_text().splitlines()[0])
+    assert first["event"]["timestamp"].startswith(meta["generated_at"][:10])
     out = tmp_path / "out"
     assert E.main(["run", str(synth), str(out)]) == 0
     names = {p.name for p in out.iterdir()}
@@ -292,6 +296,9 @@ def test_rq0_and_rq3_summaries(synth):
     comps = {r["component"] for r in res["rq3"]}
     assert comps == {"TEDD score", "VEPA greedy plan", "VEPA exact plan (dp)"}
     assert all(r["per_event_us"] is None or r["per_event_us"] > 0 for r in res["rq3"])
+    assert {r["component"] for r in res["rq3_components"]} == {
+        "RQ0 collector", "TEDD score", "VEPA greedy plan", "VEPA exact plan (dp)"
+    }
 
 
 def test_tex_escape_handles_specials():

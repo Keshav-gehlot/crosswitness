@@ -52,7 +52,14 @@ bucket). They must be different identities; the session refuses otherwise.
    `analysis.json` holds the pre-registered analysis parameters (`budget_per_alert`, `budgets`, `shared_budget`, `shared_window_s`,
    `tedd_threshold`, `copy_cost`, `copy_duration_s`); take them from the frozen
    `EXPERIMENT_PLAN.md`, never invent them. Export refuses a trial whose horizon has not been observed
-   (unless `--allow-partial`) and any vault whose custody log does not verify.
+   (unless `--allow-partial`) and any vault whose custody log does not verify. It writes the per-session
+   head hashes to a separate anchor file outside the results directory (by default
+   `results.custody-anchor.json` beside `results/`).
+10. **Open in the app.** Package the exported directory with
+    `python -m crosswitness.collect bundle results/`, keep the anchor file separate from the ZIP, and
+    upload both the ZIP and the anchor JSON for measured results. The bundle carries P4 state rows and
+    per-session custody logs; the app verifies those chains against the separately supplied anchor
+    before accepting measured results.
 
 ## Sources (probes)
 | Probe | Reads | Typical source name |
@@ -69,6 +76,8 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_kms_key` | **context probe**: DescribeKey state and DeletionDate of the trail key, kept with the trial; never classified as an evidence source (V4) | `aws.kms_key` |
 | `azure_compute` | managed snapshots (`"kind": "snapshot"`) or disks (`"kind": "disk"`) in a resource group whose `cwmarker` tag names a marker; only `Succeeded` ones count (S7). Reading blocks would need beginGetAccess, which the probe does not request | `azure.snapshots` |
 | `azure_blobs` | blobs under a prefix, downloaded read-only and matched for markers; `"mode": "versions"` reads previous versions as a *recovery method*. Soft-deleted blobs are counted in the notes but not read (undelete is a write) (S5 arm C) | `azure.blobs`, `azure.blobs.versions` |
+| `aws_backup_recovery_points` | AWS Backup recovery points in a backup vault whose ARN, resource ARN or tags carry a marker (V8) | `aws.backup` |
+| `aws_config_history` | AWS Config historical configuration items (`GetResourceConfigHistory`) for a tracked resource (V10) | `aws.config` |
 
 Readers go through a wrapper that refuses any API outside VEPA's read-only allow-list; the Azure runner
 accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `snapshot list`,

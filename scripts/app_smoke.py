@@ -50,7 +50,8 @@ def main(argv: list[str]) -> int:
     html = call("GET", f"/api/datasets/{d['id']}/console"); print(f"  console: {len(html)} bytes")
     trial = f"SMOKE-{datetime.now():%Y%m%d%H%M%S}"
     s = call("POST", "/api/sessions", {"trial": trial, "scenario": "S2", "arm": "A"})
-    p = call("POST", f"/api/sessions/{s['id']}/plan", {"planned_t0": "2026-12-20T10:00:00Z"})
+    health = call("GET", "/api/health")
+    p = call("POST", f"/api/sessions/{s['id']}/plan", {"planned_t0": health["time"]})
     print(f"  session {trial}: {p['marker_count']} marker times, executes={p['executes']}")
     v = call("GET", "/api/audit/verify"); print("  audit chain:", v)
     print("SMOKE TEST PASSED" if v["ok"] else "SMOKE TEST: AUDIT CHAIN BROKEN")

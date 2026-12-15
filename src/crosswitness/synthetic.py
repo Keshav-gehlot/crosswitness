@@ -23,7 +23,11 @@ from .schema import CloudEvent
 
 SYNTHETIC_STAMP = "SYNTHETIC – not a measured result"
 CONFIG = "default"
-DATE = "2026-12-11"
+
+
+def _generated_at(value: datetime | None = None) -> datetime:
+    value = value or datetime.now(timezone.utc)
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 # operation suffix -> (evidence source, typical p_loss, typical window in seconds)
 _SOURCE = {
@@ -61,6 +65,9 @@ _SOURCE = {
     "PutAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.7, 24 * 3600),
     "DeleteAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.5, 24 * 3600),
     "PutResourcePolicy": ("aws:cloudtrail-lake:channel", 0.5, 0),
+    "UpdateRecoveryPointLifecycle": ("aws:backup:recovery-point", 0.7, 4 * 3600),
+    "workspaces/purge/action": ("azure:log-analytics:workspace", 0.7, 6 * 3600),
+    "PutRetentionConfiguration": ("aws:config:history", 0.6, 12 * 3600),
 }
 _WITNESS = [("aws:cloudtrail:trail", "aws:cloudtrail:org-trail"),
             ("aws:s3:trail-bucket", "aws:cloudtrail:org-trail"),
@@ -76,8 +83,10 @@ def source_for(operation: str) -> tuple[str, float, int]:
     raise KeyError(f"no synthetic source for {operation}")
 
 
-def synthetic_graph(trials_per_cell: int = 43, seed: int = 1, catalogue: dict[str, Scenario] | None = None) -> EvidenceGraph:
+def synthetic_graph(trials_per_cell: int = 43, seed: int = 1, catalogue: dict[str, Scenario] | None = None,
+                    generated_at: datetime | None = None) -> EvidenceGraph:
     cat = catalogue or load()
+    date = _generated_at(generated_at).date().isoformat()
     rng = random.Random(seed)
     ops = sorted({o for s in cat.values() if s.kind == "attack" for o in s.operations})
     trials = []
@@ -86,9 +95,9 @@ def synthetic_graph(trials_per_cell: int = 43, seed: int = 1, catalogue: dict[st
         for _ in range(trials_per_cell):
             lost = rng.random() < p
             win = max(0.0, rng.gauss(w, w * 0.2)) if (lost and w) else (0.0 if lost else None)
-            trials.append(Trial(op, CONFIG, src, lost, win, DATE))
+            trials.append(Trial(op, CONFIG, src, lost, win, date))
     return from_trials(trials, provenance="synthetic",
-                       witness_arcs=[WitnessArc(a, b, DATE) for a, b in _WITNESS],
+                       witness_arcs=[WitnessArc(a, b, date) for a, b in _WITNESS],
                        note=f"{SYNTHETIC_STAMP}: invented trials (seed {seed}) for testing only.")
 
 
@@ -114,6 +123,9 @@ _SIGNALS_FOR_BENIGN = {
     "B10": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B11": ["policy_not_on_channel", "iac_role_with_change_record"],
     "B12": ["retention_not_reduced", "iac_role_with_change_record"],
+    "B16": ["retention_not_reduced", "iac_role_with_change_record"],
+    "B17": ["matching_replacement_sink", "iac_role_with_change_record"],
+    "B18": ["retention_not_reduced", "iac_role_with_change_record"],
     # held-out benign runs (task 72): signals appear only by chance, as they would in practice
     "B13": [], "B14": [], "B15": ["retention_not_reduced"],
 }
@@ -124,13 +136,14 @@ def _provider(op: str) -> str:
 
 
 def synthetic_runs(runs_per_scenario: int = 10, markers_per_source: int = 5, seed: int = 2,
-                   catalogue: dict[str, Scenario] | None = None) -> list[Run]:
+                   catalogue: dict[str, Scenario] | None = None,
+                   generated_at: datetime | None = None) -> list[Run]:
     """Runs for every attack and benign scenario. Benign runs show their look-alike's signals most of
     the time; attack runs occasionally show the weak IaC signal (an attacker using the pipeline role)
     and sometimes come from an IaC user agent, as the baselines' exclusions assume they never do."""
     cat = catalogue or load()
     rng = random.Random(seed)
-    t = datetime(2026, 12, 11, 0, 0, tzinfo=timezone.utc)
+    t = _generated_at(generated_at)
     out = []
     for sid, sc in sorted(cat.items()):
         for i in range(runs_per_scenario):

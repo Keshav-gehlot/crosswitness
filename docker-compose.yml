@@ -19,6 +19,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://crosswitness:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/crosswitness
       CW_API_TOKEN: ${CW_API_TOKEN:-}
+      # Leave the published port on 127.0.0.1 while this local mode is enabled.
+      CW_LOCALHOST_PUBLISHED_CONTAINER: "1"
     ports: ["127.0.0.1:8000:8000"]
     volumes: [appdata:/data]
 volumes:

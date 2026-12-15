@@ -50,9 +50,12 @@ the scenario that needs it.
 | kms.amazonaws.com:PutKeyPolicy | kms:PutKeyPolicy | V4 |
 | kms.amazonaws.com:DisableKey | kms:DisableKey | V4 |
 | kms.amazonaws.com:ScheduleKeyDeletion | kms:ScheduleKeyDeletion | V4 |
+| backup.amazonaws.com:UpdateRecoveryPointLifecycle | backup:UpdateRecoveryPointLifecycle | V8 |
+| config.amazonaws.com:PutRetentionConfiguration | config:PutRetentionConfiguration | V10 |
 | Microsoft.Insights/diagnosticSettings/delete | Microsoft.Insights/diagnosticSettings/delete | S3 |
 | Microsoft.OperationalInsights/workspaces/write | Microsoft.OperationalInsights/workspaces/write | S5 |
 | Microsoft.OperationalInsights/workspaces/tables/write | Microsoft.OperationalInsights/workspaces/tables/write | S5 |
+| Microsoft.OperationalInsights/workspaces/purge/action | Microsoft.OperationalInsights/workspaces/purge/action | V9 |
 | Microsoft.Storage/storageAccounts/managementPolicies/write | Microsoft.Storage/storageAccounts/managementPolicies/write | S5 |
 | Microsoft.Compute/snapshots/delete | Microsoft.Compute/snapshots/delete | S7 |
 | Microsoft.Compute/disks/delete | Microsoft.Compute/disks/delete | S7 |
@@ -139,7 +142,7 @@ example a role in the management account or a copy of the organisation trail's b
 - **Identity attacks** that change *who* actions are attributed to (federation and role changes) are
   listed in the paper as catalogue gaps, not covered.
 
-**Impairments not in the catalogue (internal review #1, task 84; 14 Dec 2026).** These reduce or remove control-plane evidence too, but no scenario measures them, so the paper claims nothing about them: in Azure, narrowing or redirecting a diagnostic setting (`Microsoft.Insights/diagnosticSettings/write`), Entra ID diagnostic settings, purging data or deleting a Log Analytics table or workspace, data collection rule transformations that drop columns or rows, and deleting the storage account that holds exported logs; in AWS, `UpdateTrail` turning off multi-Region or global service events, `DeleteSubscriptionFilter`, `PutDataProtectionPolicy` (masking), suspending versioning on the log bucket, and AWS Config `StopConfigurationRecorder`. Candidates for a later catalogue version, each needing a look-alike before it can be added (catalogue rule).
+**Impairments not in the catalogue (internal review #1, task 84; updated 16 Dec 2026 for task 87).** These reduce or remove control-plane evidence too, but no scenario measures them, so the paper claims nothing about them: in Azure, narrowing or redirecting a diagnostic setting (`Microsoft.Insights/diagnosticSettings/write`), Entra ID diagnostic settings, using the Delete Data API (`Microsoft.OperationalInsights/workspaces/tables/deleteData/action`) or deleting a Log Analytics table or workspace (workspace data purge via `Microsoft.OperationalInsights/workspaces/purge/action` is now V9), data collection rule transformations that drop columns or rows, and deleting the storage account that holds exported logs; in AWS, `UpdateTrail` turning off multi-Region or global service events, `DeleteSubscriptionFilter`, `PutDataProtectionPolicy` (masking), suspending versioning on the log bucket, and AWS Config `StopConfigurationRecorder` (AWS Config retention shortening via `PutRetentionConfiguration` is now V10, and AWS Backup `UpdateRecoveryPointLifecycle` is V8). Candidates for a later catalogue version, each needing a look-alike before it can be added (catalogue rule).
 
 ## 6. The adaptive adversary
 

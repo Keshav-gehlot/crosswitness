@@ -21,6 +21,8 @@ from . import __version__, services
 from .config import Settings, load_settings
 from .db import (AuditEvent, Base, Dataset, Evaluation, Run, TrialSession, audit, make_engine,
                  make_sessionmaker, utcnow, verify_audit)
+from crosswitness.collect.__main__ import _botocore_client, _az
+from crosswitness.collect.session import ReadOnlyClient, check_aws_account, check_azure_subscription, load_session
 
 log = logging.getLogger("crosswitness_app")
 STATIC = Path(__file__).parent / "static"
@@ -41,7 +43,7 @@ class SessionIn(BaseModel):
 
 
 class PlanIn(BaseModel):
-    planned_t0: str = "2026-12-20T10:00:00Z"
+    planned_t0: str | None = None
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -66,13 +68,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             s.close()
 
     def actor(authorization: Annotated[str | None, Header()] = None) -> str:
-        """Writes need the bearer token when CW_API_TOKEN is set; reads never do."""
+        """Identify the caller for audit records; data access is protected below."""
         if settings.api_token is None:
             return "local-user"
         token = (authorization or "").removeprefix("Bearer ").strip()
         if not secrets.compare_digest(token, settings.api_token):
             raise HTTPException(401, "missing or wrong API token")
         return "token-user"
+
+    @app.middleware("http")
+    async def protect_data_api(request: Request, call_next):
+        # Health stays public for container and reverse-proxy checks. All study
+        # data and operations require the configured token.
+        if (settings.api_token is not None and request.url.path.startswith("/api/")
+                and request.url.path != "/api/health"):
+            token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+            if not secrets.compare_digest(token, settings.api_token):
+                return JSONResponse({"detail": "missing or wrong API token"}, status_code=401)
+        return await call_next(request)
 
     @app.exception_handler(services.AppError)
     async def app_error(_: Request, e: services.AppError):
@@ -113,8 +126,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return services.campaign(settings.repo_root)
 
     # ------------------------------------------------------------ datasets
-    def _import(s, name: str, results: Path, who: str, how: str) -> Dataset:
-        meta, rows = services.summarise_runs(results)
+    def _import(s, name: str, results: Path, who: str, how: str, anchor=None) -> Dataset:
+        meta, rows = services.summarise_runs(results, anchor=anchor)
         ds = Dataset(name=name, provenance=meta.get("provenance", "measured"), note=meta.get("note", ""),
                      path=str(results), sha256=services._digest(results), meta=meta, run_count=len(rows))
         s.add(ds); s.flush()
@@ -126,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/datasets")
     def list_datasets(s=Depends(db)):
-        return [_ds_row(d) for d in s.scalars(select(Dataset).order_by(Dataset.id.desc()))]
+        return [_ds_row(d) for d in s.scalars(select(Dataset).order_by(Dataset.created_at.desc(), Dataset.id.desc()))]
 
     @app.post("/api/datasets/synthetic", status_code=201)
     def create_synthetic(body: SyntheticIn, s=Depends(db), who=Depends(actor)):
@@ -135,13 +148,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return _ds_row(_import(s, body.name, target, who, "synthetic"))
 
     @app.post("/api/datasets/upload", status_code=201)
-    async def upload(file: UploadFile = File(...), name: str = Form("uploaded results"), s=Depends(db),
-                     who=Depends(actor)):
+    async def upload(file: UploadFile = File(...), anchor: UploadFile | None = File(None),
+                     name: str = Form("uploaded results"), s=Depends(db), who=Depends(actor)):
         blob = await file.read(settings.max_upload_bytes + 1)
+        anchor_blob = await anchor.read(1_000_001) if anchor is not None else None
+        if anchor_blob == b"":
+            anchor_blob = None
+        if anchor_blob is not None and len(anchor_blob) > 1_000_000:
+            raise services.AppError("custody anchor file too large")
         target = settings.data_dir / "datasets" / f"upload-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}"
         try:
             services.extract_upload(blob, target, settings.max_upload_bytes)
-            return _ds_row(_import(s, name[:200], target, who, "upload"))
+            return _ds_row(_import(s, name[:200], target, who, "upload", anchor=anchor_blob))
         except Exception:
             shutil.rmtree(target, ignore_errors=True)
             raise
@@ -176,6 +194,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not r:
             raise HTTPException(404, "no such run")
         return r.data
+
+    @app.get("/api/datasets/{did}/rq0/states")
+    def get_rq0_states(did: int, scenario: str | None = None, limit: int = 200, offset: int = 0, s=Depends(db)):
+        d = _get(s, Dataset, did)
+        return services.rq0_states(Path(d.path), scenario=scenario,
+                                   limit=min(max(limit, 1), 500), offset=max(offset, 0))
 
     @app.delete("/api/datasets/{did}")
     def delete_dataset(did: int, s=Depends(db), who=Depends(actor)):
@@ -227,7 +251,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/evaluations")
     def list_evaluations(dataset_id: int | None = None, s=Depends(db)):
-        q = select(Evaluation).order_by(Evaluation.id.desc())
+        q = select(Evaluation).order_by(Evaluation.created_at.desc(), Evaluation.id.desc())
         if dataset_id:
             q = q.where(Evaluation.dataset_id == dataset_id)
         return [_ev_row(e) for e in s.scalars(q)]
@@ -247,7 +271,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------ collector sessions (dry run)
     @app.get("/api/sessions")
     def list_sessions(s=Depends(db)):
-        return [_sess_row(x) for x in s.scalars(select(TrialSession).order_by(TrialSession.id.desc()))]
+        return [_sess_row(x) for x in s.scalars(select(TrialSession).order_by(TrialSession.created_at.desc(), TrialSession.id.desc()))]
 
     @app.post("/api/sessions", status_code=201)
     def create_session(body: SessionIn, s=Depends(db), who=Depends(actor)):
@@ -281,10 +305,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def plan(sid: int, body: PlanIn, s=Depends(db)):
         x = _get(s, TrialSession, sid)
         try:
-            t0 = services.utc(body.planned_t0)
+            t0 = services.utc(body.planned_t0) if body.planned_t0 else utcnow()
         except ValueError as e:
             raise HTTPException(422, "planned_t0 must be an ISO 8601 time") from e
         return services.plan_session(Path(x.path), t0)
+
+    @app.post("/api/sessions/{sid}/connect")
+    def connect_session(sid: int, s=Depends(db), who=Depends(actor)):
+        """Check configured cloud identities against the session's isolated-account allowlists."""
+        x = _get(s, TrialSession, sid)
+        try:
+            config = load_session(Path(x.path))
+            connected = {}
+            if config.aws:
+                identities = {}
+                for role in ("reader_profile", "operator_profile"):
+                    sts = ReadOnlyClient(_botocore_client(config.aws[role], "sts", config.aws["region"]), "sts")
+                    identities[role] = check_aws_account(sts, config.aws["account_ids"])
+                connected["aws"] = {"status": "connected", "identities": identities}
+            if config.azure:
+                connected["azure"] = {"status": "connected", "subscription":
+                    check_azure_subscription(_az, config.azure["subscription_ids"])}
+        except Exception as e:
+            # Provider SDK errors can contain request details; return a short actionable message only.
+            from crosswitness.collect.session import CollectError
+            if isinstance(e, CollectError):
+                raise HTTPException(422, str(e)) from e
+            log.warning("Cloud connection check failed for session %s (%s)", sid, type(e).__name__)
+            raise HTTPException(502, f"Cloud connection check failed ({type(e).__name__}). Check the host login and session settings.") from None
+        audit(s, who, "session.connect", f"session:{x.trial}", {k: v["status"] for k, v in connected.items()})
+        s.commit()
+        return {"trial": x.trial, "providers": connected}
 
     # ------------------------------------------------------------ audit
     @app.get("/api/audit")
@@ -298,6 +349,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------ frontend
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.get("/service-worker.js", include_in_schema=False)
+    def service_worker():
+        return FileResponse(STATIC / "sw.js", media_type="application/javascript",
+                            headers={"Cache-Control": "no-cache"})
 
     @app.get("/", include_in_schema=False)
     def index():

@@ -34,8 +34,14 @@ def main() -> int:
     app = loc([ROOT / "src" / "crosswitness_app"], {".py", ".js", ".css", ".html"},
               lambda s: s.startswith(("#", "//", "/*", "*")))
     tests_loc = loc([ROOT / "tests"], {".py"}, lambda s: s.startswith("#"))
-    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], cwd=ROOT,
-                         capture_output=True, text=True).stdout
+    collected = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], cwd=ROOT,
+                               capture_output=True, text=True)
+    if collected.returncode != 0:
+        details = (collected.stdout + "\n" + collected.stderr).strip()
+        print("pytest collection failed; refusing to write a test count:\n" + details[-2000:],
+              file=sys.stderr)
+        return collected.returncode
+    out = collected.stdout
     m = re.search(r"(\d+) tests? collected", out)
     if not m:
         print("could not count tests:\n" + out[-500:], file=sys.stderr)

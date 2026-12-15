@@ -48,6 +48,9 @@ The table lists every pinned rule that matches at least one operation of the sce
 | V5 | attack | GD-01, SIG-02 |
 | V6 | attack | none |
 | V7 | attack | none |
+| V8 | attack | none |
+| V9 | attack | none |
+| V10 | attack | none |
 | B1 | benign | ELA-04 |
 | B2 | benign | ELA-02, ELA-03, ELZ-01, GD-01, SEN-01, SEN-02, SIG-01 |
 | B3 | benign | none |
@@ -63,21 +66,27 @@ The table lists every pinned rule that matches at least one operation of the sce
 | B13 | benign | ELA-03, GD-01, SEN-01, SIG-01 |
 | B14 | benign | ELZ-01, SEN-02 |
 | B15 | benign | none |
+| B16 | benign | none |
+| B17 | benign | none |
+| B18 | benign | none |
 
 ## Catalogue operations no pinned rule matches
 
 - Microsoft.Compute/disks/delete
 - Microsoft.Compute/virtualMachines/deallocate/action
 - Microsoft.Compute/virtualMachines/delete
+- Microsoft.OperationalInsights/workspaces/purge/action
 - Microsoft.OperationalInsights/workspaces/tables/write
 - Microsoft.OperationalInsights/workspaces/write
 - Microsoft.Storage/storageAccounts/managementPolicies/write
+- backup.amazonaws.com:UpdateRecoveryPointLifecycle
 - cloudtrail.amazonaws.com:DeleteEventDataStore
 - cloudtrail.amazonaws.com:DeleteResourcePolicy
 - cloudtrail.amazonaws.com:DisableFederation
 - cloudtrail.amazonaws.com:PutResourcePolicy
 - cloudtrail.amazonaws.com:StopEventDataStoreIngestion
 - cloudtrail.amazonaws.com:UpdateEventDataStore
+- config.amazonaws.com:PutRetentionConfiguration
 - ec2.amazonaws.com:DeleteSnapshot
 - ec2.amazonaws.com:StopInstances
 - ec2.amazonaws.com:TerminateInstances

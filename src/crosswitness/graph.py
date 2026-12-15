@@ -18,13 +18,14 @@ A trial where the evidence was lost and no tested method ever recovered it has w
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
 from .catalogue import Scenario, provider_of
 from .schema import operation_key
-from .stats import wilson
+from .stats import turnbull, wilson
 
 PROVENANCES = ("measured", "synthetic")
 
@@ -44,6 +45,8 @@ class LossArc:
     trials: int
     measured_on: str          # ISO date of the measurement
     window_median_s: float | None = None
+    turnbull_intervals: tuple[tuple[float, float | None, float], ...] = ()  # (q, p|None=inf, mass)
+    censored_trials: int = 0
 
     def __post_init__(self) -> None:
         if not 0 <= self.p_loss <= 1:
@@ -150,10 +153,12 @@ class Trial:
     lost: bool                     # marker ended deleted / not collected / not recovered
     recovery_window_s: float | None = None   # lost trials: last offset a tested method still recovered it
     measured_on: str = ""
+    window_low_s: float | None = None        # interval-censored (L, R] lower bound (last offset recovered)
+    window_high_s: float | None = None       # upper bound (first offset lost; None means +inf / censored)
 
 
 def from_trials(trials, *, provenance: str, witness_arcs=(), note: str = "") -> EvidenceGraph:
-    """Aggregate RQ0 trials into loss arcs (p̂ with a 95% Wilson interval, conservative window)."""
+    """Aggregate RQ0 trials into loss arcs (p̂ with a 95% Wilson interval, Turnbull interval window)."""
     groups: dict[tuple, list[Trial]] = {}
     for t in trials:
         k = (operation_key(provider_of(t.operation), t.operation), t.config, t.source)
@@ -162,18 +167,35 @@ def from_trials(trials, *, provenance: str, witness_arcs=(), note: str = "") -> 
     for (_, config, source), ts in sorted(groups.items()):
         lost = [t for t in ts if t.lost]
         windows = [t.recovery_window_s or 0.0 for t in lost]
+        censored = sum(1 for t in ts if t.window_low_s is not None and t.window_high_s is None)
+        ivs = [(float(t.window_low_s), math.inf if t.window_high_s is None else float(t.window_high_s))
+               for t in ts if t.window_low_s is not None and (t.window_high_s is None or t.window_high_s > t.window_low_s)]
+        tb: tuple[tuple[float, float | None, float], ...] = ()
+        if ivs:
+            est = turnbull(ivs)
+            tb = tuple((q, None if math.isinf(p) else p, round(w, 9)) for q, p, w in est if w > 1e-12)
+        immediate_zero = any(t.window_low_s is None or (t.window_high_s is not None and t.window_high_s <= 0)
+                             for t in lost)
+        if lost and not immediate_zero and tb:
+            # EXPERIMENT_PLAN.md: VEPA's deadline w is the lower end of the lowest positive-mass interval
+            win_s = max(0.0, min(q for q, _, _ in tb))
+        else:
+            win_s = min(windows) if windows else 0.0
         arcs.append(LossArc(
             operation=ts[0].operation, config=config, source=source,
-            window_s=min(windows) if windows else 0.0,
+            window_s=win_s,
             p_loss=len(lost) / len(ts), ci=wilson(len(lost), len(ts)), trials=len(ts),
             measured_on=max(t.measured_on for t in ts),
-            window_median_s=median(windows) if windows else None))
+            window_median_s=median(windows) if windows else None,
+            turnbull_intervals=tb, censored_trials=censored))
     return EvidenceGraph(provenance=provenance, loss_arcs=arcs, witness_arcs=list(witness_arcs), note=note)
 
 
 def dump(g: EvidenceGraph) -> dict:
     return {"provenance": g.provenance, "note": g.note,
-            "loss_arcs": [dict(asdict(a), ci=list(a.ci)) for a in g.loss_arcs],
+            "loss_arcs": [dict(asdict(a), ci=list(a.ci),
+                               turnbull_intervals=[list(x) for x in a.turnbull_intervals])
+                          for a in g.loss_arcs],
             "witness_arcs": [asdict(w) for w in g.witness_arcs]}
 
 
@@ -181,7 +203,9 @@ def parse(doc: dict) -> EvidenceGraph:
     try:
         return EvidenceGraph(
             provenance=doc["provenance"], note=doc.get("note", ""),
-            loss_arcs=[LossArc(**{**a, "ci": tuple(a["ci"])}) for a in doc.get("loss_arcs", [])],
+            loss_arcs=[LossArc(**{**a, "ci": tuple(a["ci"]),
+                                  "turnbull_intervals": tuple(tuple(x) for x in a.get("turnbull_intervals", ()))})
+                       for a in doc.get("loss_arcs", [])],
             witness_arcs=[WitnessArc(**w) for w in doc.get("witness_arcs", [])])
     except (KeyError, TypeError) as e:
         raise GraphError(f"malformed graph document: {e}") from None

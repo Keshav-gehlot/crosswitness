@@ -32,13 +32,13 @@ VEPA therefore tests a candidate set exactly: total cost within the budget $B$, 
 Signal & Discount & Look-alikes & Meaning\\
 \midrule
 selector\_superset & 0.25 & B1, B8 & New event selectors record everything the old ones recorded\\
-retention\_not\_reduced & 0.25 & B3, B8 & New retention at least the old one or the organisation's minimum\\
-matching\_replacement\_sink & 0.30 & B2, B6, B7, B10, B11 & A sink created before the removal matches in coverage, retention and readers, with no delivery gap\\
+retention\_not\_reduced & 0.25 & B3, B8, B12, B16, B18 & New retention at least the old one or the organisation's minimum\\
+matching\_replacement\_sink & 0.30 & B2, B6, B7, B10, B11, B17 & A sink created before the removal matches in coverage, retention and readers, with no delivery gap\\
 backup\_service\_newer\_snapshot & 0.30 & B4 & Deletion by the backup service and a newer snapshot of the same volume exists\\
 key\_change\_keeps\_access & 0.30 & B9 & The key change keeps CloudTrail's encrypt and the readers' decrypt access\\
 policy\_not\_on\_channel & 0.25 & B11 & The resource policy belongs to a store or dashboard, not a channel\\
 autoscaling\_matching\_policy & 0.40 & B5 & Autoscaling or a scheduler acts under a matching policy\\
-iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11 & An infrastructure-as-code role with a change record (weak: an attacker in the pipeline produces it too)\\
+iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11, B16--B18 & An infrastructure-as-code role with a change record (weak: an attacker in the pipeline produces it too)\\
 \bottomrule
 \end{tabular}\end{center}
 Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any measurement.
@@ -68,9 +68,12 @@ V4 & key disabled; deletion scheduled; attacker-account key; key policy narrowed
 V5 & objects deleted; versions and bucket deleted; overwrite in place; deletion with data events on & -- & A\,a B\,a C\,b D\,a\\
 V6 & channel policy deleted; replaced without the source; store policy deleted (B11 control) & -- & A\,c B\,c C\,a\\
 V7 & 30-day account policy on the trial prefix; long policy deleted; dry run (control) & +23, +24, +25, +48, +72, +96\,h, +8\,d (A, B; A censored) & A\,b B\,c C\,a\\
+V8 & Backup recovery-point lifecycle shortened (\texttt{UpdateRecoveryPointLifecycle}) & +4, +8, +12, +24\,h (A, censored) & A\,b\\
+V9 & Log Analytics workspace purge (\texttt{workspaces/purge/action}) & +48, +72\,h, +7\,d (A, censored) & A\,b\\
+V10 & AWS Config CI retention shortened (\texttt{PutRetentionConfiguration}) & +48, +72\,h, +7\,d (A, censored) & A\,b\\
 \bottomrule
 \end{tabular}\end{center}
-``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
+``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 and B16--B18 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Planned trials per cell}
 Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration.
@@ -87,6 +90,7 @@ Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one
 \IfFileExists{results/table_shared_budget.tex}{\input{results/table_shared_budget.tex}}{}
 \IfFileExists{results/table_vepa_gap.tex}{\input{results/table_vepa_gap.tex}}{}
 \IfFileExists{results/table_rq3_cost.tex}{\input{results/table_rq3_cost.tex}}{}
+\IfFileExists{results/table_rq3_components.tex}{\input{results/table_rq3_components.tex}}{}
 \else
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
 \fi

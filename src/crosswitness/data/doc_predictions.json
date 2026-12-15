@@ -1393,6 +1393,86 @@
      "basis": "a dry run reports the impact as if the policy were already in effect"
     }
    ]
+  },
+  {
+   "scenario": "V8",
+   "arm": "A",
+   "label": "recovery-point lifecycle DeleteAfterDays shortened",
+   "class": "b",
+   "lost": "expired recovery points (and underlying snapshot blocks not shared elsewhere)",
+   "window_read_only": {
+    "kind": "typical",
+    "hours": 8,
+    "how": "AWS Backup randomizes deletions within 8 hours following expiration; snapshot metadata and blocks remain readable until deleted"
+   },
+   "window_owner": {
+    "kind": "typical",
+    "hours": 8,
+    "how": "same randomized 8-hour window before permanent removal"
+   },
+   "survivors": [
+    "other recovery points or EBS snapshots sharing blocks; CloudTrail Event history of the call"
+   ],
+   "sources": [
+    {
+     "ref": "https://docs.aws.amazon.com/aws-backup/latest/devguide/deleting-backups.html",
+     "read_on": "2026-12-16",
+     "access": "read-directly",
+     "basis": "AWS Backup randomizes its deletions within 8 hours following recovery point expiration to maintain performance."
+    }
+   ]
+  },
+  {
+   "scenario": "V9",
+   "arm": "A",
+   "label": "Log Analytics workspace data purge",
+   "class": "b",
+   "lost": "rows matching the purge query in the targeted table",
+   "window_read_only": {
+    "kind": "unbounded",
+    "how": "asynchronous purge with a 30-day formal SLA (most complete quicker); unpurged rows stay queryable read-only in the interim"
+   },
+   "window_owner": {
+    "kind": "unbounded",
+    "how": "cannot be cancelled once queued; unpurged rows remain queryable until removed"
+   },
+   "survivors": [
+    "the native Azure Activity Log (90 days); archive storage exports if configured"
+   ],
+   "sources": [
+    {
+     "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/personal-data-mgmt",
+     "read_on": "2026-12-16",
+     "access": "read-directly",
+     "basis": "While most purge operations complete much quicker, the formal SLA for the completion of purge operations is set at 30 days due to their heavy impact on the data platform."
+    }
+   ]
+  },
+  {
+   "scenario": "V10",
+   "arm": "A",
+   "label": "AWS Config retention period shortened to 30 days",
+   "class": "b",
+   "lost": "historical configuration items older than 30 days",
+   "window_read_only": {
+    "kind": "unbounded",
+    "how": "asynchronous background housekeeping removes expired CIs without a guaranteed hourly bound; CIs stay readable until removed"
+   },
+   "window_owner": {
+    "kind": "unbounded",
+    "how": "raising RetentionPeriodInDays before background removal preserves unpurged CIs"
+   },
+   "survivors": [
+    "current resource configurations; S3 Config snapshots if delivered to a separate bucket"
+   ],
+   "sources": [
+    {
+     "ref": "botocore 1.44.23 service model, AWS Config PutRetentionConfiguration",
+     "read_on": "2026-12-16",
+     "access": "read-directly",
+     "basis": "RetentionPeriodInDays (30 to 2557 days) governs historical configuration item retention without a guaranteed hourly deletion SLA."
+    }
+   ]
   }
  ]
 }

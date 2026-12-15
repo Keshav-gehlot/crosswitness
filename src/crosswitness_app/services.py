@@ -10,9 +10,11 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import shutil
 import time
 import zipfile
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,7 +23,7 @@ from crosswitness.collect.markers import marker_kinds, marker_times
 from crosswitness.collect.session import TEMPLATE, format_offset, load_session
 
 RESULT_FILES = ("meta.json", "graph.json", "runs.jsonl")
-OPTIONAL_FILES = ("trials.jsonl",)
+OPTIONAL_FILES = ("trials.jsonl", "states.jsonl")
 
 
 class AppError(Exception):
@@ -30,7 +32,9 @@ class AppError(Exception):
 
 # ---------------------------------------------------------------- catalogue and predictions
 def scenarios() -> list[dict]:
+    from importlib import resources
     preds = doc_predictions()
+    source_rows = json.loads(resources.files("crosswitness").joinpath("data/doc_predictions.json").read_text(encoding="utf-8"))
     out = []
     for s in catalogue.load().values():
         arms = [r for r in preds if r["scenario"] == s.id]
@@ -40,6 +44,7 @@ def scenarios() -> list[dict]:
             "variant_of": list(s.variant_of), "resembles": list(s.resembles), "held_out": s.held_out,
             "evidence_at_risk": list(s.evidence_at_risk),
             "documented_wait": [w.__dict__ if hasattr(w, "__dict__") else w for w in s.documented_wait],
+            "predictions_frozen_on": source_rows.get("frozen_on"),
             "arms": arms,
         })
     return out
@@ -61,20 +66,50 @@ def campaign(repo_root: Path | None) -> dict:
     rows = mod.cells(repo_root / "docs" / "runbooks")
     return {"rows": rows, "cells": sum(r["configs"] for r in rows), "runs": sum(r["runs"] for r in rows),
             "trial_days": round(sum(r["trial_days"] for r in rows), 1),
-            "rules": "n = 39 for horizons <= 7 d, 12 longer; S8 and B5 n = 3; one control per 3 trials (>= 3); "
-                     "Lake arms excluded (accounts after 31 May 2026)"}
+            "rules": "Sample sizes, exclusions and horizons are read from the campaign rules and runbooks.",
+            "sources": ["scripts/campaign_size.py", "docs/runbooks/*.md", "docs/paper/EXPERIMENT_PLAN.md"]}
 
 
 # ---------------------------------------------------------------- results import
 def _digest(results: Path) -> str:
     h = hashlib.sha256()
-    for name in RESULT_FILES:
-        h.update(name.encode()); h.update((results / name).read_bytes())
+    for path in sorted(p for p in results.rglob("*") if p.is_file()):
+        rel = path.relative_to(results).as_posix()
+        h.update(rel.encode()); h.update(b"\0"); h.update(path.read_bytes())
     return h.hexdigest()
 
 
-def summarise_runs(results: Path) -> tuple[dict, list[dict]]:
-    """Validate a results directory with the evaluation loader and return (meta, run rows)."""
+def _anchor_heads(anchor) -> dict[str, str]:
+    """Parse the separately held custody anchor exported beside a results directory."""
+    if anchor is None:
+        raise AppError("measured results need the custody anchor file exported beside the results directory")
+    if isinstance(anchor, (bytes, bytearray)):
+        try:
+            anchor = bytes(anchor).decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise AppError("custody anchor file is not UTF-8 JSON") from e
+    if isinstance(anchor, str):
+        try:
+            data = json.loads(anchor)
+        except json.JSONDecodeError as e:
+            raise AppError("custody anchor file is not valid JSON") from e
+    else:
+        data = anchor
+    if isinstance(data, dict) and "custody_heads" in data:
+        data = data["custody_heads"]
+    if not isinstance(data, dict) or not data or not all(
+            isinstance(k, str) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)
+            for k, v in data.items()):
+        raise AppError("custody anchor file must hold a non-empty custody_heads map of trial id to SHA-256 hex")
+    return data
+
+
+def summarise_runs(results: Path, *, anchor=None) -> tuple[dict, list[dict]]:
+    """Validate a results directory with the evaluation loader and return (meta, run rows).
+
+    Measured results are verified against the separately held custody anchor (see
+    ``crosswitness.collect.record.export``), not only against the manifest inside the bundle.
+    """
     missing = [n for n in RESULT_FILES if not (results / n).is_file()]
     if missing:
         raise AppError(f"results directory lacks {', '.join(missing)}")
@@ -83,6 +118,94 @@ def summarise_runs(results: Path) -> tuple[dict, list[dict]]:
     except Exception as e:  # the loader's own message says what is wrong
         raise AppError(f"results do not load: {e}") from e
     raw = [json.loads(l) for l in (results / "runs.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    provenance = meta.get("provenance")
+    states_path = results / "states.jsonl"
+    state_rows = []
+    if states_path.is_file():
+        from crosswitness.collect.classify import STATES
+        for line_number, line in enumerate(states_path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+                required = ("trial_id", "scenario", "operation", "config", "source", "observed_on")
+                if row.get("state") not in STATES or not all(row.get(k) for k in required):
+                    raise ValueError("missing required state fields or unknown state")
+                utc(row["observed_on"])
+            except (ValueError, TypeError, json.JSONDecodeError) as e:
+                raise AppError(f"invalid P4 state record at line {line_number}: {e}") from e
+            state_rows.append(row)
+    custody_logs = sorted((results / "custody").glob("*.jsonl")) if (results / "custody").is_dir() else []
+    if provenance == "measured" and (not custody_logs or not state_rows):
+        raise AppError("measured results must include P4 state records and custody logs")
+    if custody_logs:
+        from crosswitness.custody import verify
+        heads = meta.get("custody_heads", {})
+        if not isinstance(heads, dict) or set(heads) != {log.stem for log in custody_logs}:
+            raise AppError("custody head manifest does not match the bundled custody logs")
+        if provenance == "measured":
+            anchored = _anchor_heads(anchor)
+            if anchored != heads:
+                raise AppError("custody head manifest does not match the custody anchor file")
+            expected_heads = anchored
+        else:
+            expected_heads = heads
+        for log in custody_logs:
+            expected = expected_heads.get(log.stem)
+            if not expected:
+                raise AppError(f"custody head is missing for {log.stem}")
+            checked = verify(log, expected_head=expected)
+            if not checked.ok:
+                raise AppError(f"custody log {log.stem} failed verification: {checked.problems[0]}")
+
+    run_trials = {}
+    for r in raw:
+        tid = r.get("trial_id")
+        if tid:
+            run_trials.setdefault(tid, []).append(r)
+    if state_rows or provenance == "measured":
+        if not run_trials:
+            raise AppError("results contain no trial runs")
+        if provenance == "measured":
+            custody_stems = {log.stem for log in custody_logs}
+            missing_logs = sorted(set(run_trials) - custody_stems)
+            if missing_logs:
+                raise AppError(f"custody log is missing for trial(s): {', '.join(missing_logs)}")
+        for row in state_rows:
+            tid = row["trial_id"]
+            matches = run_trials.get(tid)
+            if not matches:
+                raise AppError(f"P4 state record names trial {tid!r} with no matching run")
+            same_trial = any(
+                m.get("scenario") == row["scenario"] and m.get("config") == row["config"]
+                and str((m.get("event") or {}).get("operation", "")).lower() == str(row["operation"]).lower()
+                for m in matches)
+            if not same_trial:
+                raise AppError(f"P4 state record for trial {tid!r} does not match its run")
+    trials_path = results / "trials.jsonl"
+    if provenance == "measured" and not trials_path.is_file():
+        raise AppError("measured results must include trial records")
+    trial_pairs = set()
+    if trials_path.is_file():
+        trial_ids = set()
+        for line_number, line in enumerate(trials_path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                trow = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise AppError(f"invalid trial record at line {line_number}: {e}") from e
+            if not isinstance(trow, dict) or not trow.get("trial_id") or not trow.get("source"):
+                raise AppError(f"invalid trial record at line {line_number}: missing trial_id or source")
+            if run_trials and trow["trial_id"] not in run_trials:
+                raise AppError(f"trial record names trial {trow['trial_id']!r} with no matching run")
+            trial_ids.add(trow["trial_id"])
+            trial_pairs.add((trow["trial_id"], trow["source"]))
+        if provenance == "measured" and not trial_ids:
+            raise AppError("measured results must include trial records")
+    for row in state_rows:
+        if row["state"] not in ("uncontrolled", "not generated") and (row["trial_id"], row["source"]) not in trial_pairs:
+            raise AppError(f"P4 state record for trial {row['trial_id']!r}, source {row['source']!r} has no matching trial record")
     rows = []
     for i, r in enumerate(raw):
         markers = r.get("markers", [])
@@ -116,8 +239,17 @@ def extract_upload(blob: bytes, target: Path, max_bytes: int) -> Path:
     for info in zf.infolist():
         if info.is_dir():
             continue
-        name = Path(info.filename).name
-        if name not in wanted:
+        parts = [p for p in info.filename.replace("\\", "/").split("/") if p not in ("", ".")]
+        if ".." in parts or not parts:
+            raise AppError("unsafe path in results zip")
+        if len(parts) >= 2 and parts[-2] == "custody":
+            leaf = parts[-1]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\.jsonl", leaf):
+                raise AppError("invalid custody log filename")
+            name = f"custody/{leaf}"
+        else:
+            name = parts[-1]
+        if name not in wanted and not name.startswith("custody/"):
             continue
         if name in found:
             raise AppError(f"the zip holds more than one {name}")
@@ -130,8 +262,47 @@ def extract_upload(blob: bytes, target: Path, max_bytes: int) -> Path:
         raise AppError(f"the zip lacks {', '.join(missing)}")
     target.mkdir(parents=True, exist_ok=False)
     for name, info in found.items():
-        (target / name).write_bytes(zf.read(info))  # flat names only: no path traversal
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(zf.read(info))
     return target
+
+
+def rq0_states(results: Path, *, scenario: str | None = None, limit: int = 200, offset: int = 0) -> dict:
+    """Return paper-protocol marker-state counts and a page of source observations."""
+    path = results / "states.jsonl"
+    if not path.is_file():
+        return {"available": False, "total": 0, "counts": {}, "uncontrolled": 0, "delayed": 0,
+                "observed_on": None, "rows": []}
+    counts, delayed, total, rows, observed_on = Counter(), 0, 0, [], None
+    uncontrolled, latest = 0, None
+    end = offset + limit
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if scenario and row.get("scenario") != scenario:
+                continue
+            state = row["state"]
+            if state == "uncontrolled":
+                uncontrolled += 1
+            else:
+                counts[state] += 1
+            if state == "surviving" and row.get("delayed"):
+                delayed += 1
+            if row.get("observed_on"):
+                try:
+                    when = utc(row["observed_on"])
+                except (TypeError, ValueError):
+                    when = None
+                if when is not None and (latest is None or when > latest):
+                    latest, observed_on = when, row["observed_on"]
+            if offset <= total < end:
+                rows.append(row)
+            total += 1
+    return {"available": True, "total": total, "counts": dict(sorted(counts.items())),
+            "uncontrolled": uncontrolled, "delayed": delayed, "observed_on": observed_on, "rows": rows}
 
 
 # ---------------------------------------------------------------- evaluation
@@ -179,11 +350,13 @@ def plan_session(path: Path, planned_t0: datetime) -> dict:
         "marker_kinds": marker_kinds(s), "marker_count": len(times),
         "first_marker": times[0].isoformat(), "last_marker": times[-1].isoformat(),
         "executes": False,
-        "note": "Dry run. The app never writes markers or calls a cloud API; run the collector with --execute "
-                "from a terminal after the legal confirmation (task 54) and the pre-registration freeze.",
+        "note": "Dry run. The app may check AWS/Azure identities with read-only calls, but does not write markers "
+                "or run source observations. Use the collector CLI after the legal confirmation (task 54) and "
+                "pre-registration freeze; run the scenario operation manually from its runbook.",
     }
 
 
 def utc(text: str) -> datetime:
-    t = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    # Python 3.10 takes at most six fractional digits; normalise Z and longer fractions first.
+    t = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00")))
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)

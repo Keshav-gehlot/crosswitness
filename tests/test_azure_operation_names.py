@@ -21,6 +21,7 @@ VERIFIED = {
     "Microsoft.Insights/diagnosticSettings/delete": "Microsoft.Insights/DiagnosticSettings/Delete",
     "Microsoft.OperationalInsights/workspaces/tables/write": "Microsoft.OperationalInsights/workspaces/tables/write",
     "Microsoft.OperationalInsights/workspaces/write": "Microsoft.OperationalInsights/workspaces/write",
+    "Microsoft.OperationalInsights/workspaces/purge/action": "Microsoft.OperationalInsights/workspaces/purge/action",
     "Microsoft.Storage/storageAccounts/managementPolicies/write": "Microsoft.Storage/storageAccounts/managementPolicies/write",
 }
 

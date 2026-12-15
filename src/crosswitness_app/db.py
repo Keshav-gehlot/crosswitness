@@ -67,7 +67,7 @@ class Evaluation(Base):
 
 
 class TrialSession(Base):
-    """A collector session file, kept for planning; the app only ever dry-runs it."""
+    """Collector session configuration for planning and read-only identity checks in the app."""
     __tablename__ = "trial_sessions"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     trial: Mapped[str] = mapped_column(String(100), unique=True)

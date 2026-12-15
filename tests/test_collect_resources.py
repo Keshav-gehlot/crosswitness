@@ -311,3 +311,67 @@ def test_upload_is_a_listed_write_and_never_a_read():
     assert ("storage", "blob", "upload") in AZ_WRITE_COMMANDS and ("storage", "blob", "upload") not in AZ_READ_COMMANDS
     with pytest.raises(CollectError, match="refused"):
         az_runner(["storage", "blob", "upload", "--name", "x"])        # the reader may not upload
+
+
+def test_backup_and_config_probes_are_read_only_and_track_bytes():
+    from crosswitness.collect.probes import aws_backup_recovery_points, aws_config_history, run_probe
+    for p in ("aws_backup_recovery_points", "aws_config_history"):
+        assert p in PROBES
+    bak = client("backup")
+    with Stubber(bak._client) as st:
+        st.add_response("list_recovery_points_by_backup_vault", {
+            "RecoveryPoints": [{"RecoveryPointArn": "arn:aws:backup:us-east-1:000000000000:recovery-point:rp1",
+                                "ResourceArn": "arn:aws:ec2:us-east-1:000000000000:snapshot/snap-1",
+                                "Status": "EXPIRED"}]})
+        st.add_response("list_tags", {"Tags": {"cwmarker": M(100000)}})
+        r = run_probe(Source("aws.backup", "aws_backup_recovery_points", "backup", {"backup_vault": "cw-v8"}),
+                      TRIAL, START, END, aws_clients={"backup": bak})
+    assert r.found == {M(100000)} and r.bytes_transferred > 0
+    assert r.calls == ["backup:ListRecoveryPointsByBackupVault", "backup:ListTags"]
+
+    cfg = client("config")
+    with Stubber(cfg._client) as st:
+        st.add_response("get_resource_config_history", {
+            "configurationItems": [{"configurationItemStatus": "OK",
+                                    "tags": {"cwmarker": M(100001)}}]})
+        r2 = run_probe(Source("aws.config", "aws_config_history", "config",
+                              {"resource_type": "AWS::S3::Bucket", "resource_id": "b"}),
+                       TRIAL, START, END, aws_clients={"config": cfg})
+    assert r2.found == {M(100001)} and r2.bytes_transferred > 0
+    assert r2.calls == ["config:GetResourceConfigHistory"]
+
+
+def test_rq0_interval_endpoints_flow_from_classify_to_turnbull_and_rq3(tmp_path):
+    from tests.test_collect import ANALYSIS, _fill, load_session
+    from crosswitness.collect import record
+    from crosswitness.evaluate import evaluate, load_results
+    # Trial 1: aws.trail_s3 lost between +1h (3600 s) and +2h (7200 s) -> (3600, 7200]
+    t1 = _fill(tmp_path, "I1.json", "trial", lambda off: {0, 1} if off <= timedelta(hours=1) else set(), {0, 1})
+    # Trial 2: aws.trail_s3 lost between +6h (21600 s) and +24h (86400 s) -> (21600, 86400]
+    t2 = _fill(tmp_path, "I2.json", "trial", lambda off: {0, 1} if off <= timedelta(hours=6) else set(), {0, 1})
+    # Trial 3: aws.trail_s3 survives at +24h (86400 s) -> right-censored (86400, inf]
+    t3 = _fill(tmp_path, "I3.json", "trial", lambda off: {0, 1}, {0, 1})
+    ctl = _fill(tmp_path, "IC1.json", "control", lambda off: {0, 1}, {0, 1})
+
+    analysis = {**ANALYSIS, "cost_weights": {"api_call_cost": 0.001, "gb_read_cost": 0.09, "gb_storage_cost": 0.023}}
+    rep = record.export(tmp_path / "results", [load_session(p) for p in (t1, t2, t3, ctl)], analysis)
+    meta, g, runs = load_results(tmp_path / "results")
+    arc = next(a for a in g.loss_arcs if a.source == "aws.trail_s3")
+    assert arc.censored_trials == 1
+    assert arc.window_s == 3600.0
+    assert [(q, p, round(m, 4)) for q, p, m in arc.turnbull_intervals] == [
+        (3600.0, 7200.0, 0.3333),
+        (21600.0, 86400.0, 0.3333),
+        (86400.0, None, 0.3333),
+    ]
+    assert meta["rq3_collection"]["sessions"] == 4
+    assert meta["rq3_collection"]["api_calls"] > 0
+    assert meta["rq3_collection"]["bytes_transferred"] > 0
+    assert meta["rq3_collection"]["storage_bytes"] > 0
+    assert rep["sessions"][0]["storage_bytes"] > 0
+    res = evaluate(meta, g, runs)
+    coll = next(r for r in res["rq3_components"] if r["component"] == "RQ0 collector")
+    assert coll["api_calls"] == meta["rq3_collection"]["api_calls"]
+    assert coll["bytes_transferred"] == meta["rq3_collection"]["bytes_transferred"]
+    assert coll["storage_bytes"] == meta["rq3_collection"]["storage_bytes"]
+    assert coll["estimated_cost"] > 0

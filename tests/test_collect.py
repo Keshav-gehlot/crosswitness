@@ -337,6 +337,23 @@ def test_export_feeds_the_evaluation_harness(tmp_path):
     rep = record.export(tmp_path / "results", sessions, ANALYSIS)
     assert rep["provenance"] == "synthetic"              # test-mode observations are never "measured"
     meta, g, runs = load_results(tmp_path / "results")
+    assert set(meta["custody_heads"]) == {"T1", "C1"}
+    from crosswitness.custody import verify as verify_custody
+    assert verify_custody(tmp_path / "results" / "custody" / "T1.jsonl", meta["custody_heads"]["T1"]).ok
+    state_rows = [json.loads(x) for x in (tmp_path / "results" / "states.jsonl").read_text().splitlines()]
+    assert state_rows and {"scenario", "config", "state", "delayed", "observed_on"} <= state_rows[0].keys()
+    from zipfile import ZipFile
+    archive_path = record.bundle(tmp_path / "results")
+    with ZipFile(archive_path) as archive:
+        names = set(archive.namelist())
+    assert {"meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl",
+            "custody/T1.jsonl", "custody/C1.jsonl"} <= names
+    from crosswitness_app import services as app_services
+    imported = app_services.extract_upload(archive_path.read_bytes(), tmp_path / "app-import", 2_000_000)
+    imported_meta, imported_runs = app_services.summarise_runs(imported)
+    assert imported_meta["custody_heads"] == meta["custody_heads"] and imported_runs
+    state_summary = app_services.rq0_states(imported)
+    assert state_summary["available"] and state_summary["total"] == len(state_rows)
     arc = next(a for a in g.loss_arcs if a.source == "aws.trail_s3")
     assert arc.p_loss == 1.0 and arc.window_s == 3600 and arc.trials == 1
     assert next(a for a in g.loss_arcs if a.source == "aws.event_history").p_loss == 0.0

@@ -89,7 +89,7 @@ def test_frozen_and_counts():
 
 def test_markdown_agrees_with_json():
     md = (ROOT / "docs/DOC_PREDICTIONS.md").read_text(encoding="utf-8")
-    rows = [l for l in md.splitlines() if re.match(r"^\| [SV]\d ", l)]
+    rows = [l for l in md.splitlines() if re.match(r"^\| [SV]\d+ ", l)]
     d = doc()
     assert len(rows) == len(d["rows"])
     for line, r in zip(rows, d["rows"]):

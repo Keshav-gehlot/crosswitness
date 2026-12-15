@@ -182,16 +182,20 @@ def signflip_pvalue(cluster_diffs, resamples: int = 10_000, seed: int = 20261211
     if not xs:
         raise ValueError("no clusters")
     stat = (lambda m: abs(m)) if alternative == "two-sided" else (lambda m: m)
-    obs = stat(fmean(xs))
     n = len(xs)
-    if n <= 16:
+    obs = stat(fmean(xs))
+    nz = [x for x in xs if abs(x) > 1e-12]
+    k = len(nz)
+    if k == 0:
+        return 1.0
+    if k <= 16:
         hits = 0
-        for mask in range(1 << n):
-            s = sum(x if (mask >> i) & 1 else -x for i, x in enumerate(xs)) / n
+        for mask in range(1 << k):
+            s = sum(x if (mask >> i) & 1 else -x for i, x in enumerate(nz)) / n
             hits += stat(s) >= obs - 1e-12
-        return hits / (1 << n)
+        return hits / (1 << k)
     rng = random.Random(seed)
-    hits = sum(stat(fmean([x if rng.random() < 0.5 else -x for x in xs])) >= obs - 1e-12 for _ in range(resamples))
+    hits = sum(stat(sum(x if rng.random() < 0.5 else -x for x in nz) / n) >= obs - 1e-12 for _ in range(resamples))
     return (hits + 1) / (resamples + 1)
 
 

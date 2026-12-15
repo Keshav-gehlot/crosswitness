@@ -1,76 +1,105 @@
 # CROSSWITNESS
 
-Evidence-aware detection and preservation against control-plane anti-forensics in AWS and Azure.
-Research prototype; see `AUTOPILOT.md` for the work queue and current readiness.
+CROSSWITNESS records how cloud control-plane changes affect forensic evidence, compares detection rules, and plans read-only preservation. It includes a browser app for datasets, evaluations, scenarios, campaign planning and audit history.
 
-Pipeline: RQ0 measurement study → measured evidence dependency graph → TEDD (evidence-impact-aware
-detection) → VEPA (read-only, budgeted evidence acquisition) → ECAL (evidence-survival metric).
+The app runs on Windows and Linux. Its layout works on phone screens, and the browser can install it as an app when served from HTTPS. It can check AWS and Azure identities with read-only calls from the server host. Marker writes and evidence-source observations remain in the collector CLI, documented in [`docs/COLLECTOR.md`](docs/COLLECTOR.md); the researcher runs each scenario operation manually. See the [architecture and module guide](docs/ARCHITECTURE.md) for the current implementation boundaries and paper mapping.
 
-## Status
-- `src/crosswitness/schema.py` — normalised `CloudEvent` shared by CloudTrail and Azure Activity Log.
-- `src/crosswitness/data/scenarios.json` — RQ0 catalogue: core attack scenarios S1–S8, evasive
-  variants V1–V7 (CloudTrail Lake, the trail's KMS key, the trail's log bucket, a Lake integration channel's
-  resource policy, a CloudWatch Logs account-level retention policy) and benign look-alikes B1–B12, plus the CloudTrail event type (management = logged by default, data = not) of every AWS
-  operation. The "evidence at risk" entries are hypotheses until measured; no measured results exist yet.
-- `src/crosswitness/normalise.py` — raw CloudTrail and Azure Activity Log records → `CloudEvent`.
-- `src/crosswitness/custody.py` — append-only custody log, SHA-256 hash chain, `verify()` (anchor the head hash to catch truncation).
-- `src/crosswitness/graph.py` — evidence dependency graph: loss arcs (o, κ, e, w, p̂, I) and witness arcs, built from RQ0 trials.
-- `src/crosswitness/tedd.py` + `data/tedd_rules.json` — TEDD v1: score = Σ value(e)·p̂·ρ(o), look-alike signals discount risk but never clear it.
-- `src/crosswitness/vepa.py` — VEPA v1: read-only, budgeted copy planner (greedy, EDF, exact for the optimality gap); simulation only.
-- `src/crosswitness/ecal.py` — ECAL profile: coverage, integrity, completeness, corroboration, time to preservation.
-- `src/crosswitness/baseline_engine.py` — runs the 16 pinned rules (Elastic, Sigma, Sentinel, GuardDuty) plus ANY / ANY-SUCCESS.
-- `src/crosswitness/stats.py` — Wilson and bootstrap 95% intervals, Newcombe risk difference, Cliff's delta, permutation test, Holm.
-- `src/crosswitness/evaluate.py` — regenerates every table and figure from a results directory (see below).
-- `src/crosswitness/collect/` — **RQ0 data collection** for the isolated test accounts: marker workload, read-only probes (Event history, trail S3 files and versions, CloudWatch Logs, Activity Log, Log Analytics), custody-logged raw responses, P4 classification with control runs, and export to a results directory. How to run a trial: `docs/COLLECTOR.md`.
-- `src/crosswitness/synthetic.py` — SYNTHETIC inputs for testing only; never cite a number made from them.
-- `infra/aws`, `infra/azure` — Terraform baselines for isolated test accounts; CI runs `terraform validate` only, and a precondition refuses any account not listed.
+## Start on Windows
 
-## Web application (backend, database, frontend)
-```
-pip install -e ".[app]"          # FastAPI, SQLAlchemy, Uvicorn
-python -m crosswitness_app       # http://127.0.0.1:8000  (API docs at /docs)
-python scripts/app_smoke.py      # exercises the running app end to end
-docker compose up --build        # the same app with PostgreSQL
-```
-- **Backend:** FastAPI (`src/crosswitness_app/api.py`) on top of the tested `crosswitness` package, so it
-  gives the same numbers as the command-line tools.
-- **Database:** SQLAlchemy 2; SQLite at `cw-data/crosswitness.db` by default, PostgreSQL through
-  `DATABASE_URL`. It stores datasets, runs, evaluations, collector sessions and a hash-chained audit
-  log of every change (`/api/audit/verify`).
-- **Frontend:** a single-page web UI with no build step (`src/crosswitness_app/static`). Its views are
-  the overview, datasets (generate synthetic data or upload a results zip), evaluations (RQ1–RQ3
-  tables and figures), the scenario catalogue with documentation predictions, the campaign plan,
-  collector planning and the audit log. It also opens the analyst console for any dataset.
-- **Safety:** the app never calls a cloud API. Collector sessions are **dry runs**: marker writes and
-  probes stay in the terminal with `--execute`. Set `CW_API_TOKEN` before listening beyond
-  localhost; with a token set, every write needs `Authorization: Bearer <token>`.
-- **Settings:** `CW_DATA_DIR` (default `./cw-data`), `DATABASE_URL`, `CW_API_TOKEN`, `CW_REPO_ROOT`
-  (runbooks for the campaign plan), `CW_MAX_UPLOAD_MB` (default 200).
+Install Python 3.10 or newer, open PowerShell in the repository, and run:
 
-## Analyst console
-```
-python -m crosswitness.console build RESULTS_DIR console.html [--custody LOG.jsonl]
-```
-One self-contained HTML page (works offline, light and dark): events ranked by TEDD with the score's
-working shown, each event's at-risk sources against their recovery windows, which shipped rules
-alerted and when, what VEPA preserved under a budget slider that updates every view, the evaluation
-charts with table views, and the custody log's verification. Synthetic data is stamped on every view.
-Checked with axe-core (WCAG 2.1 AA, no violations) and at 1440, 768 and 390 px widths.
-
-## Regenerate the paper's tables and figures
-```
-python -m crosswitness.evaluate run RESULTS_DIR OUT_DIR     # from measured (or synthetic) results
-python -m crosswitness.evaluate synth RESULTS_DIR            # write a SYNTHETIC results directory to try it
-```
-The results-directory format and the output → function map are in `src/crosswitness/evaluate.py`
-(`OUTPUTS`, also written to `OUT_DIR/MANIFEST.md`). Synthetic inputs stamp "SYNTHETIC – not a measured
-result" on every table and figure.
-
-## Develop
-```
-python -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]"
-pytest -q
+```powershell
+.\scripts\start-app.ps1
 ```
 
-All experiments are for isolated, authorised test accounts only. VEPA must never modify production.
+The script creates `.venv`, installs the app dependencies on first run, then starts the server. Open <http://127.0.0.1:8000>. The existing `start-app.cmd` in the project folder launches the same script.
+
+## Start on Linux
+
+Install Python 3.10 or newer, then run:
+
+```sh
+sh scripts/start-app.sh
+```
+
+Open <http://127.0.0.1:8000>. The script creates `.venv` and installs dependencies the first time it runs.
+
+By default, the app listens only on this computer. Data and the SQLite database are stored in `cw-data/`; set `CW_DATA_DIR` to use another folder.
+
+## Open it on a phone
+
+On the same trusted Wi-Fi, set a long random token and bind to the computer's network interfaces.
+
+Windows PowerShell:
+
+```powershell
+$env:CW_API_TOKEN = Read-Host "Access token"
+$env:CW_HOST = "0.0.0.0"
+.\scripts\start-app.ps1
+```
+
+Linux (Bash):
+
+```sh
+printf "Access token: "
+IFS= read -r -s CW_API_TOKEN
+printf "\n"
+export CW_API_TOKEN CW_HOST=0.0.0.0
+sh scripts/start-app.sh
+```
+
+On the phone, open `http://<computer-private-IP>:8000` and enter the same token in the sidebar. Do not put the token in a URL or commit it to the repository.
+
+For access from outside your Wi-Fi, run the app on an always-on host and put it behind HTTPS or a private network tunnel. Keep the app itself bound to `127.0.0.1` behind that proxy. With a token set, the app requires it for all study data and actions.
+
+The Python launcher refuses to listen on a network address without `CW_API_TOKEN`. Direct HTTP access from another device sends the token without transport encryption, so use that only on a trusted private network. For access over the internet or untrusted Wi-Fi, use HTTPS. Open the HTTPS address on the phone and choose **Add to Home Screen** or **Install app** in the browser menu. The app shell can open offline; datasets, evaluations and other server data still need a connection.
+
+There are no user accounts or roles: a configured token grants the same access to anyone who has it. Keep the HTTPS endpoint and token private.
+
+## Docker
+
+Docker Compose starts the app with PostgreSQL and publishes its port on localhost only:
+
+```sh
+docker compose up --build
+```
+
+Open <http://127.0.0.1:8000>. The local-only port mapping lets Compose run without a token. Before adding a remote HTTPS proxy, create a local `.env` file with unique values for `CW_API_TOKEN` and `POSTGRES_PASSWORD`. `.env` is ignored by Git. Keep the port mapping bound to `127.0.0.1`; the container warns when the local-only mode has no token. Database and app files persist in Docker volumes. The image includes `botocore` for read-only AWS identity checks; Azure identity checks need the `az` CLI configured on a host install, not in the container.
+
+## Use the app
+
+1. Generate a synthetic dataset to exercise the interface, or upload a results ZIP containing `meta.json`, `graph.json` and `runs.jsonl`. For measured results, also upload the separate custody anchor JSON that the collector export writes beside the results directory.
+2. Run an evaluation to view detector rates, evidence coverage, planner comparisons and downloadable tables.
+3. Use the scenario catalogue and campaign plan to review the study design. Collector plans only prepare a session and marker schedule; they do not execute cloud operations.
+4. Check the audit page to verify the app's hash chain.
+
+Synthetic results are labelled throughout the app. They are for checking the software and must not be reported as measurements.
+
+## Command-line tools
+
+Regenerate tables and figures from a results directory:
+
+```sh
+python -m crosswitness.evaluate run RESULTS_DIR OUT_DIR
+```
+
+Create clearly labelled synthetic data for a local software check:
+
+```sh
+python -m crosswitness.evaluate synth RESULTS_DIR
+```
+
+Build the standalone analyst console:
+
+```sh
+python -m crosswitness.console build RESULTS_DIR console.html
+```
+
+## Development checks
+
+```sh
+python -m pip install -e ".[dev,app]"
+python -m pytest -q
+```
+
+All cloud experiments belong in isolated, authorised test accounts. The web app never performs them; see [`docs/COLLECTOR.md`](docs/COLLECTOR.md) for collector requirements.

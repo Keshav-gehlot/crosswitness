@@ -36,10 +36,13 @@ def test_full_flow(tmp_path):
     assert c.get("/api/health").json()["status"] == "ok"
     assert "CROSSWITNESS" in c.get("/").text
     sc = c.get("/api/scenarios").json()
-    assert {s["id"] for s in sc} >= {"S1", "S8", "V7", "B15"}
+    assert {s["id"] for s in sc} >= {"S1", "S8", "V10", "B18"}
+    assert c.get("/api/scenarios/S1").json()["predictions_frozen_on"]
+    assert all(x.get("read_on") for x in c.get("/api/scenarios/S1").json()["arms"][0]["sources"])
     assert any(a["arm"] == "D" for a in c.get("/api/scenarios/S7").json()["arms"])
     camp = c.get("/api/campaign").json()
-    assert camp["cells"] == 71
+    assert camp["cells"] == 80
+    assert camp["sources"] and "31 May 2026" not in camp["rules"]
     d = c.post("/api/datasets/synthetic", json={"name": "t", "seed": 3, "runs_per_scenario": 2}).json()
     assert d["provenance"] == "synthetic" and d["runs"] > 0
     detail = c.get(f"/api/datasets/{d['id']}").json()
@@ -68,6 +71,41 @@ def test_sessions_are_dry_run(tmp_path):
     assert c.post("/api/sessions", json={"trial": "../evil", "scenario": "S2", "arm": "A"}).status_code == 422
     p = c.post(f"/api/sessions/{s['id']}/plan", json={"planned_t0": "2026-12-20T10:00:00Z"}).json()
     assert p["executes"] is False and p["marker_count"] > 100
+    default_plan = c.post(f"/api/sessions/{s['id']}/plan", json={}).json()
+    assert default_plan["executes"] is False and default_plan["first_marker"]
+
+
+def test_cloud_connection_checks_allowlisted_aws_and_azure_only(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import crosswitness_app.api as api_module
+
+    class FakeSts:
+        meta = SimpleNamespace(method_to_api_mapping={"get_caller_identity": "GetCallerIdentity"})
+        def get_caller_identity(self):
+            return {"Account": "123456789012"}
+
+    monkeypatch.setattr(api_module, "_botocore_client", lambda profile, service, region: FakeSts())
+    monkeypatch.setattr(api_module, "_az", lambda args: json.dumps({"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}))
+    c = make(tmp_path)
+    overrides = {
+        "aws": {"account_ids": ["123456789012"], "region": "us-east-1", "reader_profile": "reader",
+                "operator_profile": "operator", "marker_bucket": "cw-markers-test", "data_markers": False},
+        "azure": {"subscription_ids": ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"],
+                  "marker_resource_id": "/subscriptions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/resourceGroups/cw/providers/Microsoft.Resources/deployments/cw-marker",
+                  "marker_kind": "deployment"},
+        "sources": [
+            {"name": "aws.event_history", "probe": "aws_event_history", "independence_group": "aws-control-plane"},
+            {"name": "azure.activity", "probe": "azure_activity_log", "independence_group": "azure-control-plane",
+             "params": {"resource_group": "cw"}},
+        ],
+    }
+    session = c.post("/api/sessions", json={"trial": "CLOUD-001", "scenario": "S2", "arm": "A", "overrides": overrides})
+    assert session.status_code == 201, session.text
+    result = c.post(f"/api/sessions/{session.json()['id']}/connect")
+    assert result.status_code == 200, result.text
+    assert result.json()["providers"]["aws"]["identities"] == {"reader_profile": "123456789012", "operator_profile": "123456789012"}
+    assert result.json()["providers"]["azure"]["subscription"] == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
 
 def test_upload_and_validation(tmp_path):
@@ -89,12 +127,58 @@ def test_upload_and_validation(tmp_path):
     assert c.post("/api/datasets/upload", files={"file": ("x.zip", b"not a zip")}).status_code == 422
 
 
-def test_token_guards_writes_only(tmp_path):
+def test_rq0_protocol_states_are_read_from_dataset_bundle(tmp_path):
+    c = make(tmp_path)
+    d = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}).json()
+    folder = next((tmp_path / "datasets").iterdir())
+    (folder / "states.jsonl").write_text(
+        '{"scenario":"S1","state":"surviving","delayed":true,"observed_on":"2026-12-14T12:00:00+00:00"}\n'
+        '{"scenario":"S1","state":"not collected","delayed":false,"observed_on":"2026-12-14T12:00:00+00:00"}\n'
+        '{"scenario":"S2","state":"deleted","delayed":false,"observed_on":"2026-12-15T12:00:00+00:00"}\n', encoding="utf-8")
+    result = c.get(f"/api/datasets/{d['id']}/rq0/states?scenario=S1").json()
+    assert result["available"] and result["total"] == 2
+    assert result["counts"] == {"not collected": 1, "surviving": 1}
+    assert result["delayed"] == 1 and result["observed_on"].startswith("2026-12-14")
+
+
+def test_token_guards_data_and_writes(tmp_path):
     c = make(tmp_path, token="s3cret")
-    assert c.get("/api/datasets").status_code == 200
+    assert c.get("/api/health").status_code == 200
+    assert c.get("/api/datasets").status_code == 401
+    assert c.get("/api/scenarios").status_code == 401
     assert c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}).status_code == 401
-    r = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}, headers={"Authorization": "Bearer s3cret"})
+    auth = {"Authorization": "Bearer s3cret"}
+    assert c.get("/api/datasets", headers=auth).status_code == 200
+    assert c.get("/api/scenarios", headers=auth).status_code == 200
+    r = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}, headers=auth)
     assert r.status_code == 201
+    did = r.json()["id"]
+    assert c.get(f"/api/datasets/{did}/console").status_code == 401
+    assert c.get(f"/api/datasets/{did}/console", headers=auth).status_code == 200
+
+
+def test_pwa_shell_is_served(tmp_path):
+    c = make(tmp_path)
+    home = c.get("/")
+    assert home.status_code == 200 and 'rel="manifest"' in home.text
+    manifest = c.get("/static/manifest.webmanifest")
+    assert manifest.status_code == 200 and manifest.json()["display"] == "standalone"
+    worker = c.get("/service-worker.js")
+    assert worker.status_code == 200 and "/api/" in worker.text
+
+
+def test_network_bind_requires_token(tmp_path, monkeypatch):
+    monkeypatch.delenv("CW_API_TOKEN", raising=False)
+    monkeypatch.setenv("CW_DATA_DIR", str(tmp_path))
+    from crosswitness_app.__main__ import main
+    with pytest.raises(SystemExit):
+        main(["--host", "0.0.0.0"])
+
+
+def test_compose_unauthenticated_mode_stays_local():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert 'CW_LOCALHOST_PUBLISHED_CONTAINER: "1"' in compose
+    assert 'ports: ["127.0.0.1:8000:8000"]' in compose
 
 
 def test_audit_chain_detects_tampering(tmp_path):

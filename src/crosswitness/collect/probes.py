@@ -32,9 +32,11 @@ class ProbeResult:
     items: list[dict] = field(default_factory=list)     # what was read, kept raw in the vault
     notes: list[str] = field(default_factory=list)       # errors and caps, recorded with the observation
     calls: list[str] = field(default_factory=list)
+    bytes_transferred: int = 0                           # payload bytes returned or downloaded by the probe
 
     def raw(self) -> bytes:
-        return json.dumps({"items": self.items, "notes": self.notes, "calls": self.calls},
+        return json.dumps({"items": self.items, "notes": self.notes, "calls": self.calls,
+                           "bytes_transferred": self.bytes_transferred},
                           sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
 
 
@@ -66,6 +68,7 @@ def aws_event_history(client, trial: str, start: datetime, end: datetime, params
           "StartTime": start, "EndTime": end, "MaxResults": 50}
     for _ in range(int(params.get("max_pages", 100))):
         page = client.lookup_events(**kw)
+        res.bytes_transferred += len(json.dumps(page, default=str).encode("utf-8"))
         for ev in page.get("Events", []):
             text = ev.get("CloudTrailEvent", "")
             ids = set(pat.findall(text))
@@ -88,6 +91,7 @@ def _read_objects(client, bucket, keys_versions, pat, res, max_objects):
         kw = {"Bucket": bucket, "Key": key, **({"VersionId": version} if version else {})}
         try:
             body = client.get_object(**kw)["Body"].read()
+            res.bytes_transferred += len(body)
         except Exception as e:  # noqa: BLE001
             code = _error_code(e)
             if code in ACCESS_ERRORS:
@@ -154,6 +158,7 @@ def aws_cloudwatch_logs(client, trial: str, start: datetime, end: datetime, para
     for _ in range(int(params.get("max_pages", 200))):
         try:
             page = client.filter_log_events(**kw)
+            res.bytes_transferred += len(json.dumps(page, default=str).encode("utf-8"))
         except Exception as e:  # noqa: BLE001
             code = _error_code(e)
             res.notes.append(f"filter_log_events: {code}")
@@ -181,7 +186,9 @@ def azure_activity_log(run, trial: str, start: datetime, end: datetime, params: 
             end.astimezone(timezone.utc).isoformat(), "--max-events", str(params.get("max_events", 5000))]
     res.calls.append("Microsoft.Insights/eventtypes/values/read")
     try:
-        records = json.loads(run(args))
+        raw_out = run(args)
+        res.bytes_transferred += len(raw_out.encode("utf-8"))
+        records = json.loads(raw_out)
     except CollectError as e:
         res.notes.append(str(e))
         return res
@@ -204,8 +211,10 @@ def azure_log_analytics(run, trial: str, start: datetime, end: datetime, params:
            f"| where tostring(pack_all()) contains 'cw-{trial}-'")
     res.calls.append("Microsoft.OperationalInsights/workspaces/query/read")
     try:
-        rows = json.loads(run(["monitor", "log-analytics", "query", "--workspace", params["workspace_id"],
-                               "--analytics-query", kql]))
+        raw_out = run(["monitor", "log-analytics", "query", "--workspace", params["workspace_id"],
+                       "--analytics-query", kql])
+        res.bytes_transferred += len(raw_out.encode("utf-8"))
+        rows = json.loads(raw_out)
     except CollectError as err:
         res.notes.append(str(err))
         if "AuthorizationFailed" in str(err) or "Forbidden" in str(err):
@@ -464,6 +473,7 @@ def azure_blobs(run, trial: str, start: datetime, end: datetime, params: dict) -
             break
         try:
             body = reader(run, base, b["name"], None if mode == "current" else b.get("versionId"))
+            res.bytes_transferred += len(body)
         except CollectError as e:
             res.notes.append(f"download {b['name']}: {e}")
             if "AuthorizationPermissionMismatch" in str(e):
@@ -488,10 +498,84 @@ def _az_download(run, base, name, version) -> bytes:
         return out.read_bytes()
 
 
+def aws_backup_recovery_points(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """AWS Backup recovery points in a backup vault whose ARN, metadata or tags carry a marker (V8)."""
+    pat, res = marker_pattern(trial), ProbeResult(set())
+    vault = params["backup_vault"]
+    kw = {"BackupVaultName": vault, "MaxResults": 100}
+    for _ in range(int(params.get("max_pages", 50))):
+        try:
+            page = client.list_recovery_points_by_backup_vault(**kw)
+            res.bytes_transferred += len(json.dumps(page, default=str).encode("utf-8"))
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"list_recovery_points_by_backup_vault: {code}")
+            res.inaccessible |= code in ACCESS_ERRORS
+            return res
+        for rp in page.get("RecoveryPoints", []):
+            arn = rp.get("RecoveryPointArn", "")
+            status = rp.get("Status")
+            tags = {}
+            if arn:
+                try:
+                    tresp = client.list_tags(ResourceArn=arn)
+                    res.bytes_transferred += len(json.dumps(tresp, default=str).encode("utf-8"))
+                    tags = tresp.get("Tags", {})
+                except Exception as e:  # noqa: BLE001
+                    code = _error_code(e)
+                    res.notes.append(f"list_tags {arn}: {code}")
+                    res.inaccessible |= code in ACCESS_ERRORS
+            ids = _marker_ids(pat, arn, rp.get("ResourceArn"), tags)
+            if not ids:
+                continue
+            item = {"arn": arn, "status": status, "lifecycle": rp.get("Lifecycle"), "markers": sorted(ids)}
+            if status in ("COMPLETED", "EXPIRED"):
+                res.found |= ids
+            else:
+                res.notes.append(f"{arn} status {status}: not counted")
+            res.items.append(item)
+        if not page.get("NextToken"):
+            break
+        kw["NextToken"] = page["NextToken"]
+    else:
+        res.notes.append("page cap reached")
+    return res
+
+
+def aws_config_history(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """AWS Config historical configuration items for a tracked resource (V10)."""
+    pat, res = marker_pattern(trial), ProbeResult(set())
+    kw = {"resourceType": params["resource_type"], "resourceId": params["resource_id"],
+          "earlierTime": start, "laterTime": end, "limit": 100}
+    for _ in range(int(params.get("max_pages", 50))):
+        try:
+            page = client.get_resource_config_history(**kw)
+            res.bytes_transferred += len(json.dumps(page, default=str).encode("utf-8"))
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"get_resource_config_history: {code}")
+            res.inaccessible |= code in ACCESS_ERRORS
+            return res
+        for ci in page.get("configurationItems", []):
+            ids = _marker_ids(pat, ci.get("configuration"), ci.get("tags"), ci.get("supplementaryConfiguration"))
+            if ids:
+                res.found |= ids
+                res.items.append({"capture_time": ci.get("configurationItemCaptureTime"), "status": ci.get("configurationItemStatus"),
+                                  "markers": sorted(ids)})
+        if not page.get("nextToken"):
+            break
+        kw["nextToken"] = page["nextToken"]
+    else:
+        res.notes.append("page cap reached")
+    return res
+
+
 AWS_PROBES = {"aws_event_history": ("cloudtrail", aws_event_history), "aws_trail_s3": ("s3", aws_trail_s3),
               "aws_s3_versions": ("s3", aws_s3_versions), "aws_cloudwatch_logs": ("logs", aws_cloudwatch_logs),
               "aws_ebs_snapshots": ("ec2", aws_ebs_snapshots), "aws_ebs_recycle_bin": ("ec2", aws_ebs_recycle_bin),
-              "aws_lake": ("cloudtrail", aws_lake), "aws_kms_key": ("kms", aws_kms_key)}
+              "aws_lake": ("cloudtrail", aws_lake), "aws_kms_key": ("kms", aws_kms_key),
+              "aws_backup_recovery_points": ("backup", aws_backup_recovery_points),
+              "aws_config_history": ("config", aws_config_history)}
 AZURE_PROBES = {"azure_activity_log": azure_activity_log, "azure_log_analytics": azure_log_analytics,
                 "azure_compute": azure_compute, "azure_blobs": azure_blobs}
 CONTEXT_PROBES = frozenset({"aws_kms_key"})   # recorded with the trial, never classified as evidence
@@ -511,7 +595,12 @@ def run_probe(source: Source, trial: str, start: datetime, end: datetime, *, aws
         if "ebs_client" in params:
             res.calls = aws_clients["ebs"].calls[ebs_before:] + res.calls
         res.calls = client.calls[before:] + res.calls
+        if res.bytes_transferred == 0:
+            res.bytes_transferred = len(res.raw())
         return res
     if source.probe in AZURE_PROBES:
-        return AZURE_PROBES[source.probe](az, trial, start, end, source.params)
+        res = AZURE_PROBES[source.probe](az, trial, start, end, source.params)
+        if res.bytes_transferred == 0:
+            res.bytes_transferred = len(res.raw())
+        return res
     raise CollectError(f"unknown probe {source.probe}")

@@ -31,7 +31,7 @@ Step "03-evaluate-synth"  { & $py -m crosswitness.evaluate synth "$run\results" 
 Step "04-evaluate-run"    { & $py -m crosswitness.evaluate run "$run\results" "$run\out" }
 Step "05-console-build"   { & $py -m crosswitness.console build "$run\results" "$run\console.html" }
 Step "06-collect-init"    { & $py -m crosswitness.collect init "$run\S2-A-001.json" }
-Step "07-collect-dryrun"  { & $py -m crosswitness.collect check "$run\S2-A-001.json"; & $py -m crosswitness.collect markers "$run\S2-A-001.json" --planned-t0 2026-12-20T10:00:00Z }
+Step "07-collect-dryrun"  { $plannedT0 = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"); & $py -m crosswitness.collect check "$run\S2-A-001.json"; & $py -m crosswitness.collect markers "$run\S2-A-001.json" --planned-t0 $plannedT0 }
 Step "08-campaign-size"   { & $py (Join-Path $repo "scripts\campaign_size.py") }
 Step "09-terraform-aws"   { Push-Location "$repo\infra\aws"; terraform fmt -check -recursive; terraform validate -no-color; Pop-Location }
 Step "10-terraform-azure" { Push-Location "$repo\infra\azure"; terraform fmt -check -recursive; terraform validate -no-color; Pop-Location }

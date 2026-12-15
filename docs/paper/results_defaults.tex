@@ -1,22 +1,23 @@
 % Defaults for the results macros. Without docs/paper/results/paper_macros.tex (written by
 %   python -m crosswitness.evaluate run RESULTS_DIR docs/paper/results
-% from the campaign's results directory) every result prints as a red [TBM] placeholder.
+% from the campaign's results directory) every empirical value prints as "not measured".
 % A macros file made from synthetic data sets \CWsynthetictrue and every filled result is stamped.
 \newif\ifCWresults
 \newif\ifCWsynthetic
-\newcommand{\CWtbm}{\textcolor{red}{\textbf{TBM}}}
+\newcommand{\CWnotmeasured}{\textit{not measured}}
 \newcommand{\CWstamp}{\ifCWsynthetic\textcolor{red}{\textbf{[SYNTHETIC: not a result]}}\fi}
-\newcommand{\CWNoneAtt}{\CWtbm}\newcommand{\CWNoneBen}{\CWtbm}\newcommand{\CWNoneCov}{\CWtbm}\newcommand{\CWNoneCost}{\CWtbm}
-\newcommand{\CWAnyAtt}{\CWtbm}\newcommand{\CWAnyBen}{\CWtbm}\newcommand{\CWAnyCov}{\CWtbm}\newcommand{\CWAnyCost}{\CWtbm}
-\newcommand{\CWBestAtt}{\CWtbm}\newcommand{\CWBestBen}{\CWtbm}\newcommand{\CWBestCov}{\CWtbm}\newcommand{\CWBestCost}{\CWtbm}
-\newcommand{\CWTeddAtt}{\CWtbm}\newcommand{\CWTeddBen}{\CWtbm}\newcommand{\CWTeddCov}{\CWtbm}\newcommand{\CWTeddCost}{\CWtbm}
-\newcommand{\CWBestRule}{\CWtbm}\newcommand{\CWConfDiff}{\CWtbm}\newcommand{\CWConfCI}{\CWtbm}\newcommand{\CWConfP}{\CWtbm}
-\newcommand{\CWConfK}{\CWtbm}\newcommand{\CWConfVerdict}{\CWtbm}\newcommand{\CWTauUsed}{\CWtbm}\newcommand{\CWBudgetUsed}{\CWtbm}
-\newcommand{\CWSharedBudget}{\CWtbm}\newcommand{\CWSharedTeddCov}{\CWtbm}\newcommand{\CWSharedTeddStarved}{\CWtbm}
-\newcommand{\CWAucFixed}{\CWtbm}\newcommand{\CWAucFlat}{\CWtbm}
-\newcommand{\CWLossArcs}{\CWtbm}\newcommand{\CWOperations}{\CWtbm}\newcommand{\CWMedianWindow}{\CWtbm}
-\newcommand{\CWZeroOps}{\CWtbm}\newcommand{\CWZeroCount}{\CWtbm}\newcommand{\CWMeasuredOn}{\CWtbm}
-\newcommand{\CWTeddUs}{\CWtbm}\newcommand{\CWGreedyUs}{\CWtbm}\newcommand{\CWDpUs}{\CWtbm}
-\newcommand{\CWlocCore}{\CWtbm}\newcommand{\CWlocApp}{\CWtbm}\newcommand{\CWlocTests}{\CWtbm}\newcommand{\CWtests}{\CWtbm}\newcommand{\CWstatsDate}{\CWtbm}
+\newcommand{\CWNoneAtt}{\CWnotmeasured}\newcommand{\CWNoneBen}{\CWnotmeasured}\newcommand{\CWNoneCov}{\CWnotmeasured}\newcommand{\CWNoneCost}{\CWnotmeasured}
+\newcommand{\CWAnyAtt}{\CWnotmeasured}\newcommand{\CWAnyBen}{\CWnotmeasured}\newcommand{\CWAnyCov}{\CWnotmeasured}\newcommand{\CWAnyCost}{\CWnotmeasured}
+\newcommand{\CWBestAtt}{\CWnotmeasured}\newcommand{\CWBestBen}{\CWnotmeasured}\newcommand{\CWBestCov}{\CWnotmeasured}\newcommand{\CWBestCost}{\CWnotmeasured}
+\newcommand{\CWTeddAtt}{\CWnotmeasured}\newcommand{\CWTeddBen}{\CWnotmeasured}\newcommand{\CWTeddCov}{\CWnotmeasured}\newcommand{\CWTeddCost}{\CWnotmeasured}
+\newcommand{\CWBestRule}{\CWnotmeasured}\newcommand{\CWConfDiff}{\CWnotmeasured}\newcommand{\CWConfCI}{\CWnotmeasured}\newcommand{\CWConfP}{\CWnotmeasured}
+\newcommand{\CWConfK}{\CWnotmeasured}\newcommand{\CWConfVerdict}{\CWnotmeasured}\newcommand{\CWTauUsed}{\CWnotmeasured}\newcommand{\CWBudgetUsed}{\CWnotmeasured}
+\newcommand{\CWSharedBudget}{\CWnotmeasured}\newcommand{\CWSharedTeddCov}{\CWnotmeasured}\newcommand{\CWSharedTeddStarved}{\CWnotmeasured}
+\newcommand{\CWAucFixed}{\CWnotmeasured}\newcommand{\CWAucFlat}{\CWnotmeasured}
+\newcommand{\CWLossArcs}{\CWnotmeasured}\newcommand{\CWOperations}{\CWnotmeasured}\newcommand{\CWMedianWindow}{\CWnotmeasured}
+\newcommand{\CWZeroOps}{\CWnotmeasured}\newcommand{\CWZeroCount}{\CWnotmeasured}\newcommand{\CWMeasuredOn}{\CWnotmeasured}
+\newcommand{\CWTeddUs}{\CWnotmeasured}\newcommand{\CWGreedyUs}{\CWnotmeasured}\newcommand{\CWDpUs}{\CWnotmeasured}
+\newcommand{\CWCollectApiCalls}{\CWnotmeasured}\newcommand{\CWCollectBytes}{\CWnotmeasured}\newcommand{\CWCollectStorage}{\CWnotmeasured}\newcommand{\CWCollectCost}{\CWnotmeasured}
+\newcommand{\CWlocCore}{\CWnotmeasured}\newcommand{\CWlocApp}{\CWnotmeasured}\newcommand{\CWlocTests}{\CWnotmeasured}\newcommand{\CWtests}{\CWnotmeasured}\newcommand{\CWstatsDate}{\CWnotmeasured}
 \IfFileExists{generated/repo_stats.tex}{\input{generated/repo_stats.tex}}{}
 \IfFileExists{results/paper_macros.tex}{\input{results/paper_macros.tex}}{}

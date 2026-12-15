@@ -45,6 +45,8 @@ class MarkerState:
     censored: bool
     delayed: bool
     written_s: float           # marker write time, seconds after t0
+    window_low_s: float | None = None    # interval-censored (L, R] lower bound (last offset recovered)
+    window_high_s: float | None = None   # upper bound (first offset lost; None means +inf / censored)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -111,9 +113,11 @@ def classify(markers, t0: datetime, observations, sources, controls=()) -> list[
             seen = [off for off in offsets if has(s, off, m.id)]
             rec_seen = [off for off in offsets for r in recovery[s] if has(r, off, m.id)]
             after_write = [off for off in offsets if off >= w_s and (s, off) in by]
-            delayed = bool(seen) and any(off < seen[0] for off in after_write)
-            if has(s, horizon, m.id):
+            at_horizon = has(s, horizon, m.id)
+            delayed = at_horizon and any(off < seen[0] for off in after_write)
+            if at_horizon:
                 state, window, cens = "surviving", None, True
+                w_lo, w_hi = horizon, None
             elif seen or rec_seen:
                 last_rec = any(has(r, horizon, m.id) for r in recovery[s])
                 if last_rec:
@@ -123,15 +127,26 @@ def classify(markers, t0: datetime, observations, sources, controls=()) -> list[
                 else:
                     state, cens = "deleted", False
                 window = max(seen + rec_seen)
+                w_lo = window
+                if cens:
+                    w_hi = None
+                else:
+                    all_src = [s] + recovery[s]
+                    after = [off for off in offsets if off > window and any((src, off) in by for src in all_src)]
+                    w_hi = after[0] if after else None
             elif inacc(s, horizon):
                 state, window, cens = "inaccessible", None, False
+                w_lo, w_hi = None, None
             elif not anywhere:
                 state, window, cens = "not generated", None, False
+                w_lo, w_hi = None, None
             elif control_records(s, controls, evidence):
                 state, window, cens = "not collected", None, False
+                w_lo, w_hi = None, None
             else:
                 state, window, cens = "uncontrolled", None, False
-            out.append(MarkerState(m.id, s, state, state in LOST_STATES, window, cens, delayed, w_s))
+                w_lo, w_hi = None, None
+            out.append(MarkerState(m.id, s, state, state in LOST_STATES, window, cens, delayed, w_s, w_lo, w_hi))
     return out
 
 
