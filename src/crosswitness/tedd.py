@@ -12,7 +12,7 @@ rule set's floor. A signal lowers the risk; none makes an event benign on its ow
 The rule set (signal ids, discounts, which operations each applies to) is versioned in
 ``data/tedd_rules.json``; every result names the version. The signal *checks* are pure functions over
 configuration before and after the change (:func:`selectors_superset`, :func:`retention_not_reduced`,
-:func:`newer_snapshot_exists`, :func:`sink_matches`), so every decision can be explained in a report.
+:func:`newer_snapshot_exists`, :func:`sink_matches`, :func:`account_retention_shortens_none`), so every decision can be explained in a report.
 An event whose operation has no arc in the graph scores 0 and says so (``no_arc``): TEDD does not
 guess beyond what was measured.
 """
@@ -139,6 +139,32 @@ def retention_not_reduced(old_days: int | None, new_days: int | None, org_minimu
     if old_days is None:
         return org_minimum_days is not None and new_days >= org_minimum_days
     return new_days >= old_days or (org_minimum_days is not None and new_days >= org_minimum_days)
+
+
+_NEVER = float("inf")
+
+
+def effective_retention(group: str, own_days: int | None, policies: list[dict]) -> int | None:
+    """Effective retention of a CloudWatch Logs group (V7, B12): the longest account-level retention policy
+    whose log-group-name prefixes select the group (a policy with no prefixes selects every group), else the
+    group's own setting. None means never expire; NEVER_EXPIRE counts as the longest (PutAccountPolicy
+    documentation, botocore 1.45.0). policies: {"days": int | None, "prefixes": [str, ...]}."""
+    applicable = [p["days"] for p in policies
+                  if not p.get("prefixes") or any(group.startswith(x) for x in p["prefixes"])]
+    if not applicable:
+        return own_days
+    best = max(_NEVER if d is None else d for d in applicable)
+    return None if best == _NEVER else int(best)
+
+
+def account_retention_shortens_none(groups: dict[str, int | None], before: list[dict], after: list[dict],
+                                    org_minimum_days: int | None = None) -> bool:
+    """True if no log group's effective retention gets shorter, unless it stays at least the organisation's
+    minimum. groups: name -> own retention (None = never expire); before/after: the account's retention
+    policies before and after the change, as in effective_retention."""
+    return all(retention_not_reduced(effective_retention(g, own, before), effective_retention(g, own, after),
+                                     org_minimum_days)
+               for g, own in groups.items())
 
 
 def newer_snapshot_exists(deleted: dict, snapshots: list[dict]) -> bool:

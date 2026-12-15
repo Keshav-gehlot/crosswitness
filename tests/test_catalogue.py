@@ -46,9 +46,9 @@ def test_core_attack_scenarios_are_s1_to_s8(cat):
     assert core == [f"S{i}" for i in range(1, 9)]
 
 
-def test_evasive_variants_are_v1_to_v6_and_point_at_core_attacks(cat):
+def test_evasive_variants_are_v1_to_v7_and_point_at_core_attacks(cat):
     variants = sorted(s.id for s in cat.values() if s.is_evasive_variant)
-    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6"]
+    assert variants == ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
     for v in variants:
         assert all(cat[c].is_core_attack for c in cat[v].variant_of)
 
@@ -312,3 +312,18 @@ def test_invalid_catalogues_rejected(cat, mutate, msg):
 
 def test_round_trip_of_shipped_catalogue_is_valid(cat):
     assert parse(_doc(cat)) == cat
+
+
+def test_v7_is_the_account_retention_policy_variant(cat):
+    """Task 70: V7 reaches S4's effect through CloudWatch Logs account-level retention policies, with a
+    documented 24-hour pending period before the new retention applies (arms A and B) and an undocumented
+    effect time for deletion (arm C)."""
+    v7, b12 = cat["V7"], cat["B12"]
+    assert v7.variant_of == ("S4",) and v7.lookalikes == ("B12",)
+    assert set(v7.operations) == {"logs.amazonaws.com:PutAccountPolicy", "logs.amazonaws.com:DeleteAccountPolicy"}
+    assert set(b12.operations) == set(v7.operations)
+    waits = {w.arm: w for w in v7.documented_wait}
+    assert (waits["A"].kind, waits["A"].hours) == ("typical", 96)
+    assert (waits["B"].kind, waits["B"].hours) == ("typical", 96)
+    assert (waits["C"].kind, waits["C"].hours, waits["C"].basis) == ("unbounded", None, "implied")
+    assert any("logs:PutAccountPolicy" in n and "logs:DeleteAccountPolicy" in n for n in v7.notes)

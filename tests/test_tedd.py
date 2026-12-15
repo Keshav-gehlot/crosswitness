@@ -135,3 +135,19 @@ def test_synthetic_end_to_end_ranks_attacks_higher():
     ben = [dets[id(r)].score for r in runs if r.label == "benign"]
     assert sum(att) / len(att) > sum(ben) / len(ben)
     assert all(dets[id(r)].synthetic for r in runs)
+
+
+def test_account_retention_shortens_none():
+    """B12's check (task 70): the longest applicable policy wins, a policy replaces even a longer own setting,
+    and deleting a longer baseline exposes the group's own (possibly masked, shorter) retention."""
+    from crosswitness.tedd import account_retention_shortens_none, effective_retention
+    groups = {"/cw/v7": 365, "/other": 14}
+    base = [{"days": 3653, "prefixes": ["/cw/"]}]
+    assert effective_retention("/cw/v7", None, [{"days": 30, "prefixes": []}]) == 30   # replaces never-expire
+    assert effective_retention("/cw/v7", 1, base + [{"days": None, "prefixes": ["/cw/v7"]}]) is None
+    assert account_retention_shortens_none(groups, [], base)                              # longer baseline created
+    assert account_retention_shortens_none(groups, base + [{"days": 400, "prefixes": ["/cw/"]}], base)  # superseded one retired
+    assert not account_retention_shortens_none(groups, [], [{"days": 30, "prefixes": []}])  # V7 arm A
+    assert not account_retention_shortens_none(groups, base, [{"days": 30, "prefixes": ["/cw/"]}])  # arm B
+    assert not account_retention_shortens_none({"/cw/v7": 30}, base, [])                 # arm C, masked own retention
+    assert account_retention_shortens_none({"/cw/v7": 30}, base, [], org_minimum_days=30)

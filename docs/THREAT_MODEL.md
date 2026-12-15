@@ -36,6 +36,8 @@ the scenario that needs it.
 | cloudtrail.amazonaws.com:PutResourcePolicy | cloudtrail:PutResourcePolicy | V6 |
 | logs.amazonaws.com:PutRetentionPolicy | logs:PutRetentionPolicy | S4 |
 | logs.amazonaws.com:DeleteLogGroup | logs:DeleteLogGroup | S4 |
+| logs.amazonaws.com:PutAccountPolicy | logs:PutAccountPolicy (with logs:PutRetentionPolicy, both needed for a retention policy) | V7 |
+| logs.amazonaws.com:DeleteAccountPolicy | logs:DeleteAccountPolicy (with logs:DeleteRetentionPolicy, both needed for a retention policy) | V7 |
 | s3.amazonaws.com:PutBucketLifecycle | s3:PutLifecycleConfiguration | S4 |
 | s3.amazonaws.com:PutBucketLifecycleConfiguration | s3:PutLifecycleConfiguration | S4 |
 | s3.amazonaws.com:DeleteBucket | s3:DeleteBucket | V5 |

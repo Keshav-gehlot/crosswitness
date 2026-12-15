@@ -34,6 +34,8 @@ _SOURCE = {
     "diagnosticSettings/delete": ("azure:log-analytics:resource-logs", 0.95, 0),
     "PutRetentionPolicy": ("aws:cloudwatch-logs:log-group", 0.7, 6 * 3600),
     "DeleteLogGroup": ("aws:cloudwatch-logs:log-group", 0.99, 0),
+    "PutAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.7, 24 * 3600),
+    "DeleteAccountPolicy": ("aws:cloudwatch-logs:log-group", 0.5, 24 * 3600),
     "PutBucketLifecycle": ("aws:s3:trail-bucket", 0.6, 24 * 3600),
     "PutBucketLifecycleConfiguration": ("aws:s3:trail-bucket", 0.6, 24 * 3600),
     "workspaces/write": ("azure:log-analytics:workspace", 0.6, 12 * 3600),
@@ -111,6 +113,7 @@ _SIGNALS_FOR_BENIGN = {
     "B8": ["selector_superset", "retention_not_reduced"], "B9": ["key_change_keeps_access"],
     "B10": ["matching_replacement_sink", "iac_role_with_change_record"],
     "B11": ["policy_not_on_channel", "iac_role_with_change_record"],
+    "B12": ["account_retention_shortens_none", "iac_role_with_change_record"],
 }
 
 

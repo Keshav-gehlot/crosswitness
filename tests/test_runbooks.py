@@ -71,6 +71,8 @@ def test_specific_requirements():
     assert "Arm C – overwrite" in v5 and "data events on for the log bucket only" in v5
     v6 = runbook("V6")
     assert "second isolated test account" in v6 and "B11 control" in v6 and "event data store's" in v6
+    v7 = runbook("V7")
+    assert "at least 31 days before t0" in v7 and "--dry-run" in v7 and "+24 h" in v7
 
 
 def test_protocol_sections():
@@ -115,7 +117,7 @@ def check_waits(sid, text):
 def test_documented_waits_are_recorded_where_expected():
     # Scenarios whose provider documents a removal wait (reading notes 13 Dec 2026). A scenario dropping
     # out of this set silently would let its horizon shrink unchecked.
-    assert set(WAITING) >= {"S4", "S5", "S6", "V2", "V3", "V4"}
+    assert set(WAITING) >= {"S4", "S5", "S6", "V2", "V3", "V4", "V7"}
     for s in CAT.values():
         for w in s.documented_wait:
             assert w.source.startswith(("https://", "botocore ")), f"{s.id} arm {w.arm}: source"
@@ -148,6 +150,8 @@ def test_required_horizon_rule():
     ("V2", lambda t: t.replace("- Horizon, arm A: +8 d", "- Horizon arm A: +8 d")),       # unparseable line
     ("S6", lambda t: t.replace("- Horizon, arm B:", "- Horizon, arm E:")),                # arm not defined
     ("S5", lambda t: t.replace("- Horizon, arm C: +7 d", "- Horizon, arm C: +24 h")),     # unbounded, 24 h partial bound
+    ("V7", lambda t: t.replace("- Horizon, arm A: +8 d", "- Horizon, arm A: +96 h")),     # on the 24 h + 72 h bound
+    ("V7", lambda t: t.replace("right-censored by design at +8 d", "complete at +8 d")),  # arm C undocumented
 ])
 def test_planted_horizon_faults_fail(sid, mutate):
     text = runbook(sid)

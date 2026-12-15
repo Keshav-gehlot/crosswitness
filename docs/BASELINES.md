@@ -47,6 +47,7 @@ The table lists every pinned rule that matches at least one operation of the sce
 | V4 | attack | ELA-03, ELA-06, ELA-07, GD-01, SEN-01, SIG-01 |
 | V5 | attack | GD-01, SIG-02 |
 | V6 | attack | none |
+| V7 | attack | none |
 | B1 | benign | ELA-04 |
 | B2 | benign | ELA-02, ELA-03, ELZ-01, GD-01, SEN-01, SEN-02, SIG-01 |
 | B3 | benign | none |
@@ -58,6 +59,7 @@ The table lists every pinned rule that matches at least one operation of the sce
 | B9 | benign | ELA-03, ELA-06, ELA-07, GD-01, SEN-01, SIG-01 |
 | B10 | benign | GD-01, SIG-02 |
 | B11 | benign | none |
+| B12 | benign | none |
 
 ## Catalogue operations no pinned rule matches
 
@@ -76,6 +78,8 @@ The table lists every pinned rule that matches at least one operation of the sce
 - ec2.amazonaws.com:DeleteSnapshot
 - ec2.amazonaws.com:StopInstances
 - ec2.amazonaws.com:TerminateInstances
+- logs.amazonaws.com:DeleteAccountPolicy
+- logs.amazonaws.com:PutAccountPolicy
 - logs.amazonaws.com:PutRetentionPolicy
 - s3.amazonaws.com:DeleteObject
 - s3.amazonaws.com:DeleteObjects
@@ -93,8 +97,9 @@ Each point is our reading of the rule texts above (access: read-directly for the
 3. **Narrow conditions.** ELA-04 fires only when legacy event selectors turn management events off; narrowing through advanced selectors, or narrowing that keeps management events, passes. ELZ-01 fires once per resource group per 7 days; SEN-02 is suppressed when the monitored resource is deleted too, so S3 combined with S7 is silent to it; ELZ-02 and ELZ-03 ignore deletions without a user claim, and ELZ-03 needs three snapshots. ELA-08's query names PutBucketLifecycle only, although its description also names PutBucketLifecycleConfiguration.
 4. **V4 without its UpdateTrail step.** The CloudTrail rules match V4 only through UpdateTrail. An attacker who impairs the trail's current key (PutKeyPolicy, DisableKey, ScheduleKeyDeletion) never calls UpdateTrail, and then only ELA-06 and ELA-07 match, both with the IaC exclusion.
 5. **V5's object operations.** DeleteObject, DeleteObjects and PutObject are S3 data events that a default trail does not record, and no pinned rule matches them. GuardDuty's machine-learning findings Impact:S3/AnomalousBehavior.Delete and .Write may fire on them when S3 Protection is on; they list no operations, so they cannot be pinned as rules.
-6. **No rule for S5, S6 or S8** (Azure retention or lifecycle changes, EBS snapshot deletion, workload stop, deallocation or termination) in the sources read.
-7. **Look-alikes trip the same rules.** B1, B4, B9 and B10 match exactly the same pinned rules as S1, S7, V4 and V5; B2 matches every S2 rule except ELA-01 (it has no StopLogging) and every S3 rule. These rules decide by operation name plus the conditions above, which is the gap TEDD's evidence-impact features target. Whether TEDD separates them better is a hypothesis for RQ1, not a result.
+6. **No rule for V7** (CloudWatch Logs account-level retention policy, PutAccountPolicy or DeleteAccountPolicy). The pinned CloudWatch Logs rules (ELA-05, SEN-01) match DeleteLogGroup only, and no pinned rule matches PutRetentionPolicy either, so V7 and S4's retention arm both pass the pinned set. Two web searches on 15 Dec 2026 (shipped rule repositories on GitHub and a developer-index search for the API names) found no shipped rule naming either operation; this is not a full read of every vendor's rule set.
+7. **No rule for S5, S6 or S8** (Azure retention or lifecycle changes, EBS snapshot deletion, workload stop, deallocation or termination) in the sources read.
+8. **Look-alikes trip the same rules.** B1, B4, B9 and B10 match exactly the same pinned rules as S1, S7, V4 and V5; B2 matches every S2 rule except ELA-01 (it has no StopLogging) and every S3 rule. These rules decide by operation name plus the conditions above, which is the gap TEDD's evidence-impact features target. Whether TEDD separates them better is a hypothesis for RQ1, not a result.
 
 ## Considered and not pinned
 
