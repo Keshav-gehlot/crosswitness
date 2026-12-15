@@ -63,10 +63,19 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_cloudwatch_logs` | the trail's CloudWatch Logs copy (FilterLogEvents) | `aws.cwlogs` |
 | `azure_activity_log` | the Activity Log of the marker resource group | `azure.activity_log` |
 | `azure_log_analytics` | a workspace table (KQL, read-only query) | `azure.workspace` |
+| `aws_ebs_snapshots` | EC2 DescribeSnapshots per snapshot (S6) | `aws.ebs_snapshot` |
+| `aws_ebs_recycle_bin` | EC2 ListSnapshotsInRecycleBin – recovery method; a retained snapshot is *inaccessible* to the reader (restoring is a write) | `aws.ebs_snapshot.recycle_bin` |
+| `aws_ebs_blocks` | EBS direct ListSnapshotBlocks, first page – recovery method (S6) | `aws.ebs_snapshot.blocks` |
+| `aws_lake_store` | CloudTrail Lake GetEventDataStore; with `"query": true` a read-only Lake query for the marker ids (V1–V3, V6) | `aws.lake` |
+| `aws_kms_key` | KMS DescribeKey: Enabled → readable; Disabled or PendingDeletion → files under it *inaccessible*; DeletionDate recorded (V4) | `aws.trail_key` |
+| `azure_compute_resources` | `az snapshot show` / `az disk show` (S7; no soft delete is documented) | `azure.snapshot` |
+| `azure_blob_versions` | exported log blobs with versions and soft-deleted blobs; soft-deleted → *inaccessible* (S5 arm C) | `azure.blobs` |
+
+Resource probes (snapshots, keys, stores, disks) take `"params": {"resources": {"<marker id>": "<resource id>"}}`: the session names which marker id stands for each evidence resource, so their results classify like log probes. A source that is a recovery method of a log source (for example `aws_kms_key` with `"recovers": "aws.trail_s3"`) turns a later absence into *inaccessible* when it reports the content still exists but cannot be read (classify.py).
 
 Readers go through a wrapper that refuses any API outside VEPA's read-only allow-list; the Azure runner
-accepts only `account show`, `monitor activity-log list` and `monitor log-analytics query`, plus the two
-marker writes for the operator.
+accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `snapshot show`,
+`disk show` and `storage blob list`, plus the three marker writes for the operator.
 
 ## What the states mean
 `surviving`, `deleted`, `not recovered`, `inaccessible`, `not generated` and `not collected` are P4's

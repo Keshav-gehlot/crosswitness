@@ -11,7 +11,8 @@ Final state of marker m in evidence source s at the horizon (the last observed o
 * deleted        – s retrieved m earlier but not at the horizon; a listed recovery method for s may
                    still retrieve it (then the window is censored at the horizon);
 * not recovered  – deleted from s, s has listed recovery methods, and none retrieves m at the horizon;
-* inaccessible   – s shows content exists but the reader cannot read it at the horizon;
+* inaccessible   – s, or a listed recovery method for s, shows content exists but the reader cannot read
+                   it at the horizon (a snapshot in the Recycle Bin, a key pending deletion);
 * not generated  – no source, original or recovery, ever retrieved m;
 * not collected  – another source has m, s never had it, and s recorded every control marker
                    (P5, after Dhooghe et al.: an absence counts only if the controls record it);
@@ -114,6 +115,9 @@ def classify(markers, t0: datetime, observations, sources, controls=()) -> list[
                 last_rec = any(has(r, horizon, m.id) for r in recovery[s])
                 if last_rec:
                     state, cens = "deleted", True
+                elif any(inacc(r, horizon) for r in recovery[s]):
+                    # e.g. a deleted snapshot held in the Recycle Bin: it exists, but only a write restores it
+                    state, cens = "inaccessible", False
                 elif recovery[s]:
                     state, cens = "not recovered", False
                 else:

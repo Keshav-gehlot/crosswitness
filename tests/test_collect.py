@@ -426,3 +426,139 @@ def test_cli_observe_refuses_an_early_timing_point(tmp_path, capsys):
     assert cli(["observe", str(p), "--offset", "+1h"]) == 2
     assert "mislabels" in capsys.readouterr().err
     assert cli(["schedule", str(p)]) == 0
+
+
+# --- resource probes (task 75) ----------------------------------------------------------------------------
+
+from crosswitness.collect.probes import (aws_ebs_blocks, aws_ebs_recycle_bin, aws_ebs_snapshots, aws_kms_key,  # noqa: E402
+                                         aws_lake_store, azure_blob_versions, azure_compute_resources, run_probe)
+
+SNAP = "snap-0123456789abcdef0"
+RES = {"resources": {"cw-S6-A-001-0": SNAP}}
+
+
+def test_ebs_snapshot_probe_finds_completed_snapshot_and_reports_absence():
+    ec2 = ReadOnlyClient(client("ec2"), "ec2")
+    with Stubber(ec2._client) as st:
+        st.add_response("describe_snapshots", {"Snapshots": [{"SnapshotId": SNAP, "State": "completed", "VolumeId": "vol-1"}]},
+                        {"SnapshotIds": [SNAP]})
+        st.add_client_error("describe_snapshots", "InvalidSnapshot.NotFound", expected_params={"SnapshotIds": [SNAP]})
+        assert aws_ebs_snapshots(ec2, TRIAL, START, END, RES).found == {"cw-S6-A-001-0"}
+        gone = aws_ebs_snapshots(ec2, TRIAL, START, END, RES)
+        assert gone.found == set() and not gone.inaccessible and "InvalidSnapshot.NotFound" in gone.notes[0]
+    assert ec2.calls == ["ec2:DescribeSnapshots", "ec2:DescribeSnapshots"]
+
+
+def test_recycle_bin_probe_marks_inaccessible_never_found():
+    ec2 = ReadOnlyClient(client("ec2"), "ec2")
+    with Stubber(ec2._client) as st:
+        st.add_response("list_snapshots_in_recycle_bin", {"Snapshots": [{"SnapshotId": SNAP}]}, {"SnapshotIds": [SNAP]})
+        r = aws_ebs_recycle_bin(ec2, TRIAL, START, END, RES)
+    assert r.inaccessible and r.found == set()
+
+
+def test_ebs_blocks_probe():
+    ebs = ReadOnlyClient(client("ebs"), "ebs")
+    with Stubber(ebs._client) as st:
+        st.add_response("list_snapshot_blocks", {"Blocks": [{"BlockIndex": 0, "BlockToken": "t"}], "VolumeSize": 8},
+                        {"SnapshotId": SNAP, "MaxResults": 100})
+        st.add_client_error("list_snapshot_blocks", "AccessDeniedException", expected_params={"SnapshotId": SNAP, "MaxResults": 100})
+        assert aws_ebs_blocks(ebs, TRIAL, START, END, RES).found == {"cw-S6-A-001-0"}
+        assert aws_ebs_blocks(ebs, TRIAL, START, END, RES).inaccessible
+
+
+def test_kms_key_probe_states():
+    kms = ReadOnlyClient(client("kms"), "kms")
+    key = "1234abcd-12ab-34cd-56ef-1234567890ab"
+    p = {"resources": {"cw-V4-B-001-0": key}}
+    with Stubber(kms._client) as st:
+        for state in ("Enabled", "PendingDeletion"):
+            st.add_response("describe_key", {"KeyMetadata": {"KeyId": key, "KeyState": state,
+                                                             "DeletionDate": datetime(2026, 12, 28, tzinfo=timezone.utc)}},
+                            {"KeyId": key})
+        ok, pending = aws_kms_key(kms, TRIAL, START, END, p), aws_kms_key(kms, TRIAL, START, END, p)
+    assert ok.found == {"cw-V4-B-001-0"} and not ok.inaccessible
+    assert pending.found == set() and pending.inaccessible and "2026-12-28" in pending.items[0]["deletion_date"]
+
+
+def test_lake_store_probe_queries_and_handles_pending_deletion():
+    ct = ReadOnlyClient(client("cloudtrail"), "cloudtrail")
+    arn = "arn:aws:cloudtrail:us-east-1:000000000000:eventdatastore/abcd-1234"
+    QID = "00000000-0000-0000-0000-000000000001"
+    p = {"resources": {"cw-V2-A-001-0": arn}, "query": True, "poll_s": 0}
+    with Stubber(ct._client) as st:
+        st.add_response("get_event_data_store", {"Status": "ENABLED", "RetentionPeriod": 30}, {"EventDataStore": arn})
+        st.add_response("start_query", {"QueryId": QID})
+        st.add_response("get_query_results", {"QueryStatus": "RUNNING"}, {"QueryId": QID, "EventDataStore": arn})
+        st.add_response("get_query_results", {"QueryStatus": "FINISHED", "QueryResultRows": [[{"requestParameters": f"cw-{TRIAL}-3"}]]},
+                        {"QueryId": QID, "EventDataStore": arn})
+        st.add_response("get_event_data_store", {"Status": "PENDING_DELETION"}, {"EventDataStore": arn})
+        found = aws_lake_store(ct, TRIAL, START, END, p, sleep=lambda s: None)
+        pending = aws_lake_store(ct, TRIAL, START, END, p, sleep=lambda s: None)
+    assert found.found == {f"cw-{TRIAL}-3"}
+    assert pending.inaccessible and pending.found == set()
+    assert "cloudtrail:StartQuery" in ct.calls and "cloudtrail:GetQueryResults" in ct.calls
+
+
+def test_resource_probes_cannot_write():
+    """Planted fault: a write API reached through the reader's client is refused before any request."""
+    ec2, kms = ReadOnlyClient(client("ec2"), "ec2"), ReadOnlyClient(client("kms"), "kms")
+    with pytest.raises(CollectError, match="not read-only"):
+        ec2.delete_snapshot(SnapshotId=SNAP)
+    with pytest.raises(CollectError, match="not read-only"):
+        ec2.restore_snapshot_from_recycle_bin(SnapshotId=SNAP)
+    with pytest.raises(CollectError, match="not read-only"):
+        kms.cancel_key_deletion(KeyId="k")
+    with pytest.raises(CollectError, match="params.resources"):
+        aws_ebs_snapshots(ec2, TRIAL, START, END, {})
+
+
+def test_azure_resource_and_blob_probes():
+    rid = "/subscriptions/0/resourceGroups/rg/providers/Microsoft.Compute/snapshots/s1"
+    calls = []
+
+    def run(args, allow_write=False):
+        calls.append(args)
+        if args[0] == "snapshot":
+            return json.dumps({"provisioningState": "Succeeded"})
+        return json.dumps([{"name": f"cw-{TRIAL}-1.json", "versionId": "v1", "deleted": False},
+                           {"name": f"cw-{TRIAL}-2.json", "deleted": True}, {"name": "other.json"}])
+
+    r = azure_compute_resources(run, TRIAL, START, END, {"resources": {"cw-S7-A-001-0": rid}})
+    assert r.found == {"cw-S7-A-001-0"} and calls[-1][:2] == ["snapshot", "show"]
+    b = azure_blob_versions(run, TRIAL, START, END, {"account": "acct", "container": "insights-logs"})
+    assert b.found == {f"cw-{TRIAL}-1"} and b.inaccessible and "vd" in calls[-1]
+    with pytest.raises(CollectError):
+        azure_compute_resources(run, TRIAL, START, END, {"resources": {"m": "/subscriptions/0/x/vaults/v"}})
+
+
+def test_az_runner_allows_the_new_reads_only():
+    for cmd in (["snapshot", "delete"], ["disk", "delete"], ["storage", "blob", "undelete"]):
+        with pytest.raises(CollectError, match="refused"):
+            az_runner(cmd + ["--ids", "x"])
+
+
+def test_dry_run_walkthrough_per_family():
+    """Dry run (no cloud): one session per scenario family, from probe results to P4 states."""
+    def obs(src, off, found=(), inacc=False):
+        return {"source": src, "offset_s": off, "found": list(found), "inaccessible": inacc}
+    mk = [MarkerRecord("cw-T-0", "resource", (T0 - timedelta(hours=2)).isoformat(), True)]
+    # S6 arm B: snapshot present, then deleted and held in the Recycle Bin -> inaccessible.
+    srcs = [Source("ebs", "aws_ebs_snapshots", "ebs", {}, None), Source("rbin", "aws_ebs_recycle_bin", "rbin", {}, "ebs")]
+    st = classify(mk, T0, [obs("ebs", 0, ["cw-T-0"]), obs("ebs", 3600), obs("rbin", 3600, inacc=True)], srcs)
+    assert st[0].state == "inaccessible" and not st[0].lost
+    # S6 arm A: no Recycle Bin rule -> not recovered (lost), window = last time seen.
+    st = classify(mk, T0, [obs("ebs", 0, ["cw-T-0"]), obs("ebs", 3600), obs("rbin", 3600)], srcs)
+    assert (st[0].state, st[0].lost, st[0].window_s) == ("not recovered", True, 0.0)
+    # V4 arm B: files readable, then the key goes pending deletion -> inaccessible.
+    srcs = [Source("trail_s3", "aws_trail_s3", "s3", {}, None), Source("key", "aws_kms_key", "key", {}, "trail_s3")]
+    st = classify(mk, T0, [obs("trail_s3", 0, ["cw-T-0"]), obs("trail_s3", 3600), obs("key", 3600, inacc=True)], srcs)
+    assert st[0].state == "inaccessible"
+    # S7: disk deleted, no recovery method -> deleted (lost).
+    srcs = [Source("disk", "azure_compute_resources", "disk", {}, None)]
+    st = classify(mk, T0, [obs("disk", 0, ["cw-T-0"]), obs("disk", 3600)], srcs)
+    assert (st[0].state, st[0].lost) == ("deleted", True)
+    # S5 arm C: exported blob deleted but soft-deleted copy listed -> inaccessible.
+    srcs = [Source("blobs", "azure_blob_versions", "blobs", {}, None), Source("soft", "azure_blob_versions", "soft", {}, "blobs")]
+    st = classify(mk, T0, [obs("blobs", 0, ["cw-T-0"]), obs("blobs", 86400), obs("soft", 86400, inacc=True)], srcs)
+    assert st[0].state == "inaccessible"

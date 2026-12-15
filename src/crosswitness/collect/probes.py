@@ -219,9 +219,214 @@ def azure_log_analytics(run, trial: str, start: datetime, end: datetime, params:
     return res
 
 
+# --- Resource probes (queue task 75) -------------------------------------------------------------------
+# Snapshots, disks, keys and event data stores are evidence resources, not log streams. The session maps
+# each resource to the marker id that stands for it (params["resources"]: {marker_id: resource_id}), so a
+# resource probe reports the same thing as a log probe: which marker ids the reader can still read
+# (found), and whether something exists that the reader cannot read (inaccessible, P4).
+
+NOT_FOUND_ERRORS = {"InvalidSnapshot.NotFound", "ResourceNotFoundException", "NotFoundException",
+                    "EventDataStoreNotFoundException", "ValidationException"}
+
+
+def _resources(params: dict) -> dict:
+    res = params.get("resources")
+    if not isinstance(res, dict) or not res:
+        raise CollectError("resource probe needs params.resources: {marker_id: resource_id}")
+    return res
+
+
+def aws_ebs_snapshots(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """EC2 DescribeSnapshots per snapshot: a completed snapshot is readable evidence (S6)."""
+    res = ProbeResult(set())
+    for mid, sid in _resources(params).items():
+        try:
+            snaps = client.describe_snapshots(SnapshotIds=[sid]).get("Snapshots", [])
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"{sid}: {code}")
+            if code in ACCESS_ERRORS:
+                res.inaccessible = True
+            continue
+        for s in snaps:
+            res.items.append({"snapshot": s.get("SnapshotId"), "state": s.get("State"), "volume": s.get("VolumeId")})
+            if s.get("State") == "completed":
+                res.found.add(mid)
+    return res
+
+
+def aws_ebs_recycle_bin(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """EC2 ListSnapshotsInRecycleBin (S6 arm B): a deleted snapshot retained by a rule exists, but only a
+    restore (a write) makes it readable again, so for the reader it is inaccessible, never found."""
+    res = ProbeResult(set())
+    ids = _resources(params)
+    try:
+        page = client.list_snapshots_in_recycle_bin(SnapshotIds=list(ids.values()))
+    except Exception as e:  # noqa: BLE001
+        res.notes.append(f"list_snapshots_in_recycle_bin: {_error_code(e)}")
+        return res
+    for s in page.get("Snapshots", []):
+        res.inaccessible = True
+        res.items.append({"snapshot": s.get("SnapshotId"), "entered": str(s.get("RecycleBinEnterTime")),
+                          "exits": str(s.get("RecycleBinExitTime"))})
+    return res
+
+
+def aws_ebs_blocks(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """EBS direct ListSnapshotBlocks (first page): the reader can read the snapshot's blocks (S6 recovery method)."""
+    res = ProbeResult(set())
+    for mid, sid in _resources(params).items():
+        try:
+            page = client.list_snapshot_blocks(SnapshotId=sid, MaxResults=100)
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"{sid}: {code}")
+            if code in ACCESS_ERRORS:
+                res.inaccessible = True
+            continue
+        n = len(page.get("Blocks", []))
+        res.items.append({"snapshot": sid, "blocks_first_page": n, "volume_size_gib": page.get("VolumeSize")})
+        if n:
+            res.found.add(mid)
+    return res
+
+
+LAKE_READABLE = {"ENABLED", "STOPPED_INGESTION", "STOPPING_INGESTION", "STARTING_INGESTION"}
+
+
+def aws_lake_store(client, trial: str, start: datetime, end: datetime, params: dict, sleep=None) -> ProbeResult:
+    """CloudTrail Lake event data store (V1-V3, V6): GetEventDataStore gives its status; a store pending
+    deletion exists but cannot be queried (inaccessible). With params.query, a read-only Lake query
+    (StartQuery, GetQueryResults) looks for the trial's marker ids in the store."""
+    import time
+    sleep = sleep or time.sleep
+    pat, res = marker_pattern(trial), ProbeResult(set())
+    for mid, arn in _resources(params).items():
+        try:
+            st = client.get_event_data_store(EventDataStore=arn)
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"{arn}: {code}")
+            if code in ACCESS_ERRORS:
+                res.inaccessible = True
+            continue
+        status = st.get("Status")
+        res.items.append({"store": arn, "status": status, "retention_days": st.get("RetentionPeriod")})
+        if status == "PENDING_DELETION":
+            res.inaccessible = True
+            continue
+        if status not in LAKE_READABLE:
+            continue
+        if not params.get("query"):
+            res.found.add(mid)
+            continue
+        store_id = arn.rsplit("/", 1)[-1]
+        s, e = (x.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S") for x in (start, end))
+        event_name = params.get("event_name", "PutBucketTagging")
+        if not re.fullmatch(r"[A-Za-z]+", event_name) or not re.fullmatch(r"[A-Za-z0-9-]+", store_id):
+            raise CollectError("bad event name or store id for a Lake query")
+        sql = (f"SELECT eventID, requestParameters FROM {store_id} WHERE eventTime >= '{s}' AND eventTime <= '{e}' "
+               f"AND eventName = '{event_name}'")
+        try:
+            qid = client.start_query(QueryStatement=sql)["QueryId"]
+            for _ in range(int(params.get("max_polls", 30))):
+                out = client.get_query_results(QueryId=qid, EventDataStore=arn)
+                if out.get("QueryStatus") in ("FINISHED", "FAILED", "CANCELLED", "TIMED_OUT"):
+                    break
+                sleep(float(params.get("poll_s", 2)))
+            else:
+                res.notes.append(f"{arn}: query not finished after polling cap")
+                continue
+        except Exception as ex:  # noqa: BLE001
+            res.notes.append(f"{arn}: query {_error_code(ex)}")
+            continue
+        if out.get("QueryStatus") != "FINISHED":
+            res.notes.append(f"{arn}: query {out.get('QueryStatus')}")
+            continue
+        ids = set(pat.findall(json.dumps(out.get("QueryResultRows", []))))
+        res.found |= ids
+        res.items.append({"store": arn, "query": qid, "markers": sorted(ids)})
+    return res
+
+
+def aws_kms_key(client, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """KMS DescribeKey (V4): an enabled key keeps files under it readable; a disabled key or one pending
+    deletion leaves them inaccessible; DeletionDate is recorded for the horizon (PROTOCOL P3)."""
+    res = ProbeResult(set())
+    for mid, key in _resources(params).items():
+        try:
+            md = client.describe_key(KeyId=key)["KeyMetadata"]
+        except Exception as e:  # noqa: BLE001
+            code = _error_code(e)
+            res.notes.append(f"{key}: {code}")
+            if code in ACCESS_ERRORS:
+                res.inaccessible = True
+            continue
+        state = md.get("KeyState")
+        res.items.append({"key": md.get("KeyId"), "state": state, "deletion_date": str(md.get("DeletionDate"))})
+        if state == "Enabled":
+            res.found.add(mid)
+        elif state in ("Disabled", "PendingDeletion", "PendingReplicaDeletion", "Unavailable"):
+            res.inaccessible = True
+    return res
+
+
+def azure_compute_resources(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """Azure managed snapshots and disks (S7): `az snapshot show` / `az disk show` as the reader. Microsoft
+    documents no soft delete for either (docs/DOC_PREDICTIONS.md), so a missing resource is absent."""
+    res = ProbeResult(set())
+    for mid, rid in _resources(params).items():
+        kind = "snapshot" if "/snapshots/" in rid.lower() else "disk" if "/disks/" in rid.lower() else None
+        if kind is None:
+            raise CollectError(f"{rid}: not a snapshot or disk resource id")
+        try:
+            obj = json.loads(run([kind, "show", "--ids", rid]))
+        except CollectError as e:
+            res.notes.append(str(e))
+            if "AuthorizationFailed" in str(e) or "Forbidden" in str(e):
+                res.inaccessible = True
+            continue
+        res.items.append({"resource": rid, "state": obj.get("provisioningState")})
+        if obj.get("provisioningState") == "Succeeded":
+            res.found.add(mid)
+    return res
+
+
+def azure_blob_versions(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """Exported log blobs with versions and soft-deleted blobs (S5 arm C): a current blob or a version is
+    readable (found); a soft-deleted blob exists but needs Undelete, a write, so it is inaccessible."""
+    pat, res = marker_pattern(trial), ProbeResult(set())
+    args = ["storage", "blob", "list", "--auth-mode", "login", "--account-name", params["account"],
+            "--container-name", params["container"], "--include", "vd", "--num-results", str(params.get("max_blobs", 5000))]
+    if params.get("prefix"):
+        args += ["--prefix", params["prefix"]]
+    try:
+        blobs = json.loads(run(args))
+    except CollectError as e:
+        res.notes.append(str(e))
+        if "AuthorizationFailed" in str(e) or "AuthorizationPermissionMismatch" in str(e):
+            res.inaccessible = True
+        return res
+    for b in blobs:
+        ids = set(pat.findall(json.dumps(b.get("name", "")) + json.dumps(b.get("metadata") or {})))
+        if not ids:
+            continue
+        deleted = bool(b.get("deleted"))
+        res.items.append({"name": b.get("name"), "version": b.get("versionId"), "deleted": deleted, "markers": sorted(ids)})
+        if deleted:
+            res.inaccessible = True
+        else:
+            res.found |= ids
+    return res
+
+
 AWS_PROBES = {"aws_event_history": ("cloudtrail", aws_event_history), "aws_trail_s3": ("s3", aws_trail_s3),
-              "aws_s3_versions": ("s3", aws_s3_versions), "aws_cloudwatch_logs": ("logs", aws_cloudwatch_logs)}
-AZURE_PROBES = {"azure_activity_log": azure_activity_log, "azure_log_analytics": azure_log_analytics}
+              "aws_s3_versions": ("s3", aws_s3_versions), "aws_cloudwatch_logs": ("logs", aws_cloudwatch_logs),
+              "aws_ebs_snapshots": ("ec2", aws_ebs_snapshots), "aws_ebs_recycle_bin": ("ec2", aws_ebs_recycle_bin),
+              "aws_ebs_blocks": ("ebs", aws_ebs_blocks), "aws_lake_store": ("cloudtrail", aws_lake_store),
+              "aws_kms_key": ("kms", aws_kms_key)}
+AZURE_PROBES = {"azure_activity_log": azure_activity_log, "azure_log_analytics": azure_log_analytics,
+                "azure_compute_resources": azure_compute_resources, "azure_blob_versions": azure_blob_versions}
 
 
 def run_probe(source: Source, trial: str, start: datetime, end: datetime, *, aws_clients=None, az=None) -> ProbeResult:

@@ -18,7 +18,7 @@ from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_a
                       check_azure_subscription, format_offset, load_session, parse_offset, schedule)
 
 DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
-AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts"}
+AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts", "ec2": "ec2", "ebs": "ebs", "kms": "kms"}
 
 
 def _utc(text: str) -> datetime:
