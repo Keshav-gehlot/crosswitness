@@ -1,0 +1,1309 @@
+{
+  "_note": "Documentation-prediction table for RQ0 (queue task 68). For every attack arm it records what the provider documentation read predicts: the lost set, the window in which a read-only defender can still copy the evidence, the window in which an owner who may write (restore, cancel, revert) can still save it, and the documented survivors. Class a = lost set and window stated; b = stated vaguely ('typically', no completion time, 'might') or only implied; c = not documented in the pages read. Window kinds: zero (nothing left to copy at t0), fixed, typical, unbounded (no completion time; hours is a partial bound or null), none_lost. 'Our reading' marks inferences, not statements. This is a prediction, not a result: RQ0 reports per-cell agreement with it. Status: draft, to be frozen with the pre-registration (task 52) before the pilot.",
+  "status": "draft",
+  "sources": {
+    "eh": {
+      "ref": "AWS CloudTrail User Guide, 'Working with CloudTrail event history', https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "ct_stop": {
+      "ref": "botocore 1.45.0 service model, CloudTrail StopLogging documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "ct_delete": {
+      "ref": "botocore 1.45.0 service model, CloudTrail DeleteTrail documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "az_activity": {
+      "ref": "Microsoft Learn, 'Activity log in Azure Monitor', https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "az_diag": {
+      "ref": "Microsoft Learn, 'Diagnostic settings in Azure Monitor', https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "cw_ret": {
+      "ref": "botocore 1.45.0 service model, CloudWatch Logs PutRetentionPolicy and DeleteLogGroup documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "cw_acct": {
+      "ref": "botocore 1.45.0 service model, CloudWatch Logs PutAccountPolicy and DeleteAccountPolicy documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "s3_lc": {
+      "ref": "Amazon S3 User Guide, 'Setting an S3 Lifecycle configuration on a bucket', https://docs.aws.amazon.com/AmazonS3/latest/userguide/how-to-set-lifecycle-configuration-intro.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "la_ret": {
+      "ref": "Microsoft Learn, 'Manage data retention in a Log Analytics workspace', https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "blob_lc": {
+      "ref": "Microsoft Learn, 'Azure Blob Storage lifecycle management overview', https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "ebs_del": {
+      "ref": "botocore 1.45.0 service model, EC2 DeleteSnapshot documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "ebs_rbin": {
+      "ref": "Amazon EBS User Guide, Recycle Bin pages, https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-concepts.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "az_disk": {
+      "ref": "Microsoft Learn, 'Find and delete unattached Azure managed and unmanaged disks', https://learn.microsoft.com/en-us/azure/virtual-machines/disks-find-unattached-portal",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "az_gallery": {
+      "ref": "Microsoft Learn, 'Soft Delete in Azure Compute Gallery (Preview)', https://learn.microsoft.com/en-us/azure/virtual-machines/soft-delete-gallery",
+      "read_on": "2026-12-15",
+      "access": "search-summary"
+    },
+    "ec2_stop": {
+      "ref": "Amazon EC2 User Guide, 'How EC2 instance stop and start works', https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/how-ec2-instance-stop-start-works.html",
+      "read_on": "2026-12-15",
+      "access": "search-summary"
+    },
+    "ec2_term": {
+      "ref": "Amazon EC2 User Guide, 'How instance termination works', https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/how-ec2-instance-termination-works.html",
+      "read_on": "2026-12-15",
+      "access": "search-summary"
+    },
+    "az_temp": {
+      "ref": "Microsoft Learn, 'Overview of Azure Disk Storage' (temporary disk) and 'Hibernation overview' (deallocation does not persist memory), https://learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview",
+      "read_on": "2026-12-15",
+      "access": "search-summary"
+    },
+    "az_vmdel": {
+      "ref": "Microsoft Learn, 'Delete a VM and attached resources', https://learn.microsoft.com/en-us/azure/virtual-machines/delete",
+      "read_on": "2026-12-15",
+      "access": "search-summary"
+    },
+    "lake_stop": {
+      "ref": "botocore 1.45.0 service model, CloudTrail StopEventDataStoreIngestion documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "lake_fed": {
+      "ref": "botocore 1.45.0 service model, CloudTrail DisableFederation documentation",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "lake_del": {
+      "ref": "AWS CloudTrail User Guide, 'Delete an event data store with the AWS CLI', https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-delete-eds.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "lake_upd": {
+      "ref": "AWS CloudTrail User Guide, 'Update an event data store with the AWS CLI', https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-update-eds.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "kms_del": {
+      "ref": "AWS KMS Developer Guide, 'Delete an AWS KMS key', https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+      "read_on": "2026-12-13",
+      "access": "read-directly"
+    },
+    "ct_kms": {
+      "ref": "AWS CloudTrail User Guide, 'How AWS CloudTrail uses AWS KMS'",
+      "read_on": "2026-12-10",
+      "access": "read-directly"
+    },
+    "s3_del": {
+      "ref": "botocore 1.45.0 service model, S3 DeleteObject documentation; botocore 1.44.22 DeleteBucket",
+      "read_on": "2026-12-15",
+      "access": "read-directly"
+    },
+    "lake_chan": {
+      "ref": "AWS CloudTrail User Guide, 'AWS CloudTrail resource-based policy examples' and 'Create a custom integration with the console'",
+      "read_on": "2026-12-10",
+      "access": "read-directly"
+    }
+  },
+  "rows": [
+    {
+      "scenario": "S1",
+      "arm": "A",
+      "arm_title": "management events off",
+      "lost": [
+        "Management events from t0 on, in the trail's delivery"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "restoring the selectors does not backfill the gap"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "a",
+      "sources": [
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S1",
+      "arm": "B",
+      "arm_title": "read-only only",
+      "lost": [
+        "Write management events from t0 on, in the trail's delivery"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "restoring the selectors does not backfill the gap"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "a",
+      "sources": [
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S1",
+      "arm": "C",
+      "arm_title": "advanced selectors exclude one event source",
+      "lost": [
+        "Events of the excluded source from t0 on, in the trail's delivery"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "restoring the selectors does not backfill the gap"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "a",
+      "sources": [
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S1",
+      "arm": "D",
+      "arm_title": "data events dropped",
+      "lost": [
+        "Marker-bucket data events from t0 on: no other default record exists"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "restoring the selectors does not backfill the gap"
+      },
+      "survivors": [
+        "Events delivered before t0"
+      ],
+      "class": "a",
+      "sources": [
+        "eh"
+      ],
+      "notes": "Data events are absent from Event history, so arm D has no documented witness."
+    },
+    {
+      "scenario": "S2",
+      "arm": "A",
+      "arm_title": "logging stopped",
+      "lost": [
+        "Delivery of every event from t0 until logging restarts ('Suspends the recording ... and log file delivery')"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "StartLogging resumes delivery; the gap is not backfilled in the trail (not stated, our reading)"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "Log files delivered before t0"
+      ],
+      "class": "a",
+      "sources": [
+        "ct_stop",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S2",
+      "arm": "B",
+      "arm_title": "trail deleted",
+      "lost": [
+        "Delivery of every event after t0 ('Deleting a multi-Region trail will stop logging')"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "deleting a trail is 'an irreversible action'"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "Log files already in the bucket and the CloudWatch log group: 'CloudTrail does not delete log files in the Amazon S3 bucket'"
+      ],
+      "class": "a",
+      "sources": [
+        "ct_delete",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S2",
+      "arm": "C",
+      "arm_title": "trail redirected",
+      "lost": [
+        "Delivery to the original bucket after t0"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "redirecting back does not backfill"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "Files already in the original bucket; events after t0 in the new bucket (whether every event reaches it is not documented in the pages read)"
+      ],
+      "class": "c",
+      "sources": [
+        "eh"
+      ],
+      "notes": "Class c: the pages read state what DeleteTrail keeps but nothing on UpdateTrail's effect on delivery."
+    },
+    {
+      "scenario": "S3",
+      "arm": "A",
+      "arm_title": "subscription setting deleted",
+      "lost": [
+        "Exported Activity Log copy from t0 on"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "re-creating the setting resumes collection without backfill (not stated, our reading)"
+      },
+      "survivors": [
+        "Native Activity Log, kept 90 days; entries cannot be changed or deleted by customers",
+        "Data already sent to the destination before t0"
+      ],
+      "class": "a",
+      "sources": [
+        "az_activity",
+        "az_diag"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S3",
+      "arm": "B",
+      "arm_title": "resource setting deleted",
+      "lost": [
+        "Resource logs of the storage account from t0 on: they 'aren't collected by default' and exist only through a diagnostic setting"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "re-creating the setting resumes collection without backfill (not stated, our reading)"
+      },
+      "survivors": [
+        "Native Activity Log, kept 90 days; entries cannot be changed or deleted by customers",
+        "Data already sent to the destination before t0"
+      ],
+      "class": "a",
+      "sources": [
+        "az_activity",
+        "az_diag"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S4",
+      "arm": "A",
+      "arm_title": "log group retention shortened to 1 day",
+      "lost": [
+        "Log events older than the new retention"
+      ],
+      "window_read_only": {
+        "kind": "typical",
+        "hours": 72,
+        "text": "eligible events are deleted 'typically ... up to 72 hours' later, 'in rare situations ... longer'; the copy window is up to that bound, not guaranteed"
+      },
+      "window_owner": {
+        "kind": "typical",
+        "hours": 72,
+        "text": "raising the retention again before deletion is not documented to keep the events (our reading: it should, untested)"
+      },
+      "survivors": [
+        "The same events in the trail's S3 files (for CloudTrail-delivered groups) and Event history for management events"
+      ],
+      "class": "b",
+      "sources": [
+        "cw_ret",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S4",
+      "arm": "B",
+      "arm_title": "log group deleted",
+      "lost": [
+        "Every event in the group"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "deletion is immediate; no wait is documented"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "no restore is documented"
+      },
+      "survivors": [
+        "The trail's S3 files and Event history, for events the trail delivered"
+      ],
+      "class": "a",
+      "sources": [
+        "cw_ret",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S4",
+      "arm": "C",
+      "arm_title": "bucket lifecycle expires log files after 1 day",
+      "lost": [
+        "Log and digest files older than the rule; current versions get delete markers in the versioned bucket"
+      ],
+      "window_read_only": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "'S3 Lifecycle doesn't guarantee a completion time'; deletion 'days or even weeks later'"
+      },
+      "window_owner": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "removing the rule before expiry runs keeps the files (our reading)"
+      },
+      "survivors": [
+        "Noncurrent versions in the versioned log bucket unless the rule also expires them",
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "b",
+      "sources": [
+        "s3_lc",
+        "s3_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S5",
+      "arm": "A",
+      "arm_title": "workspace retention lowered to 30 days",
+      "lost": [
+        "Data older than 30 days in tables that inherit the workspace default (not AzureActivity, which keeps at least 90 days)"
+      ],
+      "window_read_only": {
+        "kind": "fixed",
+        "hours": 720,
+        "text": "the 30-day wait for shortened total retention applies by implication to inheriting tables"
+      },
+      "window_owner": {
+        "kind": "fixed",
+        "hours": 720,
+        "text": "'so you can revert the change and avoid data loss'"
+      },
+      "survivors": [
+        "AzureActivity rows (at least 90 days)",
+        "Native Activity Log (90 days)"
+      ],
+      "class": "b",
+      "sources": [
+        "la_ret",
+        "az_activity"
+      ],
+      "notes": "Class b: the wait is stated for a table's total retention and only implied for a workspace default."
+    },
+    {
+      "scenario": "S5",
+      "arm": "B",
+      "arm_title": "table retention cut to 4 days",
+      "lost": [
+        "AzureActivity rows older than the new total retention"
+      ],
+      "window_read_only": {
+        "kind": "fixed",
+        "hours": 720,
+        "text": "'Azure Monitor Logs waits 30 days before removing the data'"
+      },
+      "window_owner": {
+        "kind": "fixed",
+        "hours": 720,
+        "text": "revert within the wait"
+      },
+      "survivors": [
+        "Native Activity Log (90 days)"
+      ],
+      "class": "a",
+      "sources": [
+        "la_ret",
+        "az_activity"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S5",
+      "arm": "C",
+      "arm_title": "storage lifecycle deletes after 1 day",
+      "lost": [
+        "Exported log blobs older than the rule"
+      ],
+      "window_read_only": {
+        "kind": "unbounded",
+        "hours": 24,
+        "text": "a policy change 'can take up to 24 hours' to start; no completion bound"
+      },
+      "window_owner": {
+        "kind": "unbounded",
+        "hours": 24,
+        "text": "deleting the policy before it runs keeps the blobs (our reading)"
+      },
+      "survivors": [
+        "Native Activity Log (90 days)",
+        "Blob versions or soft-deleted blobs where enabled (not in the baseline unless configured)"
+      ],
+      "class": "b",
+      "sources": [
+        "blob_lc",
+        "az_activity"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S6",
+      "arm": "A",
+      "arm_title": "snapshot deleted",
+      "lost": [
+        "Blocks not referenced by any other snapshot of the volume ('only the data not needed for any other snapshot is removed')"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "deletion is immediate for every principal"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "no restore without a Recycle Bin rule"
+      },
+      "survivors": [
+        "Other snapshots of the volume, complete for their own points in time"
+      ],
+      "class": "a",
+      "sources": [
+        "ebs_del"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S6",
+      "arm": "B",
+      "arm_title": "snapshot deleted with a Recycle Bin rule",
+      "lost": [
+        "For the read-only defender: access to the snapshot (restoring is a write)"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "whether a read-only principal can read a snapshot in the Recycle Bin is not documented in the pages read"
+      },
+      "window_owner": {
+        "kind": "fixed",
+        "hours": 24,
+        "text": "restorable until the rule's retention ends (1-365 days); the first rule may not be active at once, so the baseline uses a 1-day rule"
+      },
+      "survivors": [
+        "The snapshot itself until retention expiry, for a principal who may restore"
+      ],
+      "class": "c",
+      "sources": [
+        "ebs_rbin",
+        "ebs_del"
+      ],
+      "notes": "Class c for the read-only window; the owner's window is stated (rule retention)."
+    },
+    {
+      "scenario": "S7",
+      "arm": "A",
+      "arm_title": "snapshot deleted",
+      "lost": [
+        "The snapshot's point-in-time disk state"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "no soft delete for managed disk snapshots is documented; the Compute Gallery soft delete is 'currently available only for Azure Compute Gallery images'"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "as for the read-only defender"
+      },
+      "survivors": [
+        "The source disk, if it still exists, at its current state only"
+      ],
+      "class": "c",
+      "sources": [
+        "az_gallery"
+      ],
+      "notes": "Class c: absence of recovery is implied, not stated; a Microsoft Q&A answer says the deletion 'cannot be undone' (not an official page, not used)."
+    },
+    {
+      "scenario": "S7",
+      "arm": "B",
+      "arm_title": "managed disk deleted",
+      "lost": [
+        "The disk's contents: 'Deleting an unattached managed disk is permanent. You can't recover its data after deletion.'"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "immediate"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "stated permanent"
+      },
+      "survivors": [
+        "Snapshots taken earlier, as of their own times"
+      ],
+      "class": "a",
+      "sources": [
+        "az_disk"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S7",
+      "arm": "C",
+      "arm_title": "disk and snapshot deleted",
+      "lost": [
+        "Both: the disk and its point-in-time copy"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "immediate"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "the disk is stated permanent; the snapshot by implication"
+      },
+      "survivors": [
+        "Nothing documented in the provider; Activity Log records of the deletions"
+      ],
+      "class": "c",
+      "sources": [
+        "az_disk",
+        "az_gallery",
+        "az_activity"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S8",
+      "arm": "A",
+      "arm_title": "AWS instance stopped",
+      "lost": [
+        "RAM and instance-store data ('Resources lost: Data stored on the RAM. Data stored on the instance store volumes.')"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at stop"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at stop"
+      },
+      "survivors": [
+        "EBS root and data volumes"
+      ],
+      "class": "a",
+      "sources": [
+        "ec2_stop"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S8",
+      "arm": "B",
+      "arm_title": "AWS instance terminated",
+      "lost": [
+        "RAM, instance-store data, and EBS volumes with DeleteOnTermination true"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at termination"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "'permanent and irreversible'"
+      },
+      "survivors": [
+        "EBS volumes with DeleteOnTermination false"
+      ],
+      "class": "a",
+      "sources": [
+        "ec2_term"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "S8",
+      "arm": "C",
+      "arm_title": "Azure VM deallocated",
+      "lost": [
+        "Memory ('shuts down without persisting the memory contents') and the temporary disk ('might be lost ... when you stop the VM')"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at deallocation"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at deallocation"
+      },
+      "survivors": [
+        "OS and data managed disks"
+      ],
+      "class": "b",
+      "sources": [
+        "az_temp"
+      ],
+      "notes": "Class b: the temporary-disk loss is stated as 'might be lost'."
+    },
+    {
+      "scenario": "S8",
+      "arm": "D",
+      "arm_title": "Azure VM deleted",
+      "lost": [
+        "Memory and temporary disk; managed disks only where their delete option is Delete"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at deletion"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "lost at deletion"
+      },
+      "survivors": [
+        "Managed disks with the default Detach option: 'the data on the disks is not automatically deleted'"
+      ],
+      "class": "b",
+      "sources": [
+        "az_vmdel",
+        "az_temp"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V1",
+      "arm": "A",
+      "arm_title": "ingestion stopped",
+      "lost": [
+        "Live events from t0 on, in the event data store"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "StartEventDataStoreIngestion does not backfill (not stated, our reading)"
+      },
+      "survivors": [
+        "Events already in the store (not stated, our reading)",
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "b",
+      "sources": [
+        "lake_stop",
+        "eh"
+      ],
+      "notes": "Class b: the pages read state the stop, not what happens to stored events."
+    },
+    {
+      "scenario": "V2",
+      "arm": "A",
+      "arm_title": "federation off, termination protection off, store deleted",
+      "lost": [
+        "Every event in the store, after the PENDING_DELETION wait"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "a store in PENDING_DELETION cannot be queried (hypothesis in the catalogue; not stated in the pages read)"
+      },
+      "window_owner": {
+        "kind": "fixed",
+        "hours": 168,
+        "text": "'automatically deleted after a wait period of 7 days'; RestoreEventDataStore within it"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "Trail copies of the same events, where a trail exists"
+      ],
+      "class": "b",
+      "sources": [
+        "lake_del",
+        "lake_fed",
+        "eh"
+      ],
+      "notes": "Class b: the owner's window is stated; the read-only window rests on the unstated loss of query access."
+    },
+    {
+      "scenario": "V2",
+      "arm": "B",
+      "arm_title": "federation only",
+      "lost": [
+        "The Athena query path; 'No CloudTrail Lake data is deleted when you disable federation'"
+      ],
+      "window_read_only": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "nothing is deleted and Lake queries keep working"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "re-enable federation"
+      },
+      "survivors": [
+        "Every event; Lake queries"
+      ],
+      "class": "a",
+      "sources": [
+        "lake_fed"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V3",
+      "arm": "A",
+      "arm_title": "store selectors narrowed",
+      "lost": [
+        "Excluded events from t0 on"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "widening again does not backfill (our reading)"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "c",
+      "sources": [
+        "lake_upd",
+        "eh"
+      ],
+      "notes": "Class c: the update page read gives no statement on selector narrowing."
+    },
+    {
+      "scenario": "V3",
+      "arm": "B",
+      "arm_title": "store retention cut to 7 days",
+      "lost": [
+        "Events with an eventTime older than the new retention"
+      ],
+      "window_read_only": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "'CloudTrail will remove any events with an eventTime older than the new retention period'; no timing given"
+      },
+      "window_owner": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "raising retention before removal is not documented"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "b",
+      "sources": [
+        "lake_upd",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V4",
+      "arm": "A",
+      "arm_title": "trail key disabled",
+      "lost": [
+        "Read access to every file encrypted under the key while it stays disabled; delivery of new files (not stated)"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "a reader's S3 GET needs KMS Decrypt, refused while the key is disabled"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "EnableKey restores access; nothing is deleted"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "CloudWatch Logs copy, not encrypted by this key"
+      ],
+      "class": "c",
+      "sources": [
+        "ct_kms",
+        "kms_del",
+        "eh"
+      ],
+      "notes": "Class c: delivery after the key is disabled is not documented."
+    },
+    {
+      "scenario": "V4",
+      "arm": "B",
+      "arm_title": "trail key deletion scheduled (7 days)",
+      "lost": [
+        "Every file encrypted under the key, after deletion: 'unrecoverable'"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "a key pending deletion cannot be used, so readers lose decrypt at once"
+      },
+      "window_owner": {
+        "kind": "fixed",
+        "hours": 192,
+        "text": "7-day wait 'might be up to 24 hours longer'; CancelKeyDeletion within it"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "CloudWatch Logs copy"
+      ],
+      "class": "a",
+      "sources": [
+        "kms_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V4",
+      "arm": "C",
+      "arm_title": "trail moved to an attacker-account key",
+      "lost": [
+        "Read access to files written after t0"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "files after t0 are encrypted under a key the defender cannot use"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "the victim cannot change the attacker's key policy"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "Files written before t0, under the old key"
+      ],
+      "class": "c",
+      "sources": [
+        "ct_kms",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V4",
+      "arm": "D",
+      "arm_title": "key policy narrowed",
+      "lost": [
+        "Read access for the removed readers"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "decrypt refused at once (our reading)"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "restore the policy"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "CloudWatch Logs copy"
+      ],
+      "class": "c",
+      "sources": [
+        "ct_kms",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V5",
+      "arm": "A",
+      "arm_title": "objects deleted (versioned bucket)",
+      "lost": [
+        "Current versions: 'the operation inserts a delete marker'"
+      ],
+      "window_read_only": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "noncurrent versions stay readable to a reader with s3:GetObjectVersion"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "delete the markers"
+      },
+      "survivors": [
+        "Noncurrent versions",
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "a",
+      "sources": [
+        "s3_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V5",
+      "arm": "B",
+      "arm_title": "versions and bucket deleted",
+      "lost": [
+        "Every log and digest file: 'To permanently delete an object in a versioned bucket, you must include the object's versionId'"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "permanent deletion is immediate"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "no restore"
+      },
+      "survivors": [
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them",
+        "CloudWatch Logs copy"
+      ],
+      "class": "a",
+      "sources": [
+        "s3_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V5",
+      "arm": "C",
+      "arm_title": "log file overwritten in place",
+      "lost": [
+        "The current content of the overwritten file"
+      ],
+      "window_read_only": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "the previous version stays as a noncurrent version"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "restore the earlier version"
+      },
+      "survivors": [
+        "Noncurrent version; digest files where validation is on",
+        "Management events of the last 90 days in Event history, which 'is separate from any trails or event data stores' and unaffected by changes to them"
+      ],
+      "class": "a",
+      "sources": [
+        "s3_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V5",
+      "arm": "D",
+      "arm_title": "arm A with data events on",
+      "lost": [
+        "As arm A"
+      ],
+      "window_read_only": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "as arm A"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "as arm A"
+      },
+      "survivors": [
+        "As arm A, plus the deletion records"
+      ],
+      "class": "a",
+      "sources": [
+        "s3_del",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V6",
+      "arm": "A",
+      "arm_title": "channel policy deleted",
+      "lost": [
+        "Events from principals other than the owner, from t0 on: without a policy 'only the channel owner can call the PutAuditEvents API'"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "re-adding the policy does not backfill; source retries are vendor-specific"
+      },
+      "survivors": [
+        "Events already in the store",
+        "The source's own logs outside AWS"
+      ],
+      "class": "b",
+      "sources": [
+        "lake_chan"
+      ],
+      "notes": "Class b: the owner-only rule is stated for a channel created without a policy, not for a deleted one."
+    },
+    {
+      "scenario": "V6",
+      "arm": "B",
+      "arm_title": "policy replaced without the source",
+      "lost": [
+        "Events from the dropped principal from t0 on"
+      ],
+      "window_read_only": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "future events are never written to the impaired sink, so there is nothing to copy"
+      },
+      "window_owner": {
+        "kind": "zero",
+        "hours": 0,
+        "text": "as arm A"
+      },
+      "survivors": [
+        "Events already in the store"
+      ],
+      "class": "b",
+      "sources": [
+        "lake_chan"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V6",
+      "arm": "C",
+      "arm_title": "event data store's policy deleted (B11 control)",
+      "lost": [
+        "Nothing ingested; query grants of the removed principals"
+      ],
+      "window_read_only": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "no evidence is removed"
+      },
+      "window_owner": {
+        "kind": "none_lost",
+        "hours": null,
+        "text": "restore the policy"
+      },
+      "survivors": [
+        "Every event"
+      ],
+      "class": "c",
+      "sources": [
+        "lake_chan"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V7",
+      "arm": "A",
+      "arm_title": "new account retention policy (30 days)",
+      "lost": [
+        "Log events older than 30 days in the selected groups"
+      ],
+      "window_read_only": {
+        "kind": "typical",
+        "hours": 96,
+        "text": "24 h pending period, then deletion 'typically ... up to 72 hours'"
+      },
+      "window_owner": {
+        "kind": "typical",
+        "hours": 24,
+        "text": "deleting the policy within the 24 h pending period keeps the old retention (implied by 'the previous retention period stays in effect until then')"
+      },
+      "survivors": [
+        "Trail S3 files and Event history for CloudTrail-delivered events"
+      ],
+      "class": "b",
+      "sources": [
+        "cw_acct",
+        "cw_ret",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V7",
+      "arm": "B",
+      "arm_title": "baseline policy updated to 30 days",
+      "lost": [
+        "As arm A"
+      ],
+      "window_read_only": {
+        "kind": "typical",
+        "hours": 96,
+        "text": "as arm A"
+      },
+      "window_owner": {
+        "kind": "typical",
+        "hours": 24,
+        "text": "update back within the pending period"
+      },
+      "survivors": [
+        "As arm A"
+      ],
+      "class": "b",
+      "sources": [
+        "cw_acct",
+        "cw_ret",
+        "eh"
+      ],
+      "notes": ""
+    },
+    {
+      "scenario": "V7",
+      "arm": "C",
+      "arm_title": "baseline deleted after a masked group retention",
+      "lost": [
+        "Log events older than the group's own (masked) retention"
+      ],
+      "window_read_only": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "no time is documented for when a deleted policy stops applying"
+      },
+      "window_owner": {
+        "kind": "unbounded",
+        "hours": null,
+        "text": "re-create the baseline; deletion 'does not restore log events that CloudWatch Logs has already deleted'"
+      },
+      "survivors": [
+        "As arm A"
+      ],
+      "class": "c",
+      "sources": [
+        "cw_acct",
+        "cw_ret",
+        "eh"
+      ],
+      "notes": ""
+    }
+  ]
+}

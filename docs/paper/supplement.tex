@@ -7,6 +7,7 @@
 \title{Supplementary material for\\ \emph{Mitigating Control-Plane Anti-Forensics in AWS and Azure by Measuring Evidence Loss and Preserving Evidence Before It Disappears}}
 \author{}
 \date{}
+\usepackage{longtable}
 \begin{document}
 \maketitle
 
@@ -66,6 +67,59 @@ V7 & new account retention policy; baseline policy updated; baseline deleted aft
 \bottomrule
 \end{tabular}\end{center}
 Look-alike runbooks B1--B12 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
+
+\section{Documentation predictions (task 68)}
+Predicted read-only and owner windows and class per attack arm, from \texttt{src/crosswitness/data/doc\_predictions.json} (lost sets, survivors and dated sources there). Class a: stated; b: stated vaguely or implied; c: undocumented in the pages read. The measured column is filled from the campaign only.
+{\footnotesize\begin{longtable}{@{}llp{5.2cm}llcl@{}}
+\toprule
+ID & Arm & Operation & Read-only & Owner & Class & Measured\\
+\midrule
+\endhead
+S1 & A & management events off & 0 & 0 & a & \TBM{}\\
+S1 & B & read-only only & 0 & 0 & a & \TBM{}\\
+S1 & C & advanced selectors exclude one event source & 0 & 0 & a & \TBM{}\\
+S1 & D & data events dropped & 0 & 0 & a & \TBM{}\\
+S2 & A & logging stopped & 0 & 0 & a & \TBM{}\\
+S2 & B & trail deleted & 0 & 0 & a & \TBM{}\\
+S2 & C & trail redirected & 0 & 0 & c & \TBM{}\\
+S3 & A & subscription setting deleted & 0 & 0 & a & \TBM{}\\
+S3 & B & resource setting deleted & 0 & 0 & a & \TBM{}\\
+S4 & A & log group retention shortened to 1 day & typical 72\,h & typical 72\,h & b & \TBM{}\\
+S4 & B & log group deleted & 0 & 0 & a & \TBM{}\\
+S4 & C & bucket lifecycle expires log files after 1 day & unbounded & unbounded & b & \TBM{}\\
+S5 & A & workspace retention lowered to 30 days & fixed 720\,h & fixed 720\,h & b & \TBM{}\\
+S5 & B & table retention cut to 4 days & fixed 720\,h & fixed 720\,h & a & \TBM{}\\
+S5 & C & storage lifecycle deletes after 1 day & unbounded 24\,h & unbounded 24\,h & b & \TBM{}\\
+S6 & A & snapshot deleted & 0 & 0 & a & \TBM{}\\
+S6 & B & snapshot deleted with a Recycle Bin rule & 0 & fixed 24\,h & c & \TBM{}\\
+S7 & A & snapshot deleted & 0 & 0 & c & \TBM{}\\
+S7 & B & managed disk deleted & 0 & 0 & a & \TBM{}\\
+S7 & C & disk and snapshot deleted & 0 & 0 & c & \TBM{}\\
+S8 & A & AWS instance stopped & 0 & 0 & a & \TBM{}\\
+S8 & B & AWS instance terminated & 0 & 0 & a & \TBM{}\\
+S8 & C & Azure VM deallocated & 0 & 0 & b & \TBM{}\\
+S8 & D & Azure VM deleted & 0 & 0 & b & \TBM{}\\
+V1 & A & ingestion stopped & 0 & 0 & b & \TBM{}\\
+V2 & A & federation off, termination protection off, store deleted & 0 & fixed 168\,h & b & \TBM{}\\
+V2 & B & federation only & none lost & none lost & a & \TBM{}\\
+V3 & A & store selectors narrowed & 0 & 0 & c & \TBM{}\\
+V3 & B & store retention cut to 7 days & unbounded & unbounded & b & \TBM{}\\
+V4 & A & trail key disabled & 0 & none lost & c & \TBM{}\\
+V4 & B & trail key deletion scheduled (7 days) & 0 & fixed 192\,h & a & \TBM{}\\
+V4 & C & trail moved to an attacker-account key & 0 & 0 & c & \TBM{}\\
+V4 & D & key policy narrowed & 0 & none lost & c & \TBM{}\\
+V5 & A & objects deleted (versioned bucket) & none lost & none lost & a & \TBM{}\\
+V5 & B & versions and bucket deleted & 0 & 0 & a & \TBM{}\\
+V5 & C & log file overwritten in place & none lost & none lost & a & \TBM{}\\
+V5 & D & arm A with data events on & none lost & none lost & a & \TBM{}\\
+V6 & A & channel policy deleted & 0 & 0 & b & \TBM{}\\
+V6 & B & policy replaced without the source & 0 & 0 & b & \TBM{}\\
+V6 & C & event data store's policy deleted (B11 control) & none lost & none lost & c & \TBM{}\\
+V7 & A & new account retention policy (30 days) & typical 96\,h & typical 24\,h & b & \TBM{}\\
+V7 & B & baseline policy updated to 30 days & typical 96\,h & typical 24\,h & b & \TBM{}\\
+V7 & C & baseline deleted after a masked group retention & unbounded & unbounded & c & \TBM{}\\
+\bottomrule
+\end{longtable}}
 
 \section{Additional results}
 \TBM{per-cell state proportions, window distributions and per-rule tables from the campaign.}
