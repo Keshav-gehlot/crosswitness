@@ -13,13 +13,37 @@ This collection found 96 `AzureActivity` rows in the workspace over the precedin
 On 16 December 2026, three technical constraints from the 15 December report were resolved in code and live infrastructure, and the landing-zone design was amended for single-subscription reality:
 
 - **Separate Owner/Reader principals (resolved):** Created Entra ID application and service principal `crosswitness-defender-reader` (app ID `306f6448-8e96-4cbf-9695-bbcc52acc648`, object ID `c86d96ba-7bc2-41d8-8661-58be0d66ab03`, no secret stored in git) and re-applied `infra/azure`. Live `az role assignment list` confirms Keshav's user principal holds only `Owner`, while `crosswitness-defender-reader` holds `Reader`, `cw-snapshot-sas-reader`, `Log Analytics Reader`, and `Storage Blob Data Reader`.
-- **Terraform `Dedicated` diagnostic-setting drift (resolved):** Azure Monitor stores Storage blob logs in `StorageBlobLogs` natively and returns `logAnalyticsDestinationType: null` on GET (confirmed via `az rest`). Added `lifecycle { ignore_changes = [log_analytics_destination_type] }` in `infra/azure/markers.tf`; live `terraform plan -detailed-exitcode` now returns `No changes` (exit 0). Resource-specific ingestion of a marker blob still awaits the first P2 test write.
+- **Terraform `Dedicated` diagnostic-setting drift (resolved):** Azure Monitor stores Storage blob logs in `StorageBlobLogs` natively and returns `logAnalyticsDestinationType: null` on GET (confirmed via `az rest`). Added `lifecycle { ignore_changes = [log_analytics_destination_type] }` in `infra/azure/markers.tf`; live `terraform plan -detailed-exitcode` now returns `No changes` (exit 0). Resource-specific ingestion of a marker blob was confirmed on 25 December 2026 (section below).
 - **Native Activity Log vs workspace discrepancy (diagnosed/resolved):** `az monitor activity-log list --start-time 2026-12-08...` without `--end-time` defaults to `--offset 6h`, querying only `2026-12-08T00:00Z..06:00Z` before deployment. Querying with explicit `--start-time 2026-12-15T00:00:00Z --end-time 2026-12-16T23:59:59Z` (matching `probes.py:azure_activity_log`) returned **397** native Activity Log events; `docs/runbooks/S3.md` was also updated to require `--end-time`.
 - **`κ_LZ` second archive subscription (design amended):** Because only one subscription is accessible, `docs/paper/EXPERIMENT_PLAN.md`, `scripts/campaign_size.py`, and the manuscript defer `κ_LZ` as an optional landing-zone extension until a second Azure archive subscription and AWS Organization log-archive account are provisioned; primary campaign plans run under `κ_0` (84 cells, 3,542 runs, 9,553 trial-days across S1–S8 and V4–V11 excluding Lake).
 - **Remaining person/host gates:**
   1. **Isolated non–Free-Trial subscription:** Subscription `0530` remains `FreeTrial_2014-09-01` under Individual MCA billing profile `HU6E-62Z7-BG7-PGB` with `spendingLimit = On` (`az consumption budget list` = `[]`). Upgrading to Pay-As-You-Go and removing `spending_limit = On` requires billing authorization in the Azure Portal.
   2. **Windows time sync (`w32tm`):** Service `w32time` is `Running`, `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly` measured a `+0.898s..+0.903s` offset, and `w32tm /query /status` reports `Leap Indicator: 3(not synchronized)` because `w32tm /resync` requires an elevated Administrator shell (`0x80070005 Access is denied` in a non-elevated shell).
   3. **AWS test account & pre-registration freeze:** AWS account details, written legal/ethics record, and freeze commit are still pending.
+
+## 25 December 2026: delivery with logging intact
+
+Collected on Keshav's instruction while the free credit lasts. **No scenario operation was run and nothing was stopped, narrowed or deleted.** Exploratory, collected before the plan's freeze, and not an RQ0 result. Regenerate the numbers with `python scripts/azure_baseline.py analyse <raw folder>`; aggregates and raw-file hashes are in [`docs/data/azure-baseline.json`](../data/azure-baseline.json).
+
+**What was written to Azure:** 40 changes of the tag `cwmarker` on `cw-msobb-rg` (removed afterwards), 40 small blobs in `cwmke7a982a7/cwmarkers` and 10 empty group deployments named `cw-BASE1225-*` (both left in place). Everything else was read.
+
+| Question | Answer |
+|---|---|
+| Does the export deliver everything? | Yes in this sample: all 373 Activity Log records made after the setting existed and at least 20 minutes before the export reached both the workspace and the storage account (95% interval from 99.0%). |
+| How late is the workspace? | Setup activity (n = 198): median 6.3 min, maximum 10.2 min. Marker run (n = 246): median 5.8, maximum 10.4. Microsoft documents 3 to 20 minutes. |
+| How late is the provider's own log? | Median 1.9 min, maximum 3.1 min until the Activity Log API returned the event (n = 223; upper bounds, one poll about every 10 s plus the call's duration). |
+| How late are blob writes (`StorageBlobLogs`)? | All 40 arrived: median 1.6 min, 95th percentile 2.3, maximum 8.2. This settles the open question whether the marker storage route works. |
+| Does a new setting export older records? | **Yes, once.** The setting was created at 10:17:06Z on 15 December. Of the 320 older native records, the workspace received 63 (the oldest 2.3 minutes older than the setting) and the storage account 245 (the oldest 2.1 hours older; two of them were written ten hours after the setting was created). The frozen documentation prediction for S3 says a new setting exports only from then on. The prediction stays as frozen; S3 now tests this. |
+| Can a tag marker be found in the Activity Log? | **No.** None of the 80 records of the 40 tag writes holds the tag's value, in the native log or in the workspace. All 10 deployment markers are named in both. The protocol's Azure marker is now the deployment (P2). |
+| Is there another witness? | Azure Resource Graph's change records held all 40 tag values, the newest within about two minutes of the write. Microsoft keeps them for 14 days, and they need no diagnostic setting. New probe: `azure_resource_changes`. |
+
+**A fault found with these records:** the exported copies write `Success`, `Start` and `Accept` where the REST API writes `Succeeded`, `Started` and `Accepted`. `normalise.py` did not know the short words, so every record of an exported copy had an unknown outcome and no Azure rule could have fired on it. Fixed, with a test.
+
+**Needed before the campaign:** the operator identity has no blob data role, so `az storage blob upload --auth-mode login`, which the collector uses, would be refused; this run used the account key. Assign *Storage Blob Data Contributor* on the marker account to the operator, or the blob markers will fail.
+
+**State at 19:55Z on 24 December (read-only inventory in the raw folder):** five resources, unchanged; `cw-activity-to-law` still exports all eight categories to both sinks; `cw-marker-bloblogs-to-law` still exports `StorageWrite`; both tables keep 90 days; no resource locks; `cw-msobb-disk` was created on 2026-12-15 at 10:15:38Z, so it is more than ten days old from 15:45 IST on 25 December (S7's disk-age condition).
+
+Raw data: `cw-data/observed/AZURE-BASELINE-2026-12-25/` on Keshav's PC, outside git because the records hold his account name, addresses and token claims.
 
 ## Deployed Azure baseline
 

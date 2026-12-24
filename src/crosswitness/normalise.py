@@ -12,9 +12,10 @@ The raw record is never copied into the event: ``raw_ref`` is
 whitespace, UTF-8), so the preserved original can be matched later without
 the event carrying its content.
 
-Field names follow the providers' documented record formats as recalled when
-this was written; check them against real exports when the RQ0 campaign runs
-(the fixtures in the tests are synthetic).
+Azure's two shapes were checked on 25 Dec 2026 against 246 REST and 638 exported
+records of our own subscription (logging intact). CloudTrail's shape was checked
+against public records (docs/data/public-control-plane-logs.md). The fixtures in
+the tests are synthetic.
 """
 
 from __future__ import annotations
@@ -27,6 +28,9 @@ from datetime import datetime
 from crosswitness.schema import CloudEvent, SchemaError
 
 _AZURE_OUTCOME = {"succeeded": "success", "failed": "failure"}
+# The exported copies use short status words where the REST API says Started, Succeeded, ... (seen in our own
+# storage-account and workspace exports, 25 Dec 2026; "Failure" is documented but not yet seen in our data).
+_AZURE_STATUS = {"start": "Started", "success": "Succeeded", "accept": "Accepted", "failure": "Failed"}
 
 
 def canonical_json(record: dict) -> bytes:
@@ -115,6 +119,7 @@ def from_azure_activity(rec: dict) -> CloudEvent:
     if not op:
         raise SchemaError("Azure Activity Log event needs operationName")
     status = _value(rec.get("status")) or rec.get("resultType") or ""
+    status = _AZURE_STATUS.get(str(status).lower(), status)
     resource = rec.get("resourceId") or ""
     caller = rec.get("caller") or (rec.get("identity") or {}).get("claims", {}).get(
         "http://schemas.microsoft.com/identity/claims/objectidentifier", "")
@@ -126,7 +131,7 @@ def from_azure_activity(rec: dict) -> CloudEvent:
         resource=resource,
         # Started/Accepted are intermediate states, not results.
         outcome=_AZURE_OUTCOME.get(str(status).lower(), "unknown"),
-        account=rec.get("subscriptionId") or _subscription(resource),
+        account=(rec.get("subscriptionId") or _subscription(resource)).lower(),   # exports write ids in upper case
         region=rec.get("location") or "",
         raw_ref=raw_ref(rec),
         attributes={"status": status, **{k: rec[k] for k in ("correlationId", "eventDataId") if k in rec},

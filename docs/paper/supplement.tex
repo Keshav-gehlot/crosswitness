@@ -6,6 +6,7 @@
 \newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
 \input{results_defaults}
 \input{generated/desk_results}
+\input{generated/azure_baseline}
 \newtheorem{lemma}{Lemma}
 \title{Supplementary material for\\ \emph{CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure}}
 \author{}
@@ -42,7 +43,7 @@ autoscaling\_matching\_policy & 0.40 & B5 & Autoscaling or a scheduler acts unde
 iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11, B16--B19 & An infrastructure-as-code role with a change record (weak: an attacker in the pipeline produces it too)\\
 \bottomrule
 \end{tabular}\end{center}
-Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any measurement.
+Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any data were collected.
 
 \section{Provider recovery features}
 What an operation destroys depends on the configuration $\kappa$, which every trial records. Azure keeps the Activity Log for 90 days and customers cannot change or delete its entries, whereas resource logs are collected only through a diagnostic setting; deleting one (S3) stops the exported copy of the Activity Log but leaves the native log as a witness, and stops resource-log collection outright (Microsoft Learn, ``Activity log in Azure Monitor'', accessed Dec.\ 2026). Deleting an EBS snapshot (S6) removes only the blocks that no other snapshot of the volume references, and a matching Recycle Bin retention rule keeps the deleted snapshot restorable until its period ends (Amazon EBS User Guide, ``Delete an Amazon EBS snapshot''); restoring is a write, so for the read-only defender such a snapshot is \emph{inaccessible} rather than \emph{deleted}, and RQ0 records who can still recover it and until when. Objects expired by an S3 Lifecycle rule (S4) leave no CloudTrail object-level record, and the server access logs that do record expirations are delivered on a best-effort basis (Amazon S3 User Guide, ``How S3 Lifecycle interacts with other bucket configurations'').
@@ -81,7 +82,7 @@ V11 & Locked EBS Recycle Bin rule unlocked, deleted or shortened (\texttt{Unlock
 Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration.
 \IfFileExists{generated/campaign_plan.tex}{\input{generated/campaign_plan.tex}}{\TBM{run scripts/campaign\_size.py}}
 
-\section{Results without a cloud campaign: detail}
+\section{Results without an attack campaign: detail}
 \textbf{Documented read-only window per arm.} An asterisk marks an arm with an operation that at least one pinned rule matches; rule conditions are not applied, so this is an upper bound. The \DKNoLoss{} arms left out are S2\,D, S5\,D, V2\,B, V5\,A, V5\,C, V5\,D, V6\,C, V7\,C and V11\,C (reasons in \texttt{arm\_operations.json}).
 \begin{center}\footnotesize
 \begin{tabular}{@{}lp{13cm}@{}}
@@ -114,6 +115,29 @@ $n$ & Slack & Budget & Mean gap & 95th pct. & Max. & Optimal & EDF gap & Binds &
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{table}[h]
+\caption{VEPA's heuristic and EDF selection against the exact optimum on \DKInst{} random instances. Slack is the latest possible deadline over the total copy time.}\label{tab:planner}
+\centering\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Slack & \shortstack{Heuristic\\mean gap} & \shortstack{Heuristic\\max.\ gap} & \shortstack{EDF\\mean gap} & \shortstack{Deadline\\binds}\\
+\midrule
+\DKplannerrows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Azure delivery with logging intact.} Minutes from an event's own time to its visibility, in one subscription in Central India. For the workspace the end point is the table's ingestion time; for the provider's API it is the end of the first poll that returned the event (one poll every 10\,s plus the call's duration), so those values are upper bounds.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Source and period & $n$ & Min. & Median & 95th pct. & Max.\\
+\midrule
+\ABrows
+\bottomrule
+\end{tabular}\end{center}
+A native record counts as delivered when the exported copy holds a record with the same correlation id and status whose time differs by at most one second, matched one to one; event ids differ between the sources. Records from the last 20 minutes before the export are left out because they may still have been in flight. No exported record lacked a native counterpart. The storage account's hourly files carry no per-record arrival time, so its delay is not measured; the two oldest records it holds, made 2.1 hours before the setting, were written ten hours after the setting was created. The marker run wrote \ABmk{} tag changes and \ABmk{} small blobs, and \ABdep{} empty deployments, over 13 minutes. It stopped, changed or deleted no logging. None of the \ABtagRec{} Activity Log records of the tag writes held the tag's value, in the provider's log or in the workspace, so the protocol's Azure marker is now a deployment named after the marker; all \ABdep{} of these were named in both. Azure Resource Graph held all \ABgraph{} tag values in its change records, which Microsoft keeps for 14 days (\url{https://learn.microsoft.com/en-us/azure/governance/resource-graph/changes/resource-graph-changes}, read 25 Dec.\ 2026) and which need no diagnostic setting, so it is added to S3 as a possible surviving source.
 
 \section{Additional results}
 \ifCWresults\CWstamp

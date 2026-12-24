@@ -81,14 +81,15 @@ class AwsMarkerWriter:
 class AzureMarkerWriter:
     """Operator-side Azure markers on the dedicated marker resource group only.
 
-    'tag' is P2's tag write. Whether the Activity Log record carries the tag value is checked in the
-    timing pilot; if it does not, 'deployment' creates an empty group deployment named after the marker,
-    so the id is in the record's resource id.
+    'deployment' (default) creates an empty group deployment named after the marker, so the id is in the
+    record's resource id. 'tag' is a tag write: on 25 Dec 2026 none of its Activity Log records carried the
+    tag value (docs/data/azure-baseline.json), so by itself it cannot be matched there; Azure Resource
+    Graph's change records do carry it. 'both' writes the two with one id, one witness each.
     """
 
     def __init__(self, session: Session, run):
         z = session.azure
-        self.rid, self.kind, self.run = z["marker_resource_id"], z.get("marker_kind", "tag"), run
+        self.rid, self.kind, self.run = z["marker_resource_id"], z.get("marker_kind", "deployment"), run
         self.storage_account = z.get("marker_storage_account")
         check_azure_subscription(lambda a: run(a, allow_write=False), z["subscription_ids"])
 
@@ -102,10 +103,10 @@ class AzureMarkerWriter:
                   "--name", mid, "--data", mid, "--overwrite", "--auth-mode", "login"], allow_write=True)
 
     def write(self, mid: str) -> None:
-        if self.kind == "tag":
+        if self.kind in ("tag", "both"):
             self.run(["tag", "update", "--resource-id", self.rid, "--operation", "Merge", "--tags",
                       f"cwmarker={mid}"], allow_write=True)
-        else:
+        if self.kind in ("deployment", "both"):
             rg = self.rid.rstrip("/").split("/")[-1]
             empty = {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
                      "contentVersion": "1.0.0.0", "resources": []}

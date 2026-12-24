@@ -411,6 +411,43 @@ def aws_kms_key(client, trial: str, start: datetime, end: datetime, params: dict
     return res
 
 
+def azure_resource_changes(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
+    """Azure Resource Graph change analysis for the marker resource group (kept 14 days by the provider).
+
+    Azure records the old and new value of each changed property of a resource container without any
+    diagnostic setting, so a tag marker stays readable here when the Activity Log export is gone (S3).
+    Needs the Azure CLI's resource-graph extension; sees tag markers only (marker_kind tag or both)."""
+    pat, res = marker_pattern(trial), ProbeResult(set())
+    s, e = (t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for t in (start, end))
+    kql = (f"resourcecontainerchanges | extend t=todatetime(properties.changeAttributes.timestamp) "
+           f"| where t between (datetime({s}) .. datetime({e})) and tostring(properties) contains 'cw-{trial}-' "
+           f"| project t, properties")
+    res.calls.append("Microsoft.ResourceGraph/resources/read")
+    skip = None
+    for _ in range(params.get("max_pages", 20)):
+        try:
+            raw_out = run(["graph", "query", "--graph-query", kql, "--first", "1000",
+                           *(["--skip-token", skip] if skip else [])])
+        except CollectError as err:
+            res.notes.append(str(err))
+            res.inaccessible |= "AuthorizationFailed" in str(err) or "Forbidden" in str(err)
+            return res
+        res.bytes_transferred += len(raw_out.encode("utf-8"))
+        page = json.loads(raw_out)
+        for r in page.get("data", []):
+            # only the value a change wrote counts: previousValue would credit a marker whose own change is missing
+            ids = {m for c in (r.get("properties", {}).get("changes") or {}).values()
+                   for m in pat.findall(str((c or {}).get("newValue") or ""))}
+            if ids:
+                res.found |= ids
+                res.items.append(r)
+        skip = page.get("skip_token")
+        if not skip:
+            return res
+    res.notes.append("page cap reached")
+    return res
+
+
 def azure_compute(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
     """Azure managed snapshots or disks in a resource group whose marker tag names a marker (S7).
 
@@ -577,7 +614,8 @@ AWS_PROBES = {"aws_event_history": ("cloudtrail", aws_event_history), "aws_trail
               "aws_backup_recovery_points": ("backup", aws_backup_recovery_points),
               "aws_config_history": ("config", aws_config_history)}
 AZURE_PROBES = {"azure_activity_log": azure_activity_log, "azure_log_analytics": azure_log_analytics,
-                "azure_compute": azure_compute, "azure_blobs": azure_blobs}
+                "azure_compute": azure_compute, "azure_blobs": azure_blobs,
+                "azure_resource_changes": azure_resource_changes}
 CONTEXT_PROBES = frozenset({"aws_kms_key"})   # recorded with the trial, never classified as evidence
 
 

@@ -75,6 +75,7 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_lake` | a CloudTrail Lake event data store: GetEventDataStore (status, retention, federation, termination protection) every time, then a read-only SQL query (StartQuery / GetQueryResults) for the marker event name in the window. PENDING_DELETION → *inaccessible*, not queried. Queries are billed by bytes scanned (V1–V3, V6) | `aws.lake` |
 | `aws_kms_key` | **context probe**: DescribeKey state and DeletionDate of the trail key, kept with the trial; never classified as an evidence source (V4) | `aws.kms_key` |
 | `azure_compute` | managed snapshots (`"kind": "snapshot"`) or disks (`"kind": "disk"`) in a resource group whose `cwmarker` tag names a marker; only `Succeeded` ones count (S7). Reading blocks would need beginGetAccess, which the probe does not request | `azure.snapshots` |
+| `azure_resource_changes` | Azure Resource Graph change records of resource containers (`az graph query`, kept 14 days by Azure, needs the CLI's `resource-graph` extension). Counts only the value a change *wrote*, never its previous value. Sees tag markers, so use `"marker_kind": "both"` or `"tag"` | `azure.resource_graph` |
 | `azure_blobs` | blobs under a prefix, downloaded read-only and matched for markers; `"mode": "versions"` reads previous versions as a *recovery method*. Soft-deleted blobs are counted in the notes but not read (undelete is a write) (S5 arm C) | `azure.blobs`, `azure.blobs.versions` |
 | `aws_backup_recovery_points` | AWS Backup recovery points in a backup vault whose ARN, resource ARN or tags carry a marker (V8) | `aws.backup` |
 | `aws_config_history` | AWS Config historical configuration items (`GetResourceConfigHistory`) for a tracked resource (V10) | `aws.config` |
@@ -97,11 +98,13 @@ counted in the export report. Survival at the horizon is right-censored (P3).
 
 ## Pilot checks (P6) before the main campaign
 - Does each source carry the marker id? AWS management markers put the id in the PutBucketTagging
-  request parameters. For Azure, P2's tag write may not carry the tag value in the Activity Log record;
-  if the pilot finds no ids, set `"azure": {"marker_kind": "deployment"}`, which names an empty group
-  deployment after the marker so the id is in the record's resource id.
+  request parameters (not yet checked live). For Azure this was checked on 25 Dec 2026 with 40 markers: no
+  Activity Log record of a tag write held the tag's value, and every deployment marker was named in its
+  records. `"azure": {"marker_kind": "deployment"}` is therefore the default; `"both"` also writes the tag,
+  which `azure_resource_changes` reads.
 - Do the timing points of the runbooks fit the observed delays (Tracebit's measured tail is 16 h)?
 - Long horizons (S5 34 days, S4 arm C 14 days) need parallel trials: queue task 74.
 
-Nothing here has been run against a cloud account yet; the tests use stubbed AWS clients and a fake
+The collector itself has not been run against a cloud account yet; the Azure baseline of 25 Dec 2026 used
+small scripts of its own (`scripts/azure_baseline.py` lists the files). The tests use stubbed AWS clients and a fake
 Azure runner (`tests/test_collect.py`).

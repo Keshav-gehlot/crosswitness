@@ -10,7 +10,10 @@ When an attacker with admin rights stops, narrows or deletes cloud logging, what
 - **Results that need no cloud account:**
   - By the providers' own documentation, 22 of 45 attack arms that lose evidence leave a read-only investigator nothing to copy. 12 leave some time, and 11 are undocumented.
   - The 16 vendor detection rules we pinned match 13 of the 22 arms with no time left, but only 1 of the 12 that leave time.
-- **Not done:** the measurements in real AWS and Azure test accounts. The paper says so, and reports no measured loss.
+- **First Azure measurements (25 Dec), with logging untouched and nothing deleted:**
+  - All 373 log records reached both export copies, but up to 10 minutes late. An attacker's last actions can still be on their way when logging is switched off.
+  - Creating the export setting also brought in records up to 2 hours older. Our reading of the documentation says it should not. This happened once and needs repeating.
+- **Not done:** the attack experiments, which switch off logging or delete disks in my own test accounts. The paper says so, and reports no measured loss.
 
 ## What I need from you
 1. **Written confirmation** that I may run the experiments in my own isolated test accounts (LEGAL_NOTES.md §3). An e-mail reply is enough. My Azure trial ends by 14 Jan 2027 at the latest, so this is the urgent one.

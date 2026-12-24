@@ -28,8 +28,13 @@ Every trial uses ground-truth markers: actions whose every record carries a uniq
   --tagging 'TagSet=[{Key=cwmarker,Value=<id>}]'`.
 - **AWS data marker** (logged only where data events are enabled): `aws s3api put-object --bucket
   <marker-bucket> --key markers/<id> --body /dev/null`.
-- **Azure marker** (Activity Log): `az tag update --resource-id <marker-rg-id> --operation Merge --tags
-  cwmarker=<id>`.
+- **Azure marker** (Activity Log): an empty group deployment named after the marker, `az deployment group
+  create --resource-group <marker-rg> --name <id> --template-file <empty template>`, so the id is in the
+  record's resource id. The earlier choice, a tag write (`az tag update ... --tags cwmarker=<id>`), was
+  dropped as the default on 25 Dec 2026: the Activity Log records the tag write but not the tag's value, so
+  the marker cannot be matched there (`docs/paper/AZURE_DATA_REPORT.md`). Azure Resource Graph's change
+  records do hold the value, for 14 days and without any diagnostic setting; `"marker_kind": "both"` writes
+  the tag and the deployment with one id where that source is a witness (S3).
 - **Azure blob marker** (StorageBlobLogs, a workspace table that inherits the workspace default
   retention; task 73): `az storage blob upload --account-name <marker-storage-account> --container-name
   cwmarkers --name <id> --data <id> --overwrite --auth-mode login`. Its StorageWrite resource log reaches

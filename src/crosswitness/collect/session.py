@@ -26,7 +26,7 @@ class CollectError(ValueError):
 PROBES = ("aws_event_history", "aws_trail_s3", "aws_s3_versions", "aws_cloudwatch_logs",
           "aws_ebs_snapshots", "aws_ebs_recycle_bin", "aws_lake", "aws_kms_key",
           "aws_backup_recovery_points", "aws_config_history",
-          "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs")
+          "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs", "azure_resource_changes")
 DEFAULT_OFFSETS = ("-5min", "+0", "+5min", "+15min", "+30min", "+1h", "+2h", "+6h", "+24h")  # P3
 _OFFSET_RE = re.compile(r"^([+-])(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$")
 
@@ -174,8 +174,8 @@ def load_session(path) -> Session:
         rid = z.get("marker_resource_id", "")
         if not any(rid.lower().startswith(f"/subscriptions/{s}/".lower()) for s in subs):
             raise CollectError("azure.marker_resource_id must be inside an allow-listed subscription")
-        if z.get("marker_kind", "tag") not in ("tag", "deployment"):
-            raise CollectError("azure.marker_kind must be 'tag' (P2) or 'deployment'")
+        if z.get("marker_kind", "deployment") not in ("deployment", "tag", "both"):
+            raise CollectError("azure.marker_kind must be 'deployment' (P2), 'tag' or 'both'")
         msa = z.get("marker_storage_account")
         if msa is not None and not re.fullmatch(r"[a-z0-9]{3,24}", str(msa)):
             raise CollectError("azure.marker_storage_account must be a storage account name (3-24 lowercase letters and digits)")
@@ -252,7 +252,7 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
 
 AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"),
                     ("snapshot", "list"), ("disk", "list"), ("storage", "blob", "list"),
-                    ("storage", "blob", "download"))
+                    ("storage", "blob", "download"), ("graph", "query"))
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 

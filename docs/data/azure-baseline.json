@@ -1,0 +1,102 @@
+{
+ "_note": "Logging intact, no scenario operation. Not an RQ0 result; exploratory, collected before the pre-registration freeze. Aggregates only; raw exports stay in the local evidence folder and are referenced by hash.",
+ "region": "Central India",
+ "collected": "2026-12-25",
+ "export_setting_created": "2026-12-15T10:17:06.912000+00:00",
+ "settle_minutes": 20,
+ "raw_sha256": {
+  "azureactivity-rows.csv": "f9e41ece1ae99901ed20f747dc4d0de6826f1555ed3f06a9aca50280f717970c",
+  "native-activity-log.csv": "7dff044a82e8c79e6e35116d9ca7ab5412d2183c614693a65f1dc3a9ca9748b1",
+  "changes.json": "ede07bf131c9b228a9e21e829bf1e722faf407aeb9f3ab18a47439325d6ae179",
+  "containerchanges.json": "7c1a12dbf3b3305fdd881f910abc2b2eabcdf3799ae23f6a1970f2ec1fdd84e9",
+  "la-activity.json": "43793577982f557151ef7015e3cf7b5b536dfdd714bfc833d3a61f4ac4d3253d",
+  "la-blob.json": "188fdd45816049b008b8db160ecf2a20215c3327358c1d540d3c6b8c11db0555",
+  "markers.csv": "56299ad2de92235870c2257dd2c8bbde8fd970922eb87a3f63425f793963c5f2",
+  "native-run.json": "7067006bea1024ca69dd216c04c02af2ec6e1e494e7decea5426cc0e3ce94e33",
+  "native_seen.csv": "e3f8667dd8ff712dcf801152522dcd35eac38ff48db3dff0406378d6e8db9c61",
+  "st-list.json": "d75eba2a537e0159b1551b8945e88fab05156a0e8020b2e2ea070bbe63b8c921"
+ },
+ "organic": {
+  "administrative": {
+   "n": 198,
+   "min": 124.5,
+   "median": 375.5,
+   "p95": 574.2,
+   "max": 609.0
+  },
+  "recommendation": {
+   "n": 14,
+   "min": 72.4,
+   "median": 119.7,
+   "p95": 364.2,
+   "max": 364.2
+  }
+ },
+ "native_records": 715,
+ "workspace": {
+  "records": 458,
+  "without_native": 0,
+  "after_setting": 373,
+  "after_setting_delivered": 373,
+  "after_ci": [
+   0.9898,
+   1.0
+  ],
+  "before_setting": 320,
+  "before_setting_delivered": 63,
+  "oldest_delivered_s_before_setting": 135.3,
+  "before_last_135s": 67,
+  "before_last_135s_delivered": 63
+ },
+ "storage": {
+  "records": 638,
+  "without_native": 0,
+  "after_setting": 373,
+  "after_setting_delivered": 373,
+  "after_ci": [
+   0.9898,
+   1.0
+  ],
+  "before_setting": 320,
+  "before_setting_delivered": 245,
+  "oldest_delivered_s_before_setting": 7433.5,
+  "before_last_135s": 67,
+  "before_last_135s_delivered": 67
+ },
+ "markers": {
+  "written": 40,
+  "tag_ok": 40,
+  "blob_ok": 40,
+  "deployment_ok": 10,
+  "minutes": 12.9,
+  "blob_logged": 40,
+  "blob_lag": {
+   "n": 40,
+   "min": 41.4,
+   "median": 98.8,
+   "p95": 135.5,
+   "max": 492.6
+  },
+  "activity_lag": {
+   "n": 246,
+   "min": 102.2,
+   "median": 349.2,
+   "p95": 543.8,
+   "max": 626.9
+  },
+  "api_lag": {
+   "n": 223,
+   "min": 49.9,
+   "median": 115.5,
+   "p95": 165.7,
+   "max": 188.9
+  },
+  "tag_records_native": 80,
+  "tag_records_native_naming": 0,
+  "tag_records_workspace": 80,
+  "tag_records_workspace_naming": 0,
+  "deployment_named_native": 10,
+  "deployment_named_workspace": 10,
+  "resource_graph_named": 40
+ }
+}
