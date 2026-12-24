@@ -1,6 +1,6 @@
 # CROSSWITNESS current status and TODO
 
-**Status snapshot:** 16 December 2026. This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
+**Status snapshot:** 25 December 2026 (paper, desk results and page counts; the cloud and Azure lines are as of 16 December unless dated). This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
 
 ## Done or implemented
 
@@ -35,6 +35,7 @@
 - [ ] Confirm Azure is an isolated experiment subscription and resolve the recorded constraints before campaign writes: the readiness inventory identifies a Free Trial subscription with spending limit on, only one accessible subscription, no subscription-scope budget returned by the query, and defender roles assigned to the same user who is Owner.
 - [ ] Decide and provision the separate archive subscription required by the planned `κ_LZ` configuration, or formally amend the design and analysis if it will not be available.
 - [ ] Resolve Azure Terraform drift before proceeding: the recorded plan had one in-place change for `log_analytics_destination_type = Dedicated`, while a later GET returned null. Re-read current configuration/state and determine whether this is still present; do not blindly apply.
+- [ ] AWS route without a payment card: "Sign up for AWS (new)"; set `multi_region_trail = false` there (22 Dec 2026).
 - [ ] Establish an isolated AWS test account, budget/spend approval, credentials and allowlisted operator/reader roles. The 15 Dec readiness record says `aws_test_account_configured: false`.
 - [ ] Verify both provider environments against the runbook and threat model. A successful identity check alone does not prove isolation or authorization.
 - [ ] Resolve host time synchronization before timed measurements if the collection protocol requires it. The Azure readiness record says `w32tm /query /status` failed because the Windows Time service was not started; use provider-recorded event time for (t_0), as the protocol requires.
@@ -60,7 +61,8 @@
 - [x] Revisit the novelty search after the 16 Dec abstract checks (`docs/NOVELTY.md` updated 16 Dec 2026 via OpenAlex/Crossref APIs + OA checks; kill criterion not met; final novelty claim stays withdrawn pending the four full-text reads in tasks 21 and 66 plus Scopus/WoS/venue searches).
 - [ ] Complete remaining independent/in-project manuscript reviews after measured results; obtain and record supervisor review.
 - [ ] Agree the author list and order; finish author-owned disclosure/ethics/legal and coordinated-disclosure items if applicable.
-- [ ] Refresh full, condensed and supplement page counts after edits. The old 8/7/2 counts predate the current 28-entry bibliography.
+- [x] Refresh full, condensed and supplement page counts after edits: 11, 8 and 5 on 25 Dec 2026.
+- [x] Results that need no cloud account (`scripts/desk_results.py`), internal review #3, guide note (25 Dec 2026).
 - [ ] Run similarity checking on the final PDF through SRMIST access.
 - [ ] Create the tagged reproducibility release and Zenodo DOI after the campaign; archive redacted results, anchored custody heads, pinned dependency versions and one-command regeneration instructions. The DOI does not exist yet.
 - [ ] Recheck the final paper, supplement, generated tables and artifact together before submission.

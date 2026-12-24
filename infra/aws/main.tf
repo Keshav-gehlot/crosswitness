@@ -265,7 +265,7 @@ resource "aws_iam_role_policy" "trail_to_cwl" {
 resource "aws_cloudtrail" "main" {
   name                          = "${var.prefix}-trail"
   s3_bucket_name                = aws_s3_bucket.logs.id
-  is_multi_region_trail         = true
+  is_multi_region_trail         = var.multi_region_trail
   include_global_service_events = true
   enable_log_file_validation    = true
   kms_key_id                    = aws_kms_key.trail.arn
