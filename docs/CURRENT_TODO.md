@@ -18,7 +18,8 @@
 - [x] Positive read-only window scenarios added (AUTOPILOT task 87): V8 (`backup:UpdateRecoveryPointLifecycle`), V9 (`Microsoft.OperationalInsights/workspaces/purge/action`), and V10 (`config:PutRetentionConfiguration`) with look-alikes B16–B18, runbooks, probes, documentation predictions, and regenerated campaign plan (80 cells, 3,442 runs, 9,517 trial-days).
 - [x] RQ3 collection and aggregation implemented for collector API calls, bytes transferred, vault storage, and configured cost weights (`table_rq3_components`).
 - [x] Architecture guide and T3 Code handoff were added. Novelty language was narrowed; the current paper makes no “first” claim.
-- [x] Bibliography currently has 28 entries. Four close works are represented from abstracts/metadata only, not read in full.
+- [x] Bibliography has 31 entries. GHOST, QUEST, Aboalenen et al. 2025 and Sanda et al. 2026 are represented from abstracts only.
+- [x] OMNILOG (2023), HyperAudit (2026) and Paccagnella et al. (CCS 2020) read in full on 18 Dec 2026 and cited as adjacent prior work.
 
 ### Azure setup evidence collected
 
@@ -28,6 +29,8 @@
 - [x] The readiness record reports zero campaign marker writes and no scenario operation executed. This is setup evidence, not RQ0 data.
 
 ## TODO — ordered by dependency
+
+**Seen on Keshav's PC, 25 Dec 2026:** the Azure CLI session is refused (AADSTS530035, security defaults) and the AWS `crosswitness` profile's session has expired; both need him to sign in again. IEEE Xplore's institution list has SRM University Amaravathi but not SRMIST, so GHOST and QUEST need the campus network or SRMIST's own library portal. Springer returned HTTP 503.
 
 ### P0: establish permission and safe test environments
 
