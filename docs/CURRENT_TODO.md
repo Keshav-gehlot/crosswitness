@@ -1,6 +1,6 @@
 # CROSSWITNESS current status and TODO
 
-**Status snapshot:** 16 December 2026. This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
+**Status snapshot:** 18 December 2026. This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
 
 ## Done or implemented
 
@@ -15,10 +15,11 @@
 - [x] Synthetic dataset generation is available for software/layout checks and must remain labelled synthetic.
 - [x] AWS and Azure Terraform definitions and scenario runbooks are present.
 - [x] RQ0 recovery-window interval endpoints flow from `collect/classify.py` through `collect/record.py` and `Trial` records into `graph.from_trials()` and `stats.turnbull()`.
-- [x] Positive read-only window scenarios added (AUTOPILOT task 87): V8 (`backup:UpdateRecoveryPointLifecycle`), V9 (`Microsoft.OperationalInsights/workspaces/purge/action`), and V10 (`config:PutRetentionConfiguration`) with look-alikes B16–B18, runbooks, probes, documentation predictions, and regenerated campaign plan (80 cells, 3,442 runs, 9,517 trial-days).
+- [x] Positive read-only window scenarios added (AUTOPILOT task 87): V8 (`backup:UpdateRecoveryPointLifecycle`), V9 (`Microsoft.OperationalInsights/workspaces/purge/action`), V10 (`config:PutRetentionConfiguration`), and V11 (`rbin:UnlockRule`/`DeleteRule`/`UpdateRule`) with look-alikes B16–B19, runbooks, probes, documentation predictions, and regenerated pre-pilot campaign plan (84 cells, 3,542 runs, 9,553 trial-days).
 - [x] RQ3 collection and aggregation implemented for collector API calls, bytes transferred, vault storage, and configured cost weights (`table_rq3_components`).
 - [x] Architecture guide and T3 Code handoff were added. Novelty language was narrowed; the current paper makes no “first” claim.
-- [x] Bibliography currently has 28 entries. Four close works are represented from abstracts/metadata only, not read in full.
+- [x] Bibliography has 31 entries. Four close works (GHOST, QUEST, Aboalenen et al. 2025, Sanda et al. 2026) are represented from abstracts/metadata only, not read in full.
+- [x] Read OMNILOG (2023), HyperAudit (2026), and Paccagnella et al. (CCS 2020) in full and added them as adjacent system-auditing prior work; this does not resolve the four closest full-text reads or the open database and comprehensive venue searches.
 
 ### Azure setup evidence collected
 
@@ -57,10 +58,10 @@
 
 - [ ] Obtain and read full texts of GHOST and QUEST (AUTOPILOT 66), and Aboalenen et al. 2025 and Sanda et al. 2026 (AUTOPILOT 21); update closest-work comparison and novelty assessment. (16 Dec 2026: all four confirmed paywalled/`oa_status: closed` with 0 OpenAlex citations; direct DOI/IEEE/Springer links verified.)
 - [x] Obtain the Thakur 2026 manuscript if it will be cited (AUTOPILOT 65); otherwise remove any claim that depends on its unavailable full text. (Decided 16 Dec 2026: excluded from `references.bib` and `crosswitness.tex` unless a manuscript becomes available; public repo read in task 23 shows post-collection tampering only.)
-- [x] Revisit the novelty search after the 16 Dec abstract checks (`docs/NOVELTY.md` updated 16 Dec 2026 via OpenAlex/Crossref APIs + OA checks; kill criterion not met; final novelty claim stays withdrawn pending the four full-text reads in tasks 21 and 66 plus Scopus/WoS/venue searches).
+- [x] Revisit the novelty search after the 16 Dec abstract checks (`docs/NOVELTY.md` updated 18 Dec 2026 with bounded public-web/venue queries and full-text reads of OMNILOG, HyperAudit, and Paccagnella et al.; kill criterion not met; final novelty claim stays withdrawn pending the four full-text reads in tasks 21 and 66 plus Scopus/WoS/comprehensive venue searches).
 - [ ] Complete remaining independent/in-project manuscript reviews after measured results; obtain and record supervisor review.
 - [ ] Agree the author list and order; finish author-owned disclosure/ethics/legal and coordinated-disclosure items if applicable.
-- [ ] Refresh full, condensed and supplement page counts after edits. The old 8/7/2 counts predate the current 28-entry bibliography.
+- [ ] Refresh full, condensed and supplement page counts after the 18 Dec related-work edits. The old 8/7/2 counts predate the current 31-entry bibliography.
 - [ ] Run similarity checking on the final PDF through SRMIST access.
 - [ ] Create the tagged reproducibility release and Zenodo DOI after the campaign; archive redacted results, anchored custody heads, pinned dependency versions and one-command regeneration instructions. The DOI does not exist yet.
 - [ ] Recheck the final paper, supplement, generated tables and artifact together before submission.

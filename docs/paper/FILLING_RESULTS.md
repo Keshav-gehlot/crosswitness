@@ -1,11 +1,13 @@
 # Paper values: sources, generation and remaining TBMs
 
+**Status snapshot:** 18 December 2026. The campaign plan below is the current pre-pilot plan; it is not a final sample-size table.
+
 This register tracks every paper value that is generated or still marked to be measured (TBM). A value may be inserted only from the source named below. Planned values, code snapshots and identity checks are not campaign measurements.
 
-| Value / paper destination | Source and generation path | Status on 16 December 2026 |
+| Value / paper destination | Source and generation path | Status on 18 December 2026 |
 |---|---|---|
 | Core, app and test LOC; collected test count — Implementation section | `.venv/Scripts/python.exe scripts/paper_stats.py` on Windows or `python scripts/paper_stats.py` in the project environment writes `generated/repo_stats.tex`; `results_defaults.tex` loads it | Generated for this repository snapshot: 4,282 core LOC, 2,102 app LOC, 3,153 test LOC, 553 collected tests. Rerun at submission. The count is test discovery, not a test run. |
-| Planned sample size, runs and trial-days — Supplement, “Planned trials per cell” | `python scripts/campaign_size.py` reads `docs/runbooks/` and writes `generated/campaign_plan.tex` | Generated pre-pilot plan: 80 cells, 3,442 planned runs including controls, 9,517 trial-days (after task 87 added V8–V10 and B16–B18). This is not the final sample-size table. |
+| Planned sample size, runs and trial-days — Supplement, “Planned trials per cell” | `python scripts/campaign_size.py` reads `docs/runbooks/` and writes `generated/campaign_plan.tex` | Regenerated from current runbooks on 18 Dec 2026: 84 cells, 3,542 planned runs including controls, 9,553 trial-days, including V11/B19. This is a pre-pilot plan, not the final sample-size table. |
 | Final sample sizes and horizons — Supplement, “Planned trials per cell” | Conduct timing pilot; if needed, record a dated amendment to `EXPERIMENT_PLAN.md`; rerun `campaign_size.py` and rebuild the supplement | Pending the pilot. Do not describe the current plan as final. |
 | RQ0 lost sets, recovery windows and 95% intervals, survivor sets, zero-window operations — Results, Discussion, Conclusion and Supplement | Run the isolated AWS/Azure campaign with controls and custody; export the collector bundle; run `python -m crosswitness.evaluate run RESULTS_DIR docs/paper/results`. This writes `results/paper_macros.tex` and `results/table_*.tex` | No campaign results are present. All associated paper values remain TBM. The collector/export/graph pipeline now carries interval endpoints into `stats.turnbull()`; empirical values await the isolated campaign. |
 | Table 3 headline results — Evaluation Design | Same campaign evaluation; macro values in `results/paper_macros.tex` | Pending campaign data. Attack/benign alerts, ECAL coverage and benign-copy cost must come from measured runs. |

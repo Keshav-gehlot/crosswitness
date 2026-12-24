@@ -1,9 +1,9 @@
 % Checked references for CROSSWITNESS (2026-12-02; web sources added 2026-12-07). Do not add an entry without checking it.
 % Keep verification notes in comments like this one, never in a note field: IEEEtran prints note fields.
-% References cited by crosswitness.tex: 26 entries. Keshav, 13 Dec 2026: cut from 53 cited works to 15; Keshav, 15 Dec 2026 (task 86):
-% cap raised to about 25 – closest work (GHOST, QUEST, CUSTOS), earlier secure logging and acquisition (SecLaaS, FROST), and the
-% scheduling and statistical sources the method uses (Lawler & Moore, RFC 3227, Wilson, Newcombe, Holm, Turnbull). The other verified records are kept in references-unused.bib; provider documentation, detection
-% rules and practitioner pages are dated URL footnotes in the paper, not references.
+% References cited by crosswitness.tex: 31 entries after the 18 Dec 2026 addition below.
+% The 13 Dec 2026 reduction from 53 cited works to 15 was followed by focused additions for closest work,
+% secure logging and acquisition, and scheduling/statistical methods. Other verified records remain in
+% references-unused.bib; provider documentation, detection rules and practitioner pages are dated URL footnotes.
 
 @article{sanda2022,
   author = {P. Sanda and Digambar Pawar and V. Radha},
@@ -312,4 +312,37 @@
   pages = {290--295},
   year = {1976},
   doi = {10.1111/j.2517-6161.1976.tb01597.x}
+}
+
+% Official USENIX Security 2023 paper page and full text read 18 Dec 2026.
+@inproceedings{gandhi2023omnilog,
+  author = {Varun Gandhi and Sarbartha Banerjee and Aniket Agrawal and Adil Ahmad and Sangho Lee and Marcus Peinado},
+  title = {{Rethinking System Audit Architectures for High Event Coverage and Synchronous Log Availability}},
+  booktitle = {32nd USENIX Security Symposium (USENIX Security 23)},
+  pages = {391--408},
+  year = {2023},
+  publisher = {USENIX Association},
+  url = {https://www.usenix.org/conference/usenixsecurity23/presentation/gandhi}
+}
+
+% Official USENIX Security 2026 metadata and full text read 18 Dec 2026; no DOI listed.
+@inproceedings{zhang2026hyperaudit,
+  author = {Renpeng Zhang and Kai Shen and Peng Jiang and Ding Li and Shujiang Wu and Lei Wang},
+  title = {{HyperAudit}: Towards User Transparent and Highly Efficient System Auditing for Cloud Platforms},
+  booktitle = {35th USENIX Security Symposium (USENIX Security 26)},
+  pages = {593--612},
+  year = {2026},
+  publisher = {USENIX Association},
+  url = {https://www.usenix.org/conference/usenixsecurity26/presentation/zhang-renpeng}
+}
+
+% CCS citation and DOI checked against the paper and University record; author-hosted full text read 18 Dec 2026.
+@inproceedings{paccagnella2020danger,
+  author = {Riccardo Paccagnella and Kevin Liao and Dave Tian and Adam Bates},
+  title = {{Logging to the Danger Zone: Race Condition Attacks and Defenses on System Audit Frameworks}},
+  booktitle = {Proceedings of the 2020 ACM SIGSAC Conference on Computer and Communications Security (CCS '20)},
+  year = {2020},
+  publisher = {Association for Computing Machinery},
+  doi = {10.1145/3372297.3417862},
+  url = {https://adambates.org/documents/Paccagnella_Ccs20.pdf}
 }
