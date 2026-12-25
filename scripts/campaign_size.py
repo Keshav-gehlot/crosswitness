@@ -7,7 +7,8 @@ fixed on 14 Dec 2026 (docs/paper/EXPERIMENT_PLAN.md):
 * n = 12 when it is longer (Keshav, 14 Dec 2026),
 * S8 is a fixed-outcome control with n = 3, and so is its look-alike B5 (internal review #1, task 83),
 * one control run after every three trials, at least three per cell (PROTOCOL P5),
-* single-subscription baseline kappa_0 is the primary configuration (kappa_LZ deferred pending a second Azure archive subscription and AWS Organization log-archive account, 16 Dec 2026 amendment),
+* arms marked "κ_LZ only" in their runbook (S2 D, S3 C) are left out, because kappa_LZ is deferred:
+  single-subscription baseline kappa_0 is the primary configuration (kappa_LZ deferred pending a second Azure archive subscription and AWS Organization log-archive account, 16 Dec 2026 amendment),
 * the CloudTrail Lake arms (V1-V3, V6) and their look-alikes (B6-B8, B11) are excluded: accounts created after 31 May 2026 cannot use
   Lake (task 62).
 
@@ -24,6 +25,7 @@ from pathlib import Path
 
 DEFAULT = re.compile(r"\bhorizon \+(\d+(?:\.\d+)?) ?(d|h|min)\b")
 ARM = re.compile(r"^- \*\*(?:\w+ )?[Aa]rm ([A-Z])\b", re.M)
+LZ_ONLY = re.compile(r"^- \*\*(?:\w+ )?[Aa]rm ([A-Z])\b[^\n]*?κ_LZ only", re.M)
 HORIZON = re.compile(r"^- Horizon, arm ([A-Z]): \+(\d+(?:\.\d+)?) ?(d|h|min)\b", re.M)
 UNIT_DAYS = {"d": 1.0, "h": 1 / 24, "min": 1 / 1440}
 EXCLUDED = {"V1", "V2", "V3", "V6", "B6", "B7", "B8", "B11"}  # Lake arms and their look-alikes
@@ -54,7 +56,7 @@ def cells(runbooks: Path) -> list[dict]:
         alias = AS_OTHER.search(text)
         if default is None and alias:
             default = DEFAULT.search((runbooks / f"{alias.group(1)}.md").read_text(encoding="utf-8"))
-        arms = sorted(set(ARM.findall(text)) | set(explicit))
+        arms = sorted((set(ARM.findall(text)) | set(explicit)) - set(LZ_ONLY.findall(text)))
         for arm in arms:
             if arm in explicit:
                 days = explicit[arm]

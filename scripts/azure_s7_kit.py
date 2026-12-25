@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 SUB = os.environ.get("CW_AZURE_SUBSCRIPTION", "")      # the isolated test subscription; never written in the repo
@@ -58,7 +59,10 @@ def az(*args):
     if not any(words[:len(c)] == c for c in ALLOWED):
         raise SystemExit(f"refused: az {' '.join(args[:3])}")
     exe = "az.cmd" if sys.platform == "win32" else "az"
-    p = subprocess.run([exe, *args, "-o", "json"], capture_output=True, text=True)
+    try:
+        p = subprocess.run([exe, *args, "-o", "json"], capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:      # one stuck call must not end the watch
+        raise AzError(f"az {' '.join(args[:2])}: no answer in 300 s") from None
     if p.returncode:
         raise AzError(p.stderr.strip()[-400:])
     return json.loads(p.stdout) if p.stdout.strip() else None
@@ -118,6 +122,24 @@ def http(url, method="GET", data=None, headers=None, timeout=60):
         return e.code, (e.headers.get("x-ms-error-code") or "").encode()
     except Exception as e:  # noqa: BLE001
         return 0, type(e).__name__.encode()
+
+
+def clock(run):
+    """Save how far this host's clock is from Azure's (P1.4): the listings are timed here, t0 is Azure's."""
+    t = time.time()
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://management.azure.com/", method="HEAD"), timeout=30) as r:
+            head = r.headers.get("Date") or ""
+    except urllib.error.HTTPError as e:      # no sign-in is sent, so Azure may refuse; the refusal carries its time too
+        head = e.headers.get("Date") or ""
+    except Exception:  # noqa: BLE001
+        head = ""
+    took = time.time() - t
+    off = round(t + took / 2 - parsedate_to_datetime(head).timestamp() - 0.5, 2) if head else None
+    save(run, "clock.jsonl", {"at": now(), "host_minus_azure_s": off, "round_trip_s": round(took, 2)})
+    print(f"clock: this host is {off} s ahead of Azure (known to about 1 s)" if head else "clock: Azure's time could not be read", flush=True)
+    if off is not None and abs(off) > 5:
+        raise SystemExit("this host's clock is more than 5 s off: correct it first (P1.4)")
 
 
 def grant(kind, name, level, seconds):
@@ -218,10 +240,12 @@ def cmd_read(a):
 
 def cmd_commands(a):
     """Print only. Refuses rows whose content was not confirmed readable first, or with a disk in use."""
+    guard()
     reads = [json.loads(x) for x in (run_dir(a.run) / "reads.jsonl").read_text().splitlines()]
     good = {(x["trial"], x["resource"]) for x in reads if x["ok"]}
     disks = {d["name"]: d for d in az("disk", "list", "-g", RG)}
     print("# Run by hand, as the operator, only after the written permission and the plan freeze (P1).")
+    at = f"-g {RG} --subscription {SUB}"      # named in every command, so a changed default cannot redirect a delete
     for r in rows(a.run):
         if r["kind"] != "trial":
             continue
@@ -229,10 +253,10 @@ def cmd_commands(a):
             print(f"# {r['trial']}: SKIPPED, its content was not read back before the operation"); continue
         if (disks.get(r["disk"]) or {}).get("managedBy"):
             print(f"# {r['trial']}: SKIPPED, the disk is attached to a VM (stop condition)"); continue
-        snap, disk = f"az snapshot delete -g {RG} -n {r['snapshot']}", f"az disk delete -g {RG} -n {r['disk']} --yes"
+        snap, disk = f"az snapshot delete {at} -n {r['snapshot']}", f"az disk delete {at} -n {r['disk']} --yes"
         print(f"# {r['trial']}")
         print({"A": snap, "B": disk, "C": f"{disk}; {snap}",
-               "D": f"{snap}\n#   if refused: az snapshot revoke-access -g {RG} -n {r['snapshot']}; {snap}"}[r["arm"]])
+               "D": f"{snap}\n#   if refused: az snapshot revoke-access {at} -n {r['snapshot']}; {snap}"}[r["arm"]])
 
 
 def cmd_sas(a):
@@ -262,6 +286,7 @@ def cmd_sas(a):
 
 def cmd_watch(a):
     guard()
+    clock(a.run)
     names = {r[k] for r in rows(a.run) for k in ("disk", "snapshot")}
     start, end = time.time(), time.time() + a.hours * 3600
     while True:
@@ -275,6 +300,7 @@ def cmd_watch(a):
         save(a.run, "polls.jsonl", rec)
         print(rec["ended"], {k: None if rec[k] is None else len(rec[k]) for k in ("snapshot", "disk")}, flush=True)
         if time.time() >= end:
+            clock(a.run)
             return
         time.sleep(a.every if time.time() - start < 3600 else 600)
 
@@ -283,6 +309,8 @@ def cmd_log(a):
     guard()
     s = datetime.now(timezone.utc) - timedelta(hours=a.hours)
     r = az("monitor", "activity-log", "list", "-g", RG, "--start-time", s.isoformat(), "--end-time", now(), "--max-events", "5000")
+    if len(r) >= 5000:
+        raise SystemExit("5,000 events came back, the most one query returns: use a smaller --hours, or a delete may be missing")
     (run_dir(a.run) / "activity-log.json").write_text(json.dumps({"queried_at": now(), "events": r}))
     print(len(r), "events")
 

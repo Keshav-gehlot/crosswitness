@@ -65,6 +65,7 @@ OUTPUTS = {
     "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
     "table_shared_budget.csv / .tex": "shared budget – each defence+VEPA under one budget per window drawn by all its alerts, benign ones included (RQ2)",
     "table_rq0_arcs.csv / .tex": "rq0 – per operation, configuration and source: loss fraction with Wilson CI and Turnbull recovery windows",
+    "table_rq0_cells.csv / .tex": "rq0_cells – the same per scenario arm: arms that share an operation are not pooled",
     "table_rq3_cost.csv / .tex": "rq3 – compute cost per event of TEDD's score and VEPA's planners",
     "table_rq3_components.csv / .tex": "rq3_components – per-component API calls, bytes transferred, storage and cost",
     "paper_macros.tex": "paper_macros – LaTeX macros the paper reads to fill its results (headline table, RQ0 summary, confirmatory verdict)",
@@ -109,13 +110,14 @@ def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
         raise EvalError("no runs")
     tp = p / "trials.jsonl"
     if tp.exists():
-        trials = []
+        trials, cells = [], []
         for line in tp.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 d = json.loads(line)
-                tid = d.pop("trial_id")
+                tid, cell = d.pop("trial_id"), (d.pop("scenario", None), d.pop("arm", None))
                 trials.append((tid, Trial(**d)))
-        meta["_trials"] = trials
+                cells.append((cell, trials[-1][1]))
+        meta["_trials"], meta["_cells"] = trials, cells
     return meta, g, runs
 
 
@@ -368,7 +370,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         return _tedd.setdefault(id(gr), TEDD(gr))
     tedd = tedd_for(runs[0])
     tau, B = meta["tedd_threshold"], meta["budget_per_alert"]
-    alerts = eng.run([r["event"] for r in runs])
+    alerts = eng.run_each([r["event"] for r in runs])     # trials are independent: no rule state between them
     first: dict[tuple, datetime] = {}
     for a in alerts:
         k = (a.rule, id(a.event))
@@ -399,6 +401,8 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         detection.append(row)
 
     attacks = [r for r in runs if r["label"] == "attack"]
+    if not attacks:
+        raise EvalError("no attack run in these results: coverage and its tests need at least one")
     defences = {"no response": lambda r: None, "TEDD+VEPA": lambda r: alert_time("TEDD", r)}
     for k in eng.keys:
         defences[f"{k}+VEPA"] = (lambda kk: lambda r: alert_time(kk, r))(k)
@@ -465,10 +469,10 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
 
     # task 79: paired by run, clustered by scenario, equal weight per scenario.
     # Reach (14 Dec 2026): a detector can only change coverage through runs it alerts on that lose evidence a copy
-    # could still save (a lost marker with a deadline). Reporting it says *why* two defences tie. Informative
+    # could still save (a lost marker whose deadline leaves time for one copy). Reporting it says *why* two defences tie. Informative
     # scenarios are the clusters whose mean difference is not zero; with k of them the exact two-sided sign-flip
     # test cannot give p below 2^(1-k), so k and that floor are reported beside every p.
-    savable = lambda r: sum(1 for m in r["markers"] if m.get("lost") and m.get("deadline_s") is not None)
+    savable = lambda r: sum(1 for m in r["markers"] if m.get("lost") and (m.get("deadline_s") or 0) >= meta["copy_duration_s"] > 0)
 
     def reach(det):
         hit = [r for r in attacks if alert_time(det, r) is not None]
@@ -573,6 +577,21 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                      "measured_on": a.measured_on}
                     for a in sorted(g.loss_arcs, key=lambda a: (a.operation, a.config, a.source))]}
 
+    # RQ0 per arm. The graph pools every trial of an operation, because a detector sees only the operation; but arms
+    # that share one (S3 A and B, S7 A and D) lose different things, so the measured outcome is reported per arm.
+    by_cell: dict[tuple, list[Trial]] = {}
+    for (scenario, arm), t in meta.get("_cells") or []:
+        if scenario and arm:
+            by_cell.setdefault((scenario, arm, t.operation, t.config, t.source), []).append(t)
+    cells = []
+    for (scenario, arm, op, cfg, src), ts in sorted(by_cell.items()):
+        a = from_trials(ts, provenance=g.provenance, note=g.note).loss_arcs[0]
+        cells.append({"scenario": scenario, "arm": arm, "operation": op, "config": cfg, "source": src, "trials": a.trials,
+                      "lost": sum(t.lost for t in ts), "p_loss": a.p_loss, "ci_low": a.ci[0], "ci_high": a.ci[1],
+                      "shortest_window_h": a.window_s / 3600 if a.p_loss else None,
+                      "median_window_h": None if a.window_median_s is None else a.window_median_s / 3600,
+                      "measured_on": a.measured_on})
+
     # RQ3 compute cost and resource aggregation (API calls, bytes transferred, storage, cost)
     def _per_call_us(fn, items):
         if not items:
@@ -646,7 +665,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
     return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
-            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq3": rq3, "rq3_components": rq3_components,
+            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "rq3": rq3, "rq3_components": rq3_components,
             "meta_used": {k: meta.get(k) for k in ("budget_per_alert", "tedd_threshold", "shared_budget", "shared_window_s")},
             "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
@@ -790,7 +809,7 @@ def paper_macros(res: dict, provenance: str) -> str:
             mac("CWSharedTeddStarved", f"{s['alerts_starved']} of {s['alerts']}")
     fixed = next((v for k, v in sens.items() if k.startswith("as fixed")), None)
     flat = sens.get("all discounts set to 1")
-    if fixed and flat:
+    if fixed and flat and fixed["auc_attack_over_benign"] is not None and flat["auc_attack_over_benign"] is not None:
         mac("CWAucFixed", f"{fixed['auc_attack_over_benign']:.2f}")
         mac("CWAucFlat", f"{flat['auc_attack_over_benign']:.2f}")
     mac("CWLossArcs", f"{rq0['lost_arcs']} of {rq0['loss_arcs']}")
@@ -805,8 +824,8 @@ def paper_macros(res: dict, provenance: str) -> str:
     mac("CWTeddUs", f("TEDD score")); mac("CWGreedyUs", f("VEPA greedy plan")); mac("CWDpUs", f("VEPA exact plan (dp)"))
     rc = {r["component"]: r for r in res.get("rq3_components", [])}.get("RQ0 collector", {})
     mac("CWCollectApiCalls", "--" if rc.get("api_calls") is None else f"{rc['api_calls']:,}".replace(",", "{,}"))
-    mac("CWCollectBytes", "--" if rc.get("bytes_transferred") is None else f"{rc['bytes_transferred']:,}\\,B".replace(",", "{,}"))
-    mac("CWCollectStorage", "--" if rc.get("storage_bytes") is None else f"{rc['storage_bytes']:,}\\,B".replace(",", "{,}"))
+    mac("CWCollectBytes", "--" if rc.get("bytes_transferred") is None else f"{rc['bytes_transferred']:,}".replace(",", "{,}") + r"\,B")
+    mac("CWCollectStorage", "--" if rc.get("storage_bytes") is None else f"{rc['storage_bytes']:,}".replace(",", "{,}") + r"\,B")
     mac("CWCollectCost", "--" if rc.get("estimated_cost") is None else f"\\${rc['estimated_cost']:.4f}")
     return "\n".join(out) + "\n"
 
@@ -835,6 +854,10 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     _write_table(out, "table_rq0_arcs", res["rq0"]["arcs"],
                  "RQ0 per cell: fraction of trials in which each source lost the evidence (Wilson 95% CI) and its recovery window (shortest and median over lost trials, hours).", stamp,
                  tex_cols=["operation", "config", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h", "censored_trials", "surviving_sources", "measured_on"])
+    _write_table(out, "table_rq0_cells", res["rq0_cells"],
+                 "RQ0 per scenario arm, operation, configuration and source: fraction of trials that lost the evidence (Wilson 95% CI) and the recovery window over lost trials (hours).", stamp,
+                 tex=bool(res["rq0_cells"]),     # empty without trials.jsonl (synthetic data)
+                 tex_cols=["scenario", "arm", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h"])
     _write_table(out, "table_rq3_cost", res["rq3"], "RQ3: compute cost per event of TEDD's score and VEPA's planners on the evaluation machine.", stamp, tex_cols=["component", "per_event_us", "events"])
     _write_table(out, "table_rq3_components", res["rq3_components"], "RQ3 per-component API calls, bytes transferred, vault storage and estimated cost.", stamp, tex_cols=["component", "events_or_sessions", "per_event_us", "api_calls", "bytes_transferred", "storage_bytes", "planned_copy_units", "estimated_cost"])
     (out / "paper_macros.tex").write_text(paper_macros(res, provenance), encoding="utf-8")

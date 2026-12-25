@@ -46,7 +46,7 @@ def check(sid, text):
     if sid in LAKE:
         assert re.match(r"\s*1\. \*\*Lake availability check", steps), f"{sid}: Lake check first"
     if any(provider_of(o) == "azure" for o in sc.operations):
-        assert "BeginRequest" in text and "operationId" in text, f"{sid}: Azure record note"
+        assert "BeginRequest" in text and "correlationId" in text, f"{sid}: Azure record note"
     assert "PROTOCOL.md" in text
 
 

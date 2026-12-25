@@ -68,6 +68,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(kit, "SUB", "11111111-2222-3333-4444-555555555555")
     monkeypatch.setattr(kit, "az", f.az)
     monkeypatch.setattr(kit, "http", f.http)
+    monkeypatch.setattr(kit, "clock", lambda run: None)
     return f
 
 
@@ -115,6 +116,7 @@ def test_prepare_read_and_print_commands(fake, capsys):
     kit.main(["commands", "P1"])
     out = capsys.readouterr().out
     assert "S7-A-P1-T01: SKIPPED" in out and "-K0" not in out       # unread content and controls get no command
+    assert all(f"--subscription {kit.SUB}" in x for x in out.splitlines() if x.startswith("az "))      # P8.1
     assert out.count("az disk delete") == 2 and "az snapshot revoke-access" in out
     fake.res["disk"]["cws7-B-P1-T01-disk"]["managedBy"] = "/vm"
     kit.main(["commands", "P1"])
@@ -130,6 +132,42 @@ def test_a_deleted_snapshot_reads_as_a_refused_grant(fake):
     kit.main(["read", "P2", "T+5min"])
     got = {x["resource"]: x for x in map(json.loads, Path("runs/P2/reads.jsonl").read_text().splitlines())}
     assert got["snapshot"]["ok"] is False and got["snapshot"]["stage"] == "grant" and got["disk"]["ok"] is True
+
+
+def test_a_stuck_call_is_an_error_not_a_hang(monkeypatch):
+    def stuck(*a, timeout, **k):
+        raise kit.subprocess.TimeoutExpired("az", timeout)
+    monkeypatch.setattr(kit.subprocess, "run", stuck)
+    with pytest.raises(kit.AzError, match="no answer"):
+        kit.az("disk", "list", "-g", kit.RG)
+
+
+@pytest.mark.parametrize("behind, stops", [(0, False), (60, True)])
+def test_the_clock_check_records_the_offset_and_stops_when_it_is_large(monkeypatch, tmp_path, behind, stops):
+    from email.message import Message
+    from email.utils import format_datetime
+    monkeypatch.chdir(tmp_path)
+    Path("runs/P9").mkdir(parents=True)
+
+    def refuse(req, timeout):
+        h = Message()
+        h["Date"] = format_datetime(kit.datetime.now(kit.timezone.utc) - kit.timedelta(seconds=behind), usegmt=True)
+        raise kit.urllib.error.HTTPError(req.full_url, 401, "Unauthorized", h, None)
+    monkeypatch.setattr(kit.urllib.request, "urlopen", refuse)
+    if stops:
+        with pytest.raises(SystemExit, match="clock"):
+            kit.clock("P9")
+    else:
+        kit.clock("P9")
+    assert abs(json.loads(Path("runs/P9/clock.jsonl").read_text())["host_minus_azure_s"] - behind) < 1.5
+
+
+def test_a_capped_activity_log_is_refused(fake, monkeypatch):
+    kit.main(["plan", "P4", "--arms", "A", "--trials", "1", "--controls", "0", "--seed", "1"])
+    monkeypatch.setattr(kit, "az", lambda *a: {"id": kit.SUB} if a[0] == "account" else [{}] * 5000)
+    with pytest.raises(SystemExit, match="5,000"):
+        kit.main(["log", "P4"])
+    assert not Path("runs/P4/activity-log.json").exists()
 
 
 def test_a_failed_poll_is_not_an_absence(fake, monkeypatch):

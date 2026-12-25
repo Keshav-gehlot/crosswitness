@@ -96,8 +96,15 @@ effect of the operation only if **every** control run records the marker in that
 same time window (the rule `collect/classify.py` implements; changed 14 Dec 2026 from "the union of the
 control runs", internal review #1, so that one lucky control cannot license an absence). **Number of
 controls:** one control run after every three trials of a cell, and at least three per cell per wave. **Exception for slot-limited arms** (14 Dec 2026, verification pass; Keshav to confirm at the freeze, task 52): where every isolation unit of a wave is needed for trials (S5 arm B: 3 free diagnostic-setting slots per subscription), the control observation for each trial is the same marker queried at the same offsets in a standing unit that receives the same stream and to which no operation is ever applied (for S5 arm B, the baseline diagnostic setting's workspace, whose retention is never changed). It records the same markers in the same window without the operation, which is what P5 asks of a control, and it takes no slot; the run record names the standing unit, and the per-wave minimum is met by the per-trial control series. Azure sometimes writes separate BeginRequest and EndRequest records (or only one) for an
-operation; Dhooghe et al. kept the first record per `operationId`. The Azure runbooks record which
-records were observed per run and keep the first per `operationId` for timing.
+operation; Dhooghe et al. kept the first record per `operationId`. **We join them by `correlationId`**, with the
+operation name and the resource (changed 26 Dec 2026, before any trial): in our subscription the final record of all
+17 asynchronous Compute operations we read had another `operationId` than the first two, so joining by it would
+treat one call as two and could take a refused delete for t0. The runbooks record which records were observed per
+run and keep the first for timing.
+
+**A source that could not be read is not a loss** (26 Dec 2026). A failed query (expired sign-in, throttling,
+timeout), a missed pass or a result cut at its limit gives the state *unobserved*. Such a trial is not exported until
+that pass has been repeated; if the time has gone by, the trial is dropped and reported as dropped.
 
 ## P6. Design and sample size
 - Cells: scenario operation × configuration κ × evidence source. Benign look-alikes run the same

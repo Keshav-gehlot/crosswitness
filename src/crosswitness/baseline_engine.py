@@ -56,8 +56,13 @@ def _success(ev: CloudEvent) -> bool:
     return ev.outcome == "success"
 
 
+def _statuses(ev: CloudEvent) -> set[str]:
+    """Statuses of the event: every record's for a merged Azure operation, the single one otherwise."""
+    return {str(s).lower() for s in (ev.attributes.get("statuses") or [ev.attributes.get("status", "")])}
+
+
 def _azure_accepted(ev: CloudEvent) -> bool:
-    return str(ev.attributes.get("status", "")).lower() in ("accepted", "succeeded")
+    return bool(_statuses(ev) & {"accepted", "succeeded"})
 
 
 def _next_boundary(t: datetime, period: timedelta) -> datetime:
@@ -127,7 +132,7 @@ class BaselineEngine:
                     if not new:
                         continue
                 if key in ("ELZ-02", "ELZ-03"):
-                    if str(a.get("status", "")).lower() != "accepted" or not a.get("initiatedByUser"):
+                    if "accepted" not in _statuses(ev) or not a.get("initiatedByUser"):
                         continue
                     if key == "ELZ-02":
                         k2 = (ev.actor.lower(), str(a.get("resourceGroup", "")).lower())
@@ -157,6 +162,14 @@ class BaselineEngine:
                     continue
                 fire(key)
         return sorted(alerts, key=lambda x: (x.time, x.rule))
+
+    def run_each(self, events) -> list[Alert]:
+        """Evaluate every rule on each event on its own, for independent trials.
+
+        :meth:`run` treats its input as one tenant's log, so new-terms rules stay silent after the first trial
+        and threshold rules add up trials that have nothing to do with each other. Trials share a resource
+        group and an operator only because one person ran them."""
+        return sorted((a for e in events for a in self.run([e])), key=lambda x: (x.time, x.rule))
 
     def first_alert(self, alerts, key: str, event: CloudEvent) -> Alert | None:
         hits = [a for a in alerts if a.rule == key and a.event is event]

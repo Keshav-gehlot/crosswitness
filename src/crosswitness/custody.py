@@ -20,10 +20,12 @@ pass it as ``expected_head`` to :func:`verify`. Recording that anchor is the ope
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
+import time as _time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,6 +71,36 @@ class VerifyResult:
         return self.ok
 
 
+@contextlib.contextmanager
+def _exclusive(path: Path):
+    """Hold ``<log>.lock`` while reading the last entry and writing the next. The marker writer and the
+    observation passes are separate processes on one log; without this both can extend the same entry, and a
+    forked chain can never be extended again (found 26 Dec 2026, before any trial)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "a+b") as f:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    _time.sleep(0.02)
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
 class CustodyLog:
     """Append-only writer. Entries are only ever added at the end; nothing here edits or deletes."""
 
@@ -87,27 +119,37 @@ class CustodyLog:
 
     def append(self, *, actor: str, action: str, source: str, source_sha256: str,
                details: dict | None = None, time: datetime | None = None) -> dict:
-        """Append one entry and return it. Refuses to extend a log whose chain does not verify."""
+        """Append one entry and return it. Refuses to extend a log whose chain does not verify.
+
+        Entry times never go backwards. If the clock (or the given ``time``) is earlier than the last entry,
+        as after a time synchronisation, the entry takes the last entry's time and ``details`` keep the
+        time that was stated, so the log stays valid and nothing is hidden."""
         if not actor or not action or not source:
             raise CustodyError("actor, action and source are required (who, what and from where)")
         if not isinstance(source_sha256, str) or not _HEX64.match(source_sha256):
             raise CustodyError("source_sha256 must be a lowercase 64-character SHA-256 hex digest")
-        when = time or datetime.now(timezone.utc)
-        if when.tzinfo is None:
+        if time is not None and time.tzinfo is None:
             raise CustodyError("time must be timezone-aware")
+        with _exclusive(self.path):
+            return self._append(actor, action, source, source_sha256, details, time or datetime.now(timezone.utc))
+
+    def _append(self, actor, action, source, source_sha256, details, when) -> dict:
         check = verify(self.path) if self.path.exists() else VerifyResult(True, 0, GENESIS)
         if not check.ok:
             raise CustodyError(f"refusing to append to a broken log: {check.problems[0]}")
         last = self._last()
+        details = dict(details or {})
+        if last is not None and when < (floor := datetime.fromisoformat(last["time"])):
+            details["stated_time"] = when.astimezone(timezone.utc).isoformat(timespec="microseconds")
+            when = floor
         entry = {
             "seq": 0 if last is None else last["seq"] + 1,
             "time": when.astimezone(timezone.utc).isoformat(timespec="microseconds"),
             "actor": actor, "action": action, "source": source, "source_sha256": source_sha256,
-            "details": dict(details or {}),
+            "details": details,
             "prev_hash": GENESIS if last is None else last["entry_hash"],
         }
         entry["entry_hash"] = entry_hash(entry)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(_canonical(entry).decode("utf-8") + "\n")
             f.flush()

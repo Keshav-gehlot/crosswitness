@@ -37,15 +37,18 @@ bucket). They must be different identities; the session refuses otherwise.
 4. **Run the scenario operation** at the planned time, by hand, as the operator, using the runbook's
    command for the arm.
 5. **Record t0.** `python -m crosswitness.collect t0 S2-A-001.json --execute` finds the operation's
-   record (CloudTrail Event history, or the Activity Log of `azure.target_resource_group`). If it finds
-   more than one, pass `--event-id`.
+   record (CloudTrail Event history, or the Activity Log of `azure.target_resource_group`). Azure's several
+   records of one call are joined by their correlation id, t0 is the first of them, and refused calls are
+   skipped. If it finds more than one call, pass `--event-id` (an event, operation or correlation id).
 6. **Schedule the observation passes.** `python -m crosswitness.collect schedule S2-A-001.json --cron`
    prints one cron line per timing point (UTC). Take the points before the
    operation (`--offset -5min`) **before** you run it: they are timed from the planned t0 and refused once t0 is
    recorded. A pass taken before its timing point, or after the next one is due, is refused, because it would be
    mislabelled; record it as missed.
 7. **Each pass** (`observe --offset +15min --execute`) queries every source as the reader, saves the raw
-   response under `<vault>/<trial>/raw/`, and hashes it into `<vault>/custody.jsonl`.
+   response under `<vault>/<trial>/raw/`, and hashes it into `<vault>/custody.jsonl`. If it says **NOT READ**
+   (expired sign-in, throttling, timeout, a result cut at its cap), run the same pass again before the next one
+   is due. Such a reading is kept but never counts as lost evidence.
 8. **Classify.** `python -m crosswitness.collect classify S2-A-001.json --controls C2-A-001.json`
    writes the P4 state of every marker in every source (`states.jsonl`) and prints the counts.
 9. **Export** all trials and controls of the campaign:
@@ -54,7 +57,7 @@ bucket). They must be different identities; the session refuses otherwise.
    `analysis.json` holds the pre-registered analysis parameters (`budget_per_alert`, `budgets`, `shared_budget`, `shared_window_s`,
    `tedd_threshold`, `copy_cost`, `copy_duration_s`); take them from the frozen
    `EXPERIMENT_PLAN.md`, never invent them. Export refuses a trial whose horizon has not been observed
-   (unless `--allow-partial`) and any vault whose custody log does not verify. It writes the per-session
+   by every source with a reading that worked (unless `--allow-partial`), and any vault whose custody log does not verify. It writes the per-session
    head hashes to a separate anchor file outside the results directory (by default
    `results.custody-anchor.json` beside `results/`).
 10. **Open in the app.** Package the exported directory with
@@ -88,15 +91,17 @@ accepts only `account show`, `monitor activity-log list`, `monitor log-analytics
 
 **Resource markers (snapshots, disks, blobs).** These sources hold resources, not log lines, so the
 baseline creates each one with a marker id. `python -m crosswitness.collect register SESSION` prints the
-next id (`cw-<trial>-100000`, `…-100001`, …, a range that never meets the timed markers); tag the resource
+next id (`cw-<trial>-100000`, `…-100001`, …; timed markers count from 0, data-event markers from 200000 and blob
+markers from 300000, so no id names two things); tag the resource
 `cwmarker=<id>` (EBS snapshots: put the id in the description too), then record it with
 `register SESSION --execute --resource-id <id> --created-at <provider creation time>`.
 
 ## What the states mean
 `surviving`, `deleted`, `not recovered`, `inaccessible`, `not generated` and `not collected` are P4's
 states; `delayed` is a flag on a surviving marker. `uncontrolled` is the collector's own label for an
-absence the control runs cannot attribute to the operation; it is excluded from loss estimates and
-counted in the export report. Survival at the horizon is right-censored (P3).
+absence the control runs cannot attribute to the operation, and `unobserved` its label for a source that was
+not read, or not completely, at the horizon. Both are excluded from loss estimates and counted in the export
+report and in `meta.json`, which also names trials left without any classifiable marker. Survival at the horizon is right-censored (P3).
 
 ## Pilot checks (P6) before the main campaign
 - Does each source carry the marker id? AWS management markers put the id in the PutBucketTagging

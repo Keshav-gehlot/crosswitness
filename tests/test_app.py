@@ -41,7 +41,7 @@ def test_full_flow(tmp_path):
     assert all(x.get("read_on") for x in c.get("/api/scenarios/S1").json()["arms"][0]["sources"])
     assert any(a["arm"] == "D" for a in c.get("/api/scenarios/S7").json()["arms"])
     camp = c.get("/api/campaign").json()
-    assert camp["cells"] == 84
+    assert camp["cells"] == 82
     assert camp["sources"] and "31 May 2026" not in camp["rules"]
     d = c.post("/api/datasets/synthetic", json={"name": "t", "seed": 3, "runs_per_scenario": 2}).json()
     assert d["provenance"] == "synthetic" and d["runs"] > 0
@@ -191,3 +191,56 @@ def test_audit_chain_detects_tampering(tmp_path):
         conn.execute(update(AuditEvent).where(AuditEvent.id == 1).values(actor="someone-else"))
     v = c.get("/api/audit/verify").json()
     assert v == {"ok": False, "entries": 0, "broken_at": 1}
+
+
+def test_session_form_faults(tmp_path):
+    c = make(tmp_path)
+    new = lambda trial, **o: c.post("/api/sessions", json={"trial": trial, "scenario": "S2", "arm": "B", "overrides": o})
+    assert new("S2-B-1", signals=["selector_superset"]).json()["body"]["signals"] == ["selector_superset"]     # was dropped
+    assert new("S2-B-2", nonsense=1).status_code == 422
+    raw = tmp_path / "sessions" / "S2-B-3" / "vault" / "raw.json"
+    raw.parent.mkdir(parents=True)
+    raw.write_text("{}")
+    assert new("S2-B-3", offsets=["bad"]).status_code == 409 and raw.exists()                                  # was deleted
+    assert new("S2-B-4", offsets=["bad"]).status_code == 422 and new("S2-B-4").status_code == 201
+
+
+def test_a_wrong_token_with_an_accent_is_refused_not_an_error(tmp_path):
+    c = TestClient(make(tmp_path, token="secret").app, raise_server_exceptions=False)
+    assert c.get("/api/stats", headers={"Authorization": "Bearer sécret".encode("latin-1")}).status_code == 401
+    assert c.get("/api/stats", headers={"Authorization": "Bearer secret"}).status_code == 200
+
+
+def test_interrupted_and_running_evaluations(tmp_path):
+    from sqlalchemy.orm import Session
+
+    from crosswitness_app.db import Evaluation
+    c = make(tmp_path)
+    d = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}).json()["id"]
+    with Session(c.app.state.engine) as s:
+        s.add(Evaluation(dataset_id=d, status="running"))
+        s.commit()
+    assert c.delete(f"/api/datasets/{d}").status_code == 409          # the worker still needs it
+    c = make(tmp_path)                                                # a restart ends every evaluation it cut off
+    e = c.get("/api/evaluations").json()[0]
+    assert e["status"] == "failed" and "restarted" in e["error"]
+    assert c.delete(f"/api/datasets/{d}").status_code == 200
+
+
+def test_audit_entries_are_chained_one_at_a_time(tmp_path, monkeypatch):
+    """Two requests that both read the last entry before either commits would fork the chain."""
+    import threading
+
+    from crosswitness_app import db
+    c, real = make(tmp_path), db.audit
+
+    def held(*a, **k):
+        assert db._AUDIT_LOCK.locked()
+        return real(*a, **k)
+    monkeypatch.setattr(db, "audit", held)
+    ts = [threading.Thread(target=lambda i=i: c.post("/api/sessions", json={"trial": f"S2-A-{i}", "scenario": "S2", "arm": "A"}))
+          for i in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    v = c.get("/api/audit/verify").json()
+    assert v["ok"] and v["entries"] == 6

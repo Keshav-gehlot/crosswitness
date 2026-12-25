@@ -25,7 +25,7 @@ from crosswitness.collect import record                                         
 from crosswitness.collect.markers import MarkerRecord                               # noqa: E402
 from crosswitness.collect.probes import ProbeResult                                 # noqa: E402
 from crosswitness.collect.session import DEFAULT_OFFSETS, load_session, parse_offset  # noqa: E402
-from crosswitness.normalise import from_azure_activity                              # noqa: E402
+from crosswitness.normalise import azure_operations, from_azure_operation            # noqa: E402
 
 OPS = {"snapshot": "Microsoft.Compute/snapshots/delete", "disk": "Microsoft.Compute/disks/delete"}
 HIT = {"A": ("snapshot",), "B": ("disk",), "C": ("disk", "snapshot"), "D": ("snapshot",)}
@@ -54,11 +54,9 @@ def status(e: dict) -> str:
 
 
 def accepted(events: list[dict]) -> list[dict]:
-    """Records of the first operation that was not refused. Azure writes several records per operation (P5)."""
-    by: dict[str, list[dict]] = {}
-    for e in events:
-        by.setdefault(e.get("operationId") or e.get("correlationId") or e["eventTimestamp"], []).append(e)
-    for recs in by.values():
+    """Records of the first operation that was not refused. Azure writes several records per operation, joined by
+    their correlation id: the final record often has another operationId (P5)."""
+    for recs in azure_operations(events):
         if not any(status(e).lower() == "failed" for e in recs):
             return recs
     return []
@@ -140,6 +138,8 @@ def to_vault(run: Path, vault: Path) -> list[Path]:
     t0s = [ts(x["t0"]) for x in res["rows"] if x.get("t0")]
     if not t0s:
         raise SystemExit("no trial has a t0 yet: run the operations and `kit.py log` first")
+    if vault.exists() and any(vault.iterdir()):
+        raise SystemExit(f"{vault} is not empty: a second pass would record every reading twice. Choose a new folder")
     vault.mkdir(parents=True, exist_ok=True)
     paths, offs = [], [parse_offset(o) for o in DEFAULT_OFFSETS]
     for r, x in zip(plan["rows"], res["rows"]):
@@ -165,9 +165,9 @@ def to_vault(run: Path, vault: Path) -> list[Path]:
             c = made[r["trial"]][k]
             record.save_marker(s, MarkerRecord(r[f"{k}_marker"], "resource", ts(c["timeCreated"]).isoformat(), True, c["id"]), actor="operator")
         if r["kind"] == "trial":
-            raw = accepted(deletes(events, kind0, r[kind0]))[0]
-            ev = from_azure_activity(raw)
-            record.save_t0(s, raw, {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}, actor="reader")
+            recs = accepted(deletes(events, kind0, r[kind0]))
+            ev = from_azure_operation(recs)
+            record.save_t0(s, {"records": recs}, {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}, actor="reader")
         for i, off in enumerate(offs):
             due = t0 + off
             gap = ((offs[i + 1] - off) if i + 1 < len(offs) else timedelta(hours=6)) / 2

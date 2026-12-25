@@ -30,7 +30,6 @@ Safety: this module never calls a cloud API. Every copy names the API it would u
 
 from __future__ import annotations
 
-import itertools
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 

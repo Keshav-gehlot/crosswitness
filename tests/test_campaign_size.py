@@ -20,7 +20,8 @@ def test_every_arm_sized_and_lake_excluded():
     assert ("V8", "A") in names and ("V9", "A") in names and ("V10", "A") in names and ("V11", "A") in names
     assert not any(r["scenario"] in cs.EXCLUDED for r in rows)
     assert all(r["horizon_days"] > 0 for r in rows)
-    assert sum(r["configs"] for r in rows) == 84
+    assert ("S2", "D") not in names and ("S3", "C") not in names          # landing-zone only, deferred
+    assert sum(r["configs"] for r in rows) == 82
 
 
 def test_supplement_table_totals_match(tmp_path):

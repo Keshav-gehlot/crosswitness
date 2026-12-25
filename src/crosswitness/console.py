@@ -26,7 +26,7 @@ from pathlib import Path
 from . import vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
 from .custody import CustodyLog, verify
-from .evaluate import _copies, evaluate, load_results, preserved, run_profile
+from .evaluate import _copies, evaluate, graph_resolver, load_results, preserved, run_profile
 from .synthetic import SYNTHETIC_STAMP
 from .tedd import TEDD
 
@@ -43,7 +43,13 @@ def _short(op: str) -> str:
 def build_data(results, custody_path=None) -> dict:
     meta, g, runs = load_results(results)
     eng, tedd = BaselineEngine(), TEDD(g)
-    alerts = eng.run([r["event"] for r in runs])
+    G = graph_resolver(meta, g, runs)        # as in the evaluation: a run is never scored with its own trial
+    scorers: dict[int, TEDD] = {}
+
+    def score(r):
+        gr = G(r)
+        return scorers.setdefault(id(gr), TEDD(gr)).score(r["event"], r["config"], r["signals"])
+    alerts = eng.run_each([r["event"] for r in runs])
     by_event: dict[int, list] = {}
     for a in alerts:
         if a.rule in ("ANY", "ANY-SUCCESS"):
@@ -57,12 +63,13 @@ def build_data(results, custody_path=None) -> dict:
     if custody_path is None:
         tmp = tempfile.TemporaryDirectory()
         custody_path = Path(tmp.name) / "custody.jsonl"
+        custody_path.touch()               # nothing alerted, nothing copied: an empty log, not a missing one
         log = CustodyLog(custody_path)
         for r in runs:
-            d = tedd.score(r["event"], r["config"], r["signals"])
+            d = score(r)
             if d.score >= tau:
                 start = r["event"].timestamp
-                plan = vepa.greedy(_copies(g, r, start, meta), start, meta["budget_per_alert"])
+                plan = vepa.greedy(_copies(G(r), r, start, meta), start, meta["budget_per_alert"])
                 if plan.copies:
                     vepa.simulate(plan, start, log, actor="cw-reader (simulated)", vault="vault (simulated)")
     ver = verify(custody_path)
@@ -71,12 +78,12 @@ def build_data(results, custody_path=None) -> dict:
     out_runs = []
     for i, r in enumerate(runs):
         ev = r["event"]
-        d = tedd.score(ev, r["config"], r["signals"])
+        d = score(r)
         flagged = d.score >= tau
         rules = sorted({(a.rule, a.time) for a in by_event.get(id(ev), [])}, key=lambda x: (x[1], x[0]))
         pres = {}
         for b in budgets:
-            p = preserved(g, r, ev.timestamp if flagged else None, b, meta)
+            p = preserved(G(r), r, ev.timestamp if flagged else None, b, meta)
             prof = run_profile(r, p)
             pres[str(b)] = {"preserved": sorted(p), "coverage": prof.coverage}
         base_prof = run_profile(r, {})

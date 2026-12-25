@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 
 from . import __version__, services
 from .config import Settings, load_settings
-from .db import (AuditEvent, Base, Dataset, Evaluation, Run, TrialSession, audit, make_engine,
+from .db import (AuditEvent, Base, Dataset, Evaluation, Run, TrialSession, commit_with_audit, make_engine,
                  make_sessionmaker, utcnow, verify_audit)
 from crosswitness.collect.__main__ import _botocore_client, _az
 from crosswitness.collect.session import ReadOnlyClient, check_aws_account, check_azure_subscription, load_session
@@ -54,6 +54,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     Base.metadata.create_all(engine)
     SessionLocal = make_sessionmaker(engine)
     jobs_lock = threading.Lock()
+    with SessionLocal() as s:        # evaluations run in this process: any still open were cut off by a restart
+        for e in s.scalars(select(Evaluation).where(Evaluation.status.in_(("queued", "running")))):
+            e.status, e.error, e.finished_at = "failed", "interrupted: the server restarted; start it again", utcnow()
+        s.commit()
 
     app = FastAPI(title="CROSSWITNESS", version=__version__,
                   description="Measure, detect and preserve control-plane evidence (synthetic or measured results).")
@@ -71,8 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Identify the caller for audit records; data access is protected below."""
         if settings.api_token is None:
             return "local-user"
-        token = (authorization or "").removeprefix("Bearer ").strip()
-        if not secrets.compare_digest(token, settings.api_token):
+        if not _token_ok(authorization, settings.api_token):
             raise HTTPException(401, "missing or wrong API token")
         return "token-user"
 
@@ -82,8 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # data and operations require the configured token.
         if (settings.api_token is not None and request.url.path.startswith("/api/")
                 and request.url.path != "/api/health"):
-            token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-            if not secrets.compare_digest(token, settings.api_token):
+            if not _token_ok(request.headers.get("authorization"), settings.api_token):
                 return JSONResponse({"detail": "missing or wrong API token"}, status_code=401)
         return await call_next(request)
 
@@ -132,9 +134,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                      path=str(results), sha256=services._digest(results), meta=meta, run_count=len(rows))
         s.add(ds); s.flush()
         s.add_all(Run(dataset_id=ds.id, **r) for r in rows)
-        audit(s, who, f"dataset.{how}", f"dataset:{ds.id}", {"name": name, "runs": len(rows),
-                                                              "sha256": ds.sha256, "provenance": ds.provenance})
-        s.commit()
+        commit_with_audit(s, who, f"dataset.{how}", f"dataset:{ds.id}",
+                          {"name": name, "runs": len(rows), "sha256": ds.sha256, "provenance": ds.provenance})
         return ds
 
     @app.get("/api/datasets")
@@ -206,8 +207,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         d = _get(s, Dataset, did)
         root = settings.data_dir.resolve()
         paths = [Path(d.path)] + [Path(e.out_dir) for e in d.evaluations if e.out_dir]
-        audit(s, who, "dataset.delete", f"dataset:{did}", {"name": d.name, "sha256": d.sha256})
-        s.delete(d); s.commit()
+        if any(e.status in ("queued", "running") for e in d.evaluations):
+            raise HTTPException(409, "an evaluation of this dataset is still running; wait for it to finish")
+        name, digest = d.name, d.sha256
+        s.delete(d)
+        commit_with_audit(s, who, "dataset.delete", f"dataset:{did}", {"name": name, "sha256": digest})
         for p in paths:  # only ever remove the app's own folders
             if p.resolve().is_relative_to(root):
                 shutil.rmtree(p, ignore_errors=True)
@@ -233,9 +237,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     log.exception("evaluation %s failed", eid)
                     e.status, e.error = "failed", f"{type(ex).__name__}: {ex}"
                 e.finished_at = utcnow()
-                audit(s, "worker", f"evaluation.{e.status}", f"evaluation:{eid}",
-                      {"seconds": e.seconds, "files": len(e.files or []), "error": e.error})
-                s.commit()
+                commit_with_audit(s, "worker", f"evaluation.{e.status}", f"evaluation:{eid}",
+                                  {"seconds": e.seconds, "files": len(e.files or []), "error": e.error})
             finally:
                 s.close()
 
@@ -244,8 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _get(s, Dataset, did)
         e = Evaluation(dataset_id=did, status="queued")
         s.add(e); s.flush()
-        audit(s, who, "evaluation.start", f"evaluation:{e.id}", {"dataset": did})
-        s.commit()
+        commit_with_audit(s, who, "evaluation.start", f"evaluation:{e.id}", {"dataset": did})
         threading.Thread(target=_work, args=(e.id,), daemon=True).start()
         return _ev_row(e)
 
@@ -281,7 +283,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(409, f"trial {body.trial} exists")
         data = services.new_session_body(body.trial, body.scenario, body.arm, body.overrides)
         folder = settings.data_dir / "sessions" / body.trial
-        folder.mkdir(parents=True, exist_ok=True)
+        try:                       # never reuse a folder: it may hold the raw evidence of an earlier trial
+            folder.mkdir(parents=True)
+        except FileExistsError:
+            raise HTTPException(409, f"a folder for trial {body.trial} already exists; choose another trial id") from None
         data["vault"] = str(folder / "vault")
         path = folder / f"{body.trial}.json"
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -292,8 +297,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise services.AppError(f"session does not validate: {e}") from e
         x = TrialSession(trial=body.trial, scenario=body.scenario, arm=body.arm, path=str(path), body=data)
         s.add(x); s.flush()
-        audit(s, who, "session.create", f"session:{body.trial}", {"scenario": body.scenario, "arm": body.arm})
-        s.commit()
+        commit_with_audit(s, who, "session.create", f"session:{body.trial}", {"scenario": body.scenario, "arm": body.arm})
         return _sess_row(x) | {"body": data}
 
     @app.get("/api/sessions/{sid}")
@@ -333,8 +337,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, str(e)) from e
             log.warning("Cloud connection check failed for session %s (%s)", sid, type(e).__name__)
             raise HTTPException(502, f"Cloud connection check failed ({type(e).__name__}). Check the host login and session settings.") from None
-        audit(s, who, "session.connect", f"session:{x.trial}", {k: v["status"] for k, v in connected.items()})
-        s.commit()
+        commit_with_audit(s, who, "session.connect", f"session:{x.trial}", {k: v["status"] for k, v in connected.items()})
         return {"trial": x.trial, "providers": connected}
 
     # ------------------------------------------------------------ audit
@@ -360,6 +363,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(STATIC / "index.html")
 
     return app
+
+
+def _token_ok(header: str | None, expected: str) -> bool:
+    """Constant-time comparison on bytes: on text it raises for any non-ASCII character."""
+    return secrets.compare_digest((header or "").removeprefix("Bearer ").strip().encode("utf-8", "replace"), expected.encode("utf-8"))
 
 
 def _get(s, model, key):

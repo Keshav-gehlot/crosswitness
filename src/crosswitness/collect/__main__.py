@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..normalise import from_azure_activity, from_cloudtrail
+from ..normalise import azure_operations, from_azure_operation, from_cloudtrail
 from . import record
 from .classify import summarise
 from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
@@ -21,7 +21,8 @@ from .probes import run_probe
 from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_aws_account,
                       check_azure_subscription, format_offset, load_session, parse_offset, schedule)
 
-DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
+# Each marker kind has its own id range, so one id never names two writes. Registered resources use 100000….
+ID_BASE = {"aws_data": 200000, "azure_blob": 300000}
 AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts", "ec2": "ec2", "ebs": "ebs",
                 "kms": "kms", "backup": "backup", "config": "config"}
 
@@ -89,8 +90,13 @@ def cmd_markers(a):
     if not a.execute:
         print("dry run: add --execute to write markers as the operator identity")
         return
-    done = len([m for m in record.load_markers(s) if m.kind != "resource"]) // max(1, len(kinds))
-    if done == 0:
+    done = {(m.id, m.kind) for m in record.load_markers(s) if m.kind != "resource"}
+    if (s.trial_dir / "plan.json").exists():
+        before = datetime.fromisoformat(record.load_plan(s)["planned_t0"])
+        if before != planned:
+            raise CollectError(f"this trial was planned for {before.isoformat()}: resume with that --planned-t0, "
+                               "or the marker numbers would stand for other times")
+    else:
         record.save_plan(s, planned, len(times), actor="operator")
     aws = azure = None
     if s.aws:
@@ -100,13 +106,14 @@ def cmd_markers(a):
         azure = AzureMarkerWriter(s, _az)
     fails = 0
     for n, t in enumerate(times):
-        if n < done:
+        todo = [(k, mid) for k in kinds if ((mid := marker_id(s.trial, n + ID_BASE.get(k, 0))), k) not in done]
+        if not todo:
             continue
         wait = (t - datetime.now(timezone.utc)).total_seconds()
         if wait > 0:
             time.sleep(wait)
-        for k in kinds:
-            rec = write_marker(marker_id(s.trial, n + (DATA_ID_BASE if k == "aws_data" else 0)), k, aws, azure)
+        for k, mid in todo:
+            rec = write_marker(mid, k, aws, azure)
             record.save_marker(s, rec, actor="operator")
             fails = 0 if rec.ok else fails + 1
             print(f"{rec.written_at} {rec.id} {k} {'ok' if rec.ok else 'FAILED ' + rec.detail}", flush=True)
@@ -131,7 +138,7 @@ def find_t0_azure(s, since: datetime):
     out = json.loads(_az(["monitor", "activity-log", "list", "--resource-group", rg, "--start-time",
                           since.isoformat(), "--end-time", datetime.now(timezone.utc).isoformat()]))
     want = s.operation.lower()
-    return [r for r in out if str((r.get("operationName") or {}).get("value", "")).lower() == want]
+    return azure_operations([r for r in out if str((r.get("operationName") or {}).get("value", "")).lower() == want])
 
 
 def cmd_t0(a):
@@ -148,14 +155,18 @@ def cmd_t0(a):
         events = [(r, from_cloudtrail(r)) for r in recs]
     else:
         check_azure_subscription(_az, s.azure["subscription_ids"])
-        recs = find_t0_azure(s, since)
-        events = [(r, from_azure_activity(r)) for r in recs]
+        ops = [(g, from_azure_operation(g)) for g in find_t0_azure(s, since)]
+        events = [({"records": g}, e) for g, e in ops]      # several records with one correlation id
+    if not a.event_id:                                       # a refused attempt is not the operation, unless named
+        events = [(r, e) for r, e in events if e.outcome != "failure"]
+    names = lambda r: {str(x.get(k)) for x in r.get("records", [r]) for k in ("eventID", "eventDataId", "operationId", "correlationId")}
     if a.event_id:
-        events = [(r, e) for r, e in events if a.event_id in (r.get("eventID"), r.get("eventDataId"), r.get("operationId"))]
+        events = [(r, e) for r, e in events if a.event_id in names(r)]
     if len(events) != 1:
         for r, e in events:
-            print(f"  candidate {e.timestamp.isoformat()} {e.operation} {r.get('eventID') or r.get('eventDataId')}")
-        raise CollectError(f"found {len(events)} records of {s.operation}; pass --event-id to choose exactly one")
+            first = r.get("records", [r])[0]
+            print(f"  candidate {e.timestamp.isoformat()} {e.operation} {first.get('eventID') or first.get('correlationId')}")
+        raise CollectError(f"found {len(events)} calls of {s.operation}; pass --event-id to choose exactly one")
     raw, ev = events[0]
     evd = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}
     record.save_t0(s, raw, evd, actor="reader")
@@ -167,7 +178,8 @@ def cmd_schedule(a):
     t0 = record.load_t0(s)
     for off, when in schedule(s, t0):
         line = f"{when:%Y-%m-%dT%H:%M:%SZ}  {off}"
-        if a.cron:
+        if a.cron:      # cron starts at the full minute: round up, or the pass would come early and be refused
+            when = (when + timedelta(seconds=59, microseconds=999999)).replace(second=0, microsecond=0)
             line = (f"{when.minute} {when.hour} {when.day} {when.month} *  cd {Path.cwd()} && "
                     f"python -m crosswitness.collect observe {s.path} --offset {off} --execute")
         print(line)
@@ -208,6 +220,7 @@ def cmd_observe(a):
     clients = reader_clients(s) if s.aws else None
     if s.azure:
         check_azure_subscription(_az, s.azure["subscription_ids"])
+    failed = []
     for src in s.sources:
         params = dict(src.params)
         if src.probe == "azure_activity_log" and "resource_group" not in params:
@@ -216,7 +229,12 @@ def cmd_observe(a):
         res = run_probe(src2, s.trial, start, now, aws_clients=clients, az=_az)
         obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now)
         print(f"{src.name} {a.offset}: {len(obs['found'])} markers" + (" INACCESSIBLE" if res.inaccessible else "")
-              + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
+              + (" NOT READ" if res.failed else "") + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
+        if res.failed:
+            failed.append(src.name)
+    if failed:
+        raise CollectError(f"{', '.join(failed)} could not be read at {a.offset}: run this pass again before the next timing "
+                           "point. A failed reading never counts as lost evidence")
 
 
 def cmd_classify(a):

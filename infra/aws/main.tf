@@ -62,7 +62,7 @@ data "aws_iam_policy_document" "trail_key" {
   }
   statement {
     sid       = "CloudTrailEncrypt"
-    actions   = ["kms:GenerateDataKey*", "kms:DescribeKey"]
+    actions   = ["kms:GenerateDataKey*"]
     resources = ["*"]
     principals {
       type        = "Service"
@@ -71,6 +71,21 @@ data "aws_iam_policy_document" "trail_key" {
     condition {
       test     = "StringLike"
       variable = "kms:EncryptionContext:aws:cloudtrail:arn"
+      values   = ["arn:${data.aws_partition.current.partition}:cloudtrail:*:${local.account}:trail/*"]
+    }
+  }
+  statement {
+    # On its own: DescribeKey carries no encryption context, so the condition above would refuse it.
+    sid       = "CloudTrailDescribeKey"
+    actions   = ["kms:DescribeKey"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:SourceArn"
       values   = ["arn:${data.aws_partition.current.partition}:cloudtrail:*:${local.account}:trail/*"]
     }
   }
@@ -395,7 +410,7 @@ data "aws_iam_policy_document" "reader_decrypt" {
     condition {
       test     = "StringLike"
       variable = "kms:ViaService"
-      values   = ["ebs.*.amazonaws.com"]
+      values   = ["ec2.*.amazonaws.com", "ebs.*.amazonaws.com"] # AWS documents ec2.* for EBS
     }
   }
 }

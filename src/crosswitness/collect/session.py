@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..catalogue import load as load_catalogue
+from ..catalogue import load as load_catalogue, provider_of
 from ..vepa import is_read_only
 
 
@@ -41,6 +41,7 @@ TEMPLATE = {
     "vault": "vault",
     "offsets": list(DEFAULT_OFFSETS),
     "horizon": "+24h",
+    "signals": [],
     "aws": {
         "account_ids": ["000000000000"],
         "region": "us-east-1",
@@ -150,6 +151,9 @@ def load_session(path) -> Session:
         raise CollectError(f"scenario {d['scenario']!r} is not in the catalogue")
     if d["operation"] not in cat[d["scenario"]].operations:
         raise CollectError(f"{d['operation']} is not an operation of {d['scenario']}")
+    provider = provider_of(d["operation"])
+    if not d.get(provider):
+        raise CollectError(f"{d['operation']} is an {provider} operation: the session needs its '{provider}' block")
     offsets = tuple(sorted({parse_offset(o) for o in d.get("offsets", DEFAULT_OFFSETS)}))
     horizon = parse_offset(d.get("horizon", format_offset(offsets[-1])))
     if horizon != offsets[-1]:
@@ -269,6 +273,13 @@ def _az_cli_python(az_path: str | None) -> Path | None:
 
 def az_runner(args: list[str], *, allow_write: bool = False, timeout: int = 300) -> str:
     """Run the Azure CLI with JSON output. Only listed read commands, or listed marker writes when allowed."""
+    try:
+        return _az_run(args, allow_write=allow_write, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise CollectError(f"az {' '.join(args[:3])} gave no answer within {timeout} s") from None
+
+
+def _az_run(args: list[str], *, allow_write: bool, timeout: int) -> str:
     words = tuple(a for a in args if not a.startswith("-"))
     ok = [c for c in AZ_READ_COMMANDS if words[:len(c)] == c]
     if not ok and allow_write:

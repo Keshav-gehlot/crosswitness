@@ -24,7 +24,9 @@ def iso(s):
 
 def event(kind, name, s, status="Accepted", op="op1"):
     return {"operationName": {"value": f"Microsoft.Compute/{kind}s/delete"}, "resourceId": f"{RID}/{kind}s/{name}",
-            "eventTimestamp": iso(s), "status": {"value": status}, "operationId": op, "caller": "x@example.com"}
+            "eventTimestamp": iso(s), "status": {"value": status}, "correlationId": op,
+            "operationId": f"{op}-{'end' if status in ('Succeeded', 'Failed') else 'begin'}",      # as Azure writes them
+            "caller": "x@example.com"}
 
 
 def build(tmp_path, *, gone_after=40, drop=(), events=None):
@@ -77,6 +79,13 @@ def test_a_refused_delete_does_not_set_t0(tmp_path):
            event("snapshot", n, 0, "Accepted", "second")]
     t = an.analyse(build(tmp_path, events=evs))["rows"][0]
     assert t["t0"] == T0.isoformat() and t["refused_deletes"] == 1
+
+
+def test_vault_is_never_filled_twice(tmp_path):
+    run = build(tmp_path)
+    an.to_vault(run, tmp_path / "vault")
+    with pytest.raises(SystemExit, match="not empty"):
+        an.to_vault(run, tmp_path / "vault")
 
 
 def test_missing_delete_record_and_deleted_control_are_reported(tmp_path):

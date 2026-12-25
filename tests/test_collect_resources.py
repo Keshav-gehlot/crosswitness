@@ -269,7 +269,7 @@ def _azure_session(tmp_path, **azure_over):
     from crosswitness.collect.session import TEMPLATE, load_session
     d = copy.deepcopy(TEMPLATE)
     d["vault"] = str(tmp_path / "vault")
-    d["aws"] = None
+    d.update(scenario="S3", operation="Microsoft.Insights/diagnosticSettings/delete", aws=None)
     d["sources"] = [{"name": "azure.workspace", "probe": "azure_log_analytics", "params": {"workspace_id": "w", "table": "StorageBlobLogs"}}]
     d["azure"] = {"subscription_ids": [SUB], "marker_resource_id": f"/subscriptions/{SUB}/resourceGroups/cw-msobb-rg",
                   **azure_over}

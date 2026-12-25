@@ -119,10 +119,9 @@ class EvidenceGraph:
                 raise GraphError(f"{a.operation} is not a catalogue operation")
 
     def witnesses(self, source: str) -> tuple[str, ...]:
-        """Sources that record the same activity as ``source`` (witness arcs read both ways)."""
-        out = {w.witness for w in self.witness_arcs if w.source == source} | \
-              {w.source for w in self.witness_arcs if w.witness == source}
-        return tuple(sorted(out))
+        """Sources shown to hold everything ``source`` holds. An arc is one-way: the controls show that the witness
+        recorded every marker of the source, not the reverse; when both hold, the graph has both arcs."""
+        return tuple(sorted({w.witness for w in self.witness_arcs if w.source == source}))
 
     def arcs_for(self, operation: str, config: str) -> list[LossArc]:
         key = operation_key(provider_of(operation), operation)
@@ -166,7 +165,8 @@ def from_trials(trials, *, provenance: str, witness_arcs=(), note: str = "") -> 
     arcs = []
     for (_, config, source), ts in sorted(groups.items()):
         lost = [t for t in ts if t.lost]
-        windows = [t.recovery_window_s or 0.0 for t in lost]
+        # last retrieved before t0 and gone at the first pass after it: no time was left, not a negative time
+        windows = [max(0.0, t.recovery_window_s or 0.0) for t in lost]
         censored = sum(1 for t in ts if t.window_low_s is not None and t.window_high_s is None)
         ivs = [(float(t.window_low_s), math.inf if t.window_high_s is None else float(t.window_high_s))
                for t in ts if t.window_low_s is not None and (t.window_high_s is None or t.window_high_s > t.window_low_s)]

@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import replace
 from datetime import datetime
 
 from crosswitness.schema import CloudEvent, SchemaError
@@ -92,6 +93,36 @@ def from_cloudtrail(rec: dict) -> CloudEvent:
             **_request_flags(rec.get("requestParameters")),
         },
     )
+
+
+def azure_operations(records: list[dict]) -> list[list[dict]]:
+    """Activity Log records grouped into operations, each oldest first, in order of their first record.
+
+    One call leaves several records (Started, Accepted, Succeeded or Failed). They share ``correlationId``,
+    not ``operationId``: in our own subscription the final record of all 17 asynchronous Compute operations
+    read on 26 Dec 2026 had another ``operationId`` than the first two. The resource and the operation name are
+    part of the key, because one deployment's correlation id covers many operations."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in records:
+        k = (str(r.get("correlationId") or r.get("operationId") or r.get("eventDataId") or id(r)).lower(),
+             str(_value(r.get("operationName")) or "").lower(), str(r.get("resourceId") or "").lower())
+        groups.setdefault(k, []).append(r)
+    when = lambda r: _time(r.get("eventTimestamp") or r.get("time"))
+    return sorted((sorted(g, key=when) for g in groups.values()), key=lambda g: when(g[0]))
+
+
+def from_azure_operation(records: list[dict]) -> CloudEvent:
+    """One CloudEvent for all Activity Log records of one operation: the first record's time (t0, PROTOCOL P5),
+    the final outcome, and every status seen (``attributes["statuses"]``), because the pinned Azure rules test
+    different ones. Keeping only the first record would leave the outcome unknown, and no rule could fire."""
+    if not records:
+        raise SchemaError("an operation needs at least one record")
+    evs = sorted((from_azure_activity(r) for r in records), key=lambda e: e.timestamp)
+    seen = list(dict.fromkeys(str(e.attributes["status"]) for e in evs if e.attributes.get("status")))
+    outcomes = {e.outcome for e in evs}
+    outcome = "failure" if "failure" in outcomes else "success" if "success" in outcomes else "unknown"
+    return replace(evs[0], outcome=outcome,
+                   attributes={**evs[-1].attributes, **evs[0].attributes, "status": seen[-1] if seen else "", "statuses": seen})
 
 
 def _value(v):

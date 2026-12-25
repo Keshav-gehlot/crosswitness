@@ -28,7 +28,7 @@ from ..custody import CustodyLog, sha256_bytes, verify
 from ..graph import Trial, WitnessArc, dump, from_trials
 from ..synthetic import SYNTHETIC_STAMP
 from ..tedd import load_rules
-from .classify import MarkerState, classify
+from .classify import NOT_P4, MarkerState, classify
 from .markers import MarkerRecord
 from .session import CollectError, Session, format_offset
 
@@ -104,7 +104,8 @@ def save_observation(session: Session, source: str, offset, result, *, actor: st
            details={"offset": off, "calls": result.calls})
     obs = {"source": source, "offset": off, "offset_s": offset.total_seconds(),
            "observed_at": (observed_at or datetime.now(timezone.utc)).isoformat(),
-           "found": sorted(result.found), "inaccessible": result.inaccessible, "notes": result.notes,
+           "found": sorted(result.found), "inaccessible": result.inaccessible, "failed": bool(result.failed),
+           "notes": result.notes,
            "raw_sha256": sha256_bytes(raw), "mode": mode,
            "api_calls": len(result.calls), "calls": list(result.calls),
            "bytes_transferred": int(result.bytes_transferred or len(raw)), "storage_bytes": len(raw)}
@@ -125,7 +126,8 @@ def controls_for(session: Session, others) -> list[dict]:
     out = []
     for c in others:
         if c.kind == "control" and (c.scenario, c.arm, c.config) == (session.scenario, session.arm, session.config):
-            out.append({"trial": c.trial, "observations": load_observations(c)})
+            out.append({"trial": c.trial, "observations": load_observations(c),
+                        "kinds": {m.id: m.kind for m in load_markers(c)}})
     return out
 
 
@@ -220,20 +222,21 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         if not check.ok:
             raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
         custody_heads[s.trial] = check.head
-    report = {"sessions": [], "excluded_uncontrolled": 0}
+    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "trials_without_markers": []}
     for s in sessions:
         obs = load_observations(s)
         s_rq3 = _session_rq3(s, obs)
         rq3_totals["trials" if s.kind == "trial" else "controls"] += 1
         for k in ("marker_api_calls", "t0_api_calls", "probe_api_calls", "api_calls", "bytes_transferred", "storage_bytes"):
             rq3_totals[k] += s_rq3[k]
+        modes |= {o["mode"] for o in obs}          # controls too: they decide whether an absence counts
         if s.kind != "trial":
             continue
-        modes |= {o["mode"] for o in obs}
-        last = max((o["offset_s"] for o in obs), default=None)
-        if last is None or last < s.horizon.total_seconds():
-            if not allow_partial:
-                raise CollectError(f"{s.trial}: horizon {format_offset(s.horizon)} not observed yet")
+        at_end = {o["source"] for o in obs if o["offset_s"] >= s.horizon.total_seconds() and not o.get("failed")}
+        unread = [x.name for x in s.sources if x.name not in at_end]
+        if unread and not allow_partial:
+            raise CollectError(f"{s.trial}: horizon {format_offset(s.horizon)} not observed yet for {', '.join(unread)} "
+                               "(no reading, or it failed): run that pass again")
         states = classify_session(s, sessions)
         observed_on = max((o["observed_at"] for o in obs), default=None)
         states_rows.extend({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm,
@@ -243,8 +246,8 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         measured_on = max((o["observed_at"][:10] for o in obs), default="")
         by_source = {}
         for st in states:
-            if st.state == "uncontrolled":
-                report["excluded_uncontrolled"] += 1
+            if st.state in NOT_P4:
+                report["excluded_" + st.state] += 1
                 continue
             if st.state == "not generated":
                 continue
@@ -255,7 +258,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
             t_lo, t_hi = _trial_interval(sts, lost)
             tr = Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on, t_lo, t_hi)
             trials.append(tr)
-            trial_rows.append({"trial_id": s.trial, **asdict(tr)})
+            trial_rows.append({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm, **asdict(tr)})
         groups = {x.name: x.independence_group for x in s.sources}
         survivors = {}
         for st in states:
@@ -263,7 +266,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
                 survivors.setdefault(st.marker, []).append(st.source)
         markers = []
         for st in states:
-            if st.state in ("uncontrolled", "not generated"):
+            if st.state in (*NOT_P4, "not generated"):
                 continue
             wit = next((w for w in survivors.get(st.marker, []) if groups[w] != groups[st.source]), None)
             markers.append({"id": f"{st.marker}@{st.source}", "source": st.source, "lost": st.lost,
@@ -271,6 +274,9 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
                             "witness": wit, "witness_survives": wit is not None,
                             "integrity_verified": None, "complete": not st.lost,
                             "independence_group": groups[st.source]})
+        if not markers:                    # nothing to preserve or lose: no coverage exists for it, so it is named, not scored
+            report["trials_without_markers"].append(s.trial)
+            continue
         label = "attack" if cat[s.scenario].kind == "attack" else "benign"
         runs.append({"scenario": s.scenario, "trial_id": s.trial, "label": label, "config": s.config, "signals": sig,
                      "event": load_event(s), "markers": markers, "rq3": s_rq3})
@@ -294,6 +300,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     rq3_totals["storage_bytes"] += custody_bytes
     meta = {"provenance": provenance, "note": note, "custody_heads": custody_heads,
             "rq3_collection": rq3_totals,
+            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "trials_without_markers")},
             **{k: analysis[k] for k in need}}
     if "cost_weights" in analysis:
         meta["cost_weights"] = analysis["cost_weights"]
