@@ -175,15 +175,30 @@ def cmd_schedule(a):
         print("# cron runs in the host's local time zone; set CRON_TZ=UTC or convert. One line per timing point.")
 
 
+def _reference_time(s, off) -> datetime:
+    """t0 for a timing point. A point before the operation is taken before the operation, when no record of it
+    exists, so it is timed from the planned t0. Once t0 is recorded that point can no longer be taken: a pass made
+    after a deletion but labelled -5min would show the evidence as never having existed."""
+    if off < timedelta(0) and s.kind == "trial":
+        if (s.trial_dir / "t0.json").exists():
+            raise CollectError(f"{format_offset(off)} must be observed before the operation; t0 is already recorded")
+        return datetime.fromisoformat(record.load_plan(s)["planned_t0"])
+    return record.load_t0(s)
+
+
 def cmd_observe(a):
     s = load_session(a.session)
     off = parse_offset(a.offset)
     if off not in s.offsets:
         raise CollectError(f"{a.offset} is not one of the session's timing points (P3)")
-    t0 = record.load_t0(s)
-    due, now = t0 + off, datetime.now(timezone.utc)
+    t0, now = _reference_time(s, off), datetime.now(timezone.utc)
+    due = t0 + off
     if now < due and not a.force:
         raise CollectError(f"timing point {a.offset} is due at {due:%Y-%m-%d %H:%M:%S} UTC; observing early mislabels it")
+    later = [t0 + o for o in s.offsets if o > off]
+    if later and now >= later[0] and not a.force:
+        raise CollectError(f"timing point {a.offset} was due at {due:%Y-%m-%d %H:%M:%S} UTC and the next one has passed; "
+                           "observing now mislabels it (record it as missed)")
     plan = record.load_plan(s)
     start = datetime.fromisoformat(plan["planned_t0"]) - timedelta(seconds=s.markers["before_s"] + 300)
     if not a.execute:
@@ -268,7 +283,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("export"); p.add_argument("results_dir"); p.add_argument("sessions", nargs="+")
     p.add_argument("--analysis", required=True); p.add_argument("--allow-partial", action="store_true"); p.set_defaults(fn=cmd_export)
     p = sub.add_parser("bundle"); p.add_argument("results_dir"); p.add_argument("--output"); p.set_defaults(fn=cmd_bundle)
-    a = ap.parse_args(argv)
+    words = list(sys.argv[1:] if argv is None else argv)
+    for i, w in enumerate(words[:-1]):          # argparse reads "--offset -5min" as two options
+        if w == "--offset":
+            words[i:i + 2] = [f"--offset={words[i + 1]}"]
+            break
+    a = ap.parse_args(words)
     try:
         a.fn(a)
     except CollectError as e:

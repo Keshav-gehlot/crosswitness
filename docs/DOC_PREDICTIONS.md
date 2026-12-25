@@ -1,6 +1,6 @@
 # Documentation predictions for RQ0 (queue task 68)
 
-**Frozen 14 Dec 2026, before the pilot.** Generated from `src/crosswitness/data/doc_predictions.json` (the JSON is authoritative; `tests/test_doc_predictions.py` checks that this file agrees with it). For every attack scenario and arm: what the provider's documentation predicts is lost, the window for a read-only defender and for an owner who may write, and the documented survivors.
+**Fixed 14 Dec 2026, before the pilot; rows V8–V11 added 16 Dec 2026, also before any trial.** Generated from `src/crosswitness/data/doc_predictions.json` (the JSON is authoritative; `tests/test_doc_predictions.py` checks that this file agrees with it). For every attack scenario and arm: what the provider's documentation predicts is lost, the window for a read-only defender and for an owner who may write, and the documented survivors.
 
 Classes: **(a)** fully documented · **(b)** documented vaguely ('typically', 'might', no completion time) or only by implication · **(c)** not documented. RQ0 reports, per cell, whether the measurement agrees with this table; cells in class (c), and any cell where measurement and prediction disagree, are where RQ0 adds what documentation does not say.
 

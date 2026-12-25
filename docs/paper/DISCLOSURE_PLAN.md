@@ -44,4 +44,4 @@ dates, and the paper describes each one only after its embargo ends.
 ## Log
 | Date | Finding | Vendor | Report id | Status |
 |---|---|---|---|---|
-| — | none yet (no measurement has run) | | | |
+| — | none yet (no scenario trial has run) | | | |

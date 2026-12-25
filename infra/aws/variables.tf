@@ -28,6 +28,12 @@ variable "defender_principal_arn" {
   type        = string
 }
 
+variable "multi_region_trail" {
+  description = "Trail covers every Region. Set false in an account made with \"Sign up for AWS (new)\", which supports no multi-Region features (AWS Account Management guide, read 22 Dec 2026). Record the value as part of configuration kappa."
+  type        = bool
+  default     = true
+}
+
 variable "log_retention_days" {
   description = "Baseline retention for the trail bucket and the log group (S4 shortens it in its runs)."
   type        = number

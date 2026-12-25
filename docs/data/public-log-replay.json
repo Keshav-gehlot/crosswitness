@@ -1,0 +1,466 @@
+{
+ "_note": "Exploratory replay of the pinned rules on public CloudTrail records; see public-control-plane-logs.md. No evidence outcome was recorded in these logs.",
+ "records": 23929,
+ "per_dataset": {
+  "invictus": 2900,
+  "stratus": 311,
+  "splunk": 20718
+ },
+ "events": [
+  {
+   "dataset": "splunk",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2022-07-13T19:02:13+00:00",
+   "raw_ref": "sha256:a3a2890be20df1e1f7b629dbde331c74bc0d9ef9c24f54242be610235feb3ad4",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2022-07-13T19:03:51+00:00",
+   "raw_ref": "sha256:508af02fbe1d5ef9e00bb313813ce440b524a44452eb981954826c269e9bf4c5",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2022-07-19T08:42:34+00:00",
+   "raw_ref": "sha256:4c26e68c1c23610bd1cf97068c90aa4142f50e56bfb2fa8cc629be80e9dd924c",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "failure",
+   "time": "2023-07-10T11:59:02+00:00",
+   "raw_ref": "sha256:0b492a4f61522a643c0dfe512c42adbcfaf1b890a5a58c636557c91972eddb54",
+   "rules": [
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:04+00:00",
+   "raw_ref": "sha256:d5940fd9baac3a8c3dda702fad7c3fec1208d4f5a42452153962715b1bf92d29",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:04+00:00",
+   "raw_ref": "sha256:ee6c67a8ed8b390f153f71aff438fd4626368db1815d1c19d8da12fc33b3a96a",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "stratus",
+   "operation": "cloudtrail.amazonaws.com:DeleteTrail",
+   "outcome": "success",
+   "time": "2024-07-31T12:46:41+00:00",
+   "raw_ref": "sha256:7c212a08857aa1f156e77afd89f2a0a90cedc043e92e56bd19bbb032fc1f5ec6",
+   "rules": [
+    "ELA-02",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:PutEventSelectors",
+   "outcome": "success",
+   "time": "2023-07-10T12:00:08+00:00",
+   "raw_ref": "sha256:a201994f79964c8af42bca8d1a576950a718629be2911d4d56ee90d8309ff960",
+   "rules": [
+    "ELA-04"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:PutEventSelectors",
+   "outcome": "success",
+   "time": "2023-07-10T12:07:49+00:00",
+   "raw_ref": "sha256:f21907205df84d0c6b32143ce83c204fbb8aead16656192b0e1b9a2e1489dd7e",
+   "rules": []
+  },
+  {
+   "dataset": "stratus",
+   "operation": "cloudtrail.amazonaws.com:PutEventSelectors",
+   "outcome": "success",
+   "time": "2024-07-31T12:50:02+00:00",
+   "raw_ref": "sha256:4e6b3b32cf8c1f24132327951c77f70db143589a9b301b6c3c37133084980c58",
+   "rules": [
+    "ELA-04"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "cloudtrail.amazonaws.com:StopLogging",
+   "outcome": "success",
+   "time": "2022-06-30T21:26:49+00:00",
+   "raw_ref": "sha256:22ab3dcfbc68c0292044eb400e7d4817b5d42fb4beba85f5399ce6fb14b7f31a",
+   "rules": [
+    "ELA-01",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:StopLogging",
+   "outcome": "failure",
+   "time": "2023-07-10T12:00:42+00:00",
+   "raw_ref": "sha256:958df9a8c7e79eff125a58d0b53a9deac9d5c8de4ee9543c6cf1bd619d8b3474",
+   "rules": [
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:StopLogging",
+   "outcome": "failure",
+   "time": "2023-07-10T12:01:23+00:00",
+   "raw_ref": "sha256:ce62e0edfd66963c38f79bb35a87d11c34eb42835caaa3e7f046ad15f9a07a30",
+   "rules": [
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "cloudtrail.amazonaws.com:StopLogging",
+   "outcome": "failure",
+   "time": "2023-07-10T12:01:27+00:00",
+   "raw_ref": "sha256:ae7608de835f6717725f8f2d467b876f0326f3623ec518dc9344fbf144dfa422",
+   "rules": [
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "stratus",
+   "operation": "cloudtrail.amazonaws.com:StopLogging",
+   "outcome": "success",
+   "time": "2024-07-31T13:06:24+00:00",
+   "raw_ref": "sha256:0928774a4b3ff9f9cf1c14b8b661388bc3998ba019c8385bf77d64885082c950",
+   "rules": [
+    "ELA-01",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "cloudtrail.amazonaws.com:UpdateTrail",
+   "outcome": "success",
+   "time": "2022-07-19T08:42:26+00:00",
+   "raw_ref": "sha256:5598ed565a94fd3c03fd755aa0b3e31b37f1220e9550e37c0814936d4a6ebc9a",
+   "rules": [
+    "ELA-03",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "ec2.amazonaws.com:DeleteSnapshot",
+   "outcome": "success",
+   "time": "2023-07-10T12:12:03+00:00",
+   "raw_ref": "sha256:f471fc939711e04d136beff6ed2caa02992d6c377526762cac5720deb11d5006",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "ec2.amazonaws.com:DeleteSnapshot",
+   "outcome": "success",
+   "time": "2023-07-10T12:28:33+00:00",
+   "raw_ref": "sha256:b0be3ca47430831814b9bb95ac958a8de0ddf59762996abdb5e32b2ab17061e5",
+   "rules": []
+  },
+  {
+   "dataset": "stratus",
+   "operation": "ec2.amazonaws.com:StopInstances",
+   "outcome": "success",
+   "time": "2024-08-01T12:03:30+00:00",
+   "raw_ref": "sha256:cef13c38b58677fe05862a738df36dcfe1158b0953aff57aa2a277d0407faf91",
+   "rules": []
+  },
+  {
+   "dataset": "splunk",
+   "operation": "ec2.amazonaws.com:StopInstances",
+   "outcome": "success",
+   "time": "2026-09-30T15:45:15+00:00",
+   "raw_ref": "sha256:0802d4445a9dbf19dbd8b04426029bcd5c62767316c5d03c6064301e926ab44d",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "ec2.amazonaws.com:TerminateInstances",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:05+00:00",
+   "raw_ref": "sha256:2799e9ffd42aa007a3d7af2d293082a1db7219398101b00cd421d8a52deaada1",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "ec2.amazonaws.com:TerminateInstances",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:06+00:00",
+   "raw_ref": "sha256:4eac466913cbb4f2d20725e92144451bd5c9b799d1b21f703407925171f30310",
+   "rules": []
+  },
+  {
+   "dataset": "splunk",
+   "operation": "kms.amazonaws.com:DisableKey",
+   "outcome": "success",
+   "time": "2021-01-11T11:18:17+00:00",
+   "raw_ref": "sha256:4c69fe3a4a726583f3e488ad00f4c32d894a4f66dead679b2f8989fae8490b0a",
+   "rules": [
+    "ELA-06"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "kms.amazonaws.com:PutKeyPolicy",
+   "outcome": "success",
+   "time": "2021-01-11T10:21:54+00:00",
+   "raw_ref": "sha256:7701ab13638d5a6b6698570cf08b500d4adf41f6cf09c64ccc712f665a5a607a",
+   "rules": [
+    "ELA-07"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "kms.amazonaws.com:PutKeyPolicy",
+   "outcome": "success",
+   "time": "2021-01-11T10:22:02+00:00",
+   "raw_ref": "sha256:2648cad344f2545229833201c60069fbad2626a2661845f1bef2fa1855708370",
+   "rules": [
+    "ELA-07"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "kms.amazonaws.com:PutKeyPolicy",
+   "outcome": "success",
+   "time": "2021-01-11T11:04:39+00:00",
+   "raw_ref": "sha256:6b10b4db83fc40d5e348d3940b16dc98ccbfc6996d237042bbaad2bf669c6d75",
+   "rules": [
+    "ELA-07"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "kms.amazonaws.com:ScheduleKeyDeletion",
+   "outcome": "success",
+   "time": "2021-01-11T11:18:59+00:00",
+   "raw_ref": "sha256:da58d11776490e05cdb577c1c29281ba9c130b1a07cab566c846e3b54abc76fb",
+   "rules": [
+    "ELA-06"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "logs.amazonaws.com:DeleteLogGroup",
+   "outcome": "success",
+   "time": "2022-07-19T08:58:48+00:00",
+   "raw_ref": "sha256:43525ef8b0a6d05d1cc8aa7b6ca51408df39de6af59521c1aef88b53351e2423",
+   "rules": [
+    "ELA-05",
+    "SEN-01"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "logs.amazonaws.com:DeleteLogGroup",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:00+00:00",
+   "raw_ref": "sha256:980d5b96c12f963c7c928b3a5d77b4f16c9bea4ada98035734d543f5a6774608",
+   "rules": [
+    "SEN-01"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2022-07-19T08:42:58+00:00",
+   "raw_ref": "sha256:6dea0557812ae0455eec4f24274f517170545701b3d8b62f9ff2cccf7f99821d",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "failure",
+   "time": "2023-07-10T12:08:05+00:00",
+   "raw_ref": "sha256:57d0daba41d4d4638d9f4d6579c7868071fc261c3fbeebd0a5d3f8590d74a831",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "failure",
+   "time": "2023-07-10T12:08:05+00:00",
+   "raw_ref": "sha256:bdd4766ef693d5fcba3e5e852de404ef129efba4217c8f141b2301a053e4d089",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:06+00:00",
+   "raw_ref": "sha256:169e4d7bcffc3e3dc16632dfac77f2c0d1ec56e8de7bd396e62af40f0612169f",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "failure",
+   "time": "2023-07-10T12:08:09+00:00",
+   "raw_ref": "sha256:d3362eaedc8c94b205e992c2eae04465d7e97badb81f2b534b4503dcb7cfed47",
+   "rules": []
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2023-07-10T12:08:10+00:00",
+   "raw_ref": "sha256:f2e6871939ca5db403cda5fa88b2489be2560d7268a9bfe34801ebef5951b4cf",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2023-07-10T12:28:37+00:00",
+   "raw_ref": "sha256:38e3c2e4b95f7235f5a63142e3f55408323475ceb4feecbf97a4e965b0332397",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2023-07-10T12:28:38+00:00",
+   "raw_ref": "sha256:bc55de8caf9edc04b657fc6214a38361037f593902ba9b443b104cd2d310dc41",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:DeleteBucket",
+   "outcome": "success",
+   "time": "2023-07-10T12:28:40+00:00",
+   "raw_ref": "sha256:418794edd2b3105aa0b5197d8420ca8a30fe23a521489a7ec5055cf9800733f1",
+   "rules": [
+    "SIG-02"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2022-07-13T21:58:14+00:00",
+   "raw_ref": "sha256:d1269348ad667565d581fb808c2742b579eaa978e95c50ed72394f2c9ba24df1",
+   "rules": [
+    "ELA-08"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2022-07-13T21:58:27+00:00",
+   "raw_ref": "sha256:5e13c409f1220176eaca0e56ec4183f91b52abd8dcec86052020191367c12897",
+   "rules": [
+    "ELA-08"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2022-07-18T16:23:42+00:00",
+   "raw_ref": "sha256:1f0899b69ee80fb688cf4b75b26dc312016df0e990c81b856537fc490d96596c",
+   "rules": [
+    "ELA-08"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2022-07-19T13:34:51+00:00",
+   "raw_ref": "sha256:e987bc208fe0f7a808105694991da7e16304b01e264c59c71a41a0485fc5dc6f",
+   "rules": [
+    "ELA-08"
+   ]
+  },
+  {
+   "dataset": "splunk",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2022-07-20T10:52:35+00:00",
+   "raw_ref": "sha256:ae0a896134b48161c05c4c0d4ad2fbb8a61603cd06f38aab610f5b2c29d94929",
+   "rules": [
+    "ELA-08"
+   ]
+  },
+  {
+   "dataset": "invictus",
+   "operation": "s3.amazonaws.com:PutBucketLifecycle",
+   "outcome": "success",
+   "time": "2023-07-10T12:00:35+00:00",
+   "raw_ref": "sha256:e22606e455af5686cfdce18a3259612d6ee895f8602a5f77b1225b215ad73350",
+   "rules": [
+    "ELA-08"
+   ]
+  }
+ ],
+ "timing": {
+  "records_parsed": 38281,
+  "normalise_us": 24.6,
+  "rules_us": 4.0,
+  "machine": "x86_64",
+  "python": "3.13.18"
+ }
+}

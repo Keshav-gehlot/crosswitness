@@ -413,3 +413,29 @@ def test_cli_observe_refuses_an_early_timing_point(tmp_path, capsys):
     assert cli(["observe", str(p), "--offset", "+1h"]) == 2
     assert "mislabels" in capsys.readouterr().err
     assert cli(["schedule", str(p)]) == 0
+
+
+def test_the_point_before_the_operation_is_taken_before_it(tmp_path, capsys):
+    """S7 fault found in the 26 Dec 2026 rehearsal: -5min needed t0, so it could only be taken after the deletion."""
+    p = _fill(tmp_path, "T6.json", "trial", lambda off: {0}, {0})
+    s = load_session(p)
+    plan_file, t0_file = s.trial_dir / "plan.json", s.trial_dir / "t0.json"
+    now = datetime.now(timezone.utc)
+    t0d = t0_file.read_text(); t0_file.unlink()
+    plan = json.loads(plan_file.read_text()); plan["planned_t0"] = (now + timedelta(minutes=4)).isoformat()
+    plan_file.write_text(json.dumps(plan))
+    assert cli(["observe", str(p), "--offset", "-5min"]) == 0          # before the operation, timed from the plan
+    t0_file.write_text(t0d)
+    assert cli(["observe", str(p), "--offset", "-5min"]) == 2          # planted fault: after it, refused
+    assert "before the operation" in capsys.readouterr().err
+
+
+def test_a_missed_timing_point_is_not_taken_late(tmp_path, capsys):
+    p = _fill(tmp_path, "T7.json", "trial", lambda off: {0}, {0})
+    s = load_session(p)
+    t0_file = s.trial_dir / "t0.json"
+    t0d = json.loads(t0_file.read_text())
+    t0d["event"]["timestamp"] = (datetime.now(timezone.utc) - timedelta(minutes=50)).isoformat()
+    t0_file.write_text(json.dumps(t0d))
+    assert cli(["observe", str(p), "--offset", "+15min"]) == 2 and "missed" in capsys.readouterr().err
+    assert cli(["observe", str(p), "--offset", "+30min"]) == 0

@@ -1,6 +1,6 @@
 # CROSSWITNESS current status and TODO
 
-**Status snapshot:** 16 December 2026. This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
+**Status snapshot:** 25 December 2026 (paper, desk results and page counts; the cloud and Azure lines are as of 16 December unless dated). This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
 
 ## Done or implemented
 
@@ -18,7 +18,8 @@
 - [x] Positive read-only window scenarios added (AUTOPILOT task 87): V8 (`backup:UpdateRecoveryPointLifecycle`), V9 (`Microsoft.OperationalInsights/workspaces/purge/action`), and V10 (`config:PutRetentionConfiguration`) with look-alikes B16–B18, runbooks, probes, documentation predictions, and regenerated campaign plan (80 cells, 3,442 runs, 9,517 trial-days).
 - [x] RQ3 collection and aggregation implemented for collector API calls, bytes transferred, vault storage, and configured cost weights (`table_rq3_components`).
 - [x] Architecture guide and T3 Code handoff were added. Novelty language was narrowed; the current paper makes no “first” claim.
-- [x] Bibliography currently has 28 entries. Four close works are represented from abstracts/metadata only, not read in full.
+- [x] Bibliography has 31 entries. GHOST, QUEST, Aboalenen et al. 2025 and Sanda et al. 2026 are represented from abstracts only.
+- [x] OMNILOG (2023), HyperAudit (2026) and Paccagnella et al. (CCS 2020) read in full on 18 Dec 2026 and cited as adjacent prior work.
 
 ### Azure setup evidence collected
 
@@ -27,14 +28,21 @@
 - [x] The inventory found 96 AzureActivity rows over the preceding seven days, which are setup/inspection activity, and zero StorageBlobLogs rows in the queried period.
 - [x] The readiness record reports zero campaign marker writes and no scenario operation executed. This is setup evidence, not RQ0 data.
 
+- [x] 25 Dec 2026: delivery delay, completeness and marker visibility measured in Azure with logging intact (40 markers, 715 Activity Log records); see the 25 December section of [AZURE_DATA_REPORT.md](paper/AZURE_DATA_REPORT.md). Still not RQ0 data.
+
 ## TODO — ordered by dependency
+
+**Seen on Keshav's PC, 25 Dec 2026:** the Azure CLI session is refused (AADSTS530035, security defaults) and the AWS `crosswitness` profile's session has expired; both need him to sign in again. IEEE Xplore's institution list has SRM University Amaravathi but not SRMIST, so GHOST and QUEST need the campus network or SRMIST's own library portal. Springer returned HTTP 503.
 
 ### P0: establish permission and safe test environments
 
 - [ ] Get written authorization/legal confirmation for the described study and the ethics committee’s written decision. Draft forms and `LEGAL_NOTES.md` are not approval. See [LEGAL_NOTES.md](paper/LEGAL_NOTES.md), [docs/ethics](ethics/README.md), and checklist tasks 54/59.
 - [ ] Confirm Azure is an isolated experiment subscription and resolve the recorded constraints before campaign writes: the readiness inventory identifies a Free Trial subscription with spending limit on, only one accessible subscription, no subscription-scope budget returned by the query, and defender roles assigned to the same user who is Owner.
 - [ ] Decide and provision the separate archive subscription required by the planned `κ_LZ` configuration, or formally amend the design and analysis if it will not be available.
+- [ ] Give the operator identity the *Storage Blob Data Contributor* role on `cwmke7a982a7`: without it the collector's blob markers are refused (found 25 Dec 2026).
+- [ ] Azure credit ends about 14 Jan 2027: ₹18,535 was left on 25 Dec 2026. The S3, S7 and S8 trials that fit in it wait for the guide's written yes and the frozen plan.
 - [ ] Resolve Azure Terraform drift before proceeding: the recorded plan had one in-place change for `log_analytics_destination_type = Dedicated`, while a later GET returned null. Re-read current configuration/state and determine whether this is still present; do not blindly apply.
+- [ ] AWS route without a payment card: "Sign up for AWS (new)"; set `multi_region_trail = false` there (22 Dec 2026).
 - [ ] Establish an isolated AWS test account, budget/spend approval, credentials and allowlisted operator/reader roles. The 15 Dec readiness record says `aws_test_account_configured: false`.
 - [ ] Verify both provider environments against the runbook and threat model. A successful identity check alone does not prove isolation or authorization.
 - [ ] Resolve host time synchronization before timed measurements if the collection protocol requires it. The Azure readiness record says `w32tm /query /status` failed because the Windows Time service was not started; use provider-recorded event time for (t_0), as the protocol requires.
@@ -60,7 +68,8 @@
 - [x] Revisit the novelty search after the 16 Dec abstract checks (`docs/NOVELTY.md` updated 16 Dec 2026 via OpenAlex/Crossref APIs + OA checks; kill criterion not met; final novelty claim stays withdrawn pending the four full-text reads in tasks 21 and 66 plus Scopus/WoS/venue searches).
 - [ ] Complete remaining independent/in-project manuscript reviews after measured results; obtain and record supervisor review.
 - [ ] Agree the author list and order; finish author-owned disclosure/ethics/legal and coordinated-disclosure items if applicable.
-- [ ] Refresh full, condensed and supplement page counts after edits. The old 8/7/2 counts predate the current 28-entry bibliography.
+- [x] Refresh full, condensed and supplement page counts after edits: 11, 8 and 6 on 25 Dec 2026.
+- [x] Results that need no cloud account (`scripts/desk_results.py`), internal review #3, guide note (25 Dec 2026).
 - [ ] Run similarity checking on the final PDF through SRMIST access.
 - [ ] Create the tagged reproducibility release and Zenodo DOI after the campaign; archive redacted results, anchored custody heads, pinned dependency versions and one-command regeneration instructions. The DOI does not exist yet.
 - [ ] Recheck the final paper, supplement, generated tables and artifact together before submission.

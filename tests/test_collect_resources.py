@@ -401,3 +401,40 @@ def test_rq0_interval_endpoints_flow_from_classify_to_turnbull_and_rq3(tmp_path)
     assert coll["bytes_transferred"] == meta["rq3_collection"]["bytes_transferred"]
     assert coll["storage_bytes"] == meta["rq3_collection"]["storage_bytes"]
     assert coll["estimated_cost"] > 0
+
+
+@pytest.mark.parametrize("kind,first_words", [(None, ["deployment"]), ("tag", ["tag"]), ("both", ["tag", "deployment"])])
+def test_azure_marker_default_is_the_one_the_activity_log_can_name(tmp_path, kind, first_words):
+    from crosswitness.collect.markers import AzureMarkerWriter, write_marker
+    s, calls = _azure_session(tmp_path, **({"marker_kind": kind} if kind else {})), []
+
+    def run(args, allow_write=False):
+        calls.append(args)
+        return json.dumps({"id": SUB})
+    assert write_marker(M(3), "azure", None, AzureMarkerWriter(s, run)).ok
+    writes = [c for c in calls if c[0] != "account"]
+    assert [c[0] for c in writes] == first_words
+    assert all(any(M(3) in a for a in c) for c in writes)
+
+
+def test_azure_resource_changes_counts_only_the_value_a_change_wrote():
+    from crosswitness.collect.probes import azure_resource_changes
+    seen = []
+
+    def change(new, old):
+        return {"t": "x", "properties": {"changes": {"tags.cwmarker": {"newValue": new, "previousValue": old}}}}
+
+    def run(args):
+        seen.append(args)
+        if "--skip-token" in args:
+            return json.dumps({"data": [change(M(3), "other")]})
+        return json.dumps({"data": [change(M(2), M(1)), change(None, M(9)), {"properties": {}}], "skip_token": "n"})
+    r = azure_resource_changes(run, TRIAL, START, END, {})
+    assert r.found == {M(2), M(3)} and len(r.items) == 2          # M(1) and M(9) appear only as old values
+    assert all(a[:2] == ["graph", "query"] for a in seen)
+    from crosswitness.collect.session import AZ_READ_COMMANDS
+    assert ("graph", "query") in AZ_READ_COMMANDS
+
+    def refused(args):
+        raise CollectError("AuthorizationFailed")
+    assert azure_resource_changes(refused, TRIAL, START, END, {}).inaccessible
