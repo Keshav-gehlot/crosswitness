@@ -80,8 +80,12 @@ def rows(run):
     return json.loads((run_dir(run) / "plan.json").read_text())["rows"]
 
 
+WRITING = threading.Lock()
+
+
 def save(run, name, obj):
-    with open(run_dir(run) / name, "a") as f:
+    """One line per record. The lock matters: on Windows two threads appending at once can lose a line."""
+    with WRITING, open(run_dir(run) / name, "a", encoding="utf-8") as f:
         f.write(json.dumps(obj, sort_keys=True) + "\n")
 
 
@@ -173,6 +177,9 @@ def cmd_create(a):
     with concurrent.futures.ThreadPoolExecutor(a.parallel) as ex:
         for f in [ex.submit(make, r) for r in rows(a.run)]:
             f.result()
+    missing = [r["trial"] for r in rows(a.run) if r["trial"] not in created(a.run)]
+    if missing:                    # never carry on with fewer trials than the plan says
+        raise SystemExit(f"created.jsonl has no record of {', '.join(missing)}: use a new run name")
 
 
 def read_back(kind, name, want):

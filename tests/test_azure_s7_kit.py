@@ -1,6 +1,7 @@
 """The S7 kit against a simulated Azure: it prepares, reads back and watches, and it can never delete."""
 import json
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -13,8 +14,13 @@ class FakeAzure:
     def __init__(self):
         self.res = {"disk": {}, "snapshot": {}}
         self.blobs, self.sas, self.calls, self.grants = {}, {}, [], 0
+        self.lock = threading.Lock()
 
     def az(self, *a):
+        with self.lock:
+            return self._az(*a)
+
+    def _az(self, *a):
         words = tuple(x for x in a if not x.startswith("-"))
         assert any(words[:len(c)] == c for c in kit.ALLOWED), a
         self.calls.append(a)
@@ -151,3 +157,26 @@ def test_sas_hold_copies_everything_and_records_the_hash(fake, monkeypatch):
     log = [json.loads(x) for x in Path("runs/P4/sas.jsonl").read_text().splitlines()]
     want = json.loads(Path("runs/P4/created.jsonl").read_text())["sha256"]
     assert log[-1]["copied"] == kit.DATA and log[-1]["sha256"] == want
+
+
+def test_parallel_writers_lose_no_line(tmp_path, monkeypatch):
+    """CI on Windows, 26 Dec 2026: two set-up threads appended at once, one row vanished, its trial was skipped."""
+    monkeypatch.chdir(tmp_path)
+    Path("runs/P5").mkdir(parents=True)
+    ts = [threading.Thread(target=lambda k=k: [kit.save("P5", "x.jsonl", {"k": k, "i": i}) for i in range(200)]) for k in range(8)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    got = [json.loads(x) for x in Path("runs/P5/x.jsonl").read_text().splitlines()]
+    assert len({(g["k"], g["i"]) for g in got}) == 1600
+
+
+def test_create_stops_if_a_planned_row_has_no_record(fake, monkeypatch):
+    kit.main(["plan", "P6", "--arms", "A", "--trials", "2", "--controls", "0", "--seed", "1"])
+    real, n = kit.save, []
+
+    def lossy(run, name, obj):                                     # planted fault: the first record is lost
+        n.append(1)
+        if len(n) > 1:
+            real(run, name, obj)
+    monkeypatch.setattr(kit, "save", lossy)
+    with pytest.raises(SystemExit, match="no record of S7-A-P6"):
+        kit.main(["create", "P6"])
