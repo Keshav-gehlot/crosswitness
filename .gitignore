@@ -16,3 +16,5 @@ data/raw/
 .terraform.lock.hcl
 cw-data/
 run/
+runs/
+vault/

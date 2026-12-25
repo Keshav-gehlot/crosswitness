@@ -40,8 +40,10 @@ bucket). They must be different identities; the session refuses otherwise.
    record (CloudTrail Event history, or the Activity Log of `azure.target_resource_group`). If it finds
    more than one, pass `--event-id`.
 6. **Schedule the observation passes.** `python -m crosswitness.collect schedule S2-A-001.json --cron`
-   prints one cron line per timing point (UTC). Past points can be run at once; a pass taken before its
-   timing point is refused, because it would be mislabelled.
+   prints one cron line per timing point (UTC). Take the points before the
+   operation (`--offset -5min`) **before** you run it: they are timed from the planned t0 and refused once t0 is
+   recorded. A pass taken before its timing point, or after the next one is due, is refused, because it would be
+   mislabelled; record it as missed.
 7. **Each pass** (`observe --offset +15min --execute`) queries every source as the reader, saves the raw
    response under `<vault>/<trial>/raw/`, and hashes it into `<vault>/custody.jsonl`.
 8. **Classify.** `python -m crosswitness.collect classify S2-A-001.json --controls C2-A-001.json`
