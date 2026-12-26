@@ -218,3 +218,28 @@ def test_create_stops_if_a_planned_row_has_no_record(fake, monkeypatch):
     monkeypatch.setattr(kit, "save", lossy)
     with pytest.raises(SystemExit, match="no record of S7-A-P6"):
         kit.main(["create", "P6"])
+
+
+def test_watch_outlives_bad_answers_and_says_so(tmp_path, monkeypatch, capsys):
+    """A half-written answer used to end the watch; an expired sign-in used to go by without a word."""
+    import subprocess
+    from types import SimpleNamespace
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "runs" / "W").mkdir(parents=True)
+    monkeypatch.setattr(kit, "SUB", "sub")
+    monkeypatch.setattr(kit, "rows", lambda run: [{"disk": "d", "snapshot": "s"}])
+    monkeypatch.setattr(kit, "clock", lambda run: None)
+    clock = iter(range(0, 10_000, 600))
+    monkeypatch.setattr(kit, "time", SimpleNamespace(time=lambda: next(clock), sleep=lambda s: None))
+
+    def run(cmd, **k):
+        if "account" in cmd:
+            return SimpleNamespace(returncode=0, stdout='{"id": "sub"}', stderr="")
+        if "disk" in cmd:
+            raise OSError("no more processes")
+        return SimpleNamespace(returncode=0, stdout='[{"na', stderr="")
+    monkeypatch.setattr(kit, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
+    kit.main(["watch", "W", "--hours", "2"])
+    polls = [json.loads(x) for x in (tmp_path / "runs" / "W" / "polls.jsonl").read_text().splitlines()]
+    assert len(polls) >= 3 and all(p["snapshot"] is None and p["disk"] is None and p["error"] for p in polls)
+    assert capsys.readouterr().out.count("NOT WATCHING") == len(polls) - 2

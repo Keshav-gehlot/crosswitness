@@ -63,9 +63,14 @@ def az(*args):
         p = subprocess.run([exe, *args, "-o", "json"], capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:      # one stuck call must not end the watch
         raise AzError(f"az {' '.join(args[:2])}: no answer in 300 s") from None
+    except OSError as e:
+        raise AzError(f"az could not be started: {e}") from None
     if p.returncode:
         raise AzError(p.stderr.strip()[-400:])
-    return json.loads(p.stdout) if p.stdout.strip() else None
+    try:
+        return json.loads(p.stdout) if p.stdout.strip() else None
+    except ValueError:                     # half an answer is a failed call, not the end of a 24 h watch
+        raise AzError(f"az {' '.join(args[:2])}: the answer was not JSON") from None
 
 
 def guard():
@@ -288,7 +293,7 @@ def cmd_watch(a):
     guard()
     clock(a.run)
     names = {r[k] for r in rows(a.run) for k in ("disk", "snapshot")}
-    start, end = time.time(), time.time() + a.hours * 3600
+    start, end, failed = time.time(), time.time() + a.hours * 3600, 0
     while True:
         rec = {"started": now()}
         for kind in ("snapshot", "disk"):
@@ -299,6 +304,10 @@ def cmd_watch(a):
         rec["ended"] = now()
         save(a.run, "polls.jsonl", rec)
         print(rec["ended"], {k: None if rec[k] is None else len(rec[k]) for k in ("snapshot", "disk")}, flush=True)
+        failed = failed + 1 if "error" in rec else 0
+        if failed >= 3:                    # an expired sign-in would otherwise cost the rest of the window unseen
+            print(f"\a*** NOT WATCHING: {failed} polls in a row failed. Sign in again (az login) in another window; "
+                  f"this watch goes on by itself. {rec['error'][:200]}", flush=True)
         if time.time() >= end:
             clock(a.run)
             return
