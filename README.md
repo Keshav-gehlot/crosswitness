@@ -54,6 +54,8 @@ For access from outside your Wi-Fi, run the app on an always-on host and put it 
 
 The Python launcher refuses to listen on a network address without `CW_API_TOKEN`. Direct HTTP access from another device sends the token without transport encryption, so use that only on a trusted private network. For access over the internet or untrusted Wi-Fi, use HTTPS. Open the HTTPS address on the phone and choose **Add to Home Screen** or **Install app** in the browser menu. The app shell can open offline; datasets, evaluations and other server data still need a connection.
 
+Without a token the app answers only when it is opened as `localhost` or `127.0.0.1`, and it refuses changes that another website starts. A dataset whose files changed after the import is refused, not evaluated.
+
 There are no user accounts or roles: a configured token grants the same access to anyone who has it. Keep the HTTPS endpoint and token private.
 
 ## Docker
@@ -74,6 +76,16 @@ Open <http://127.0.0.1:8000>. The local-only port mapping lets Compose run witho
 4. Check the audit page to verify the app's hash chain.
 
 Synthetic results are labelled throughout the app. They are for checking the software and must not be reported as measurements.
+
+## Back up the raw evidence
+
+`runs/`, `vault/` and `cw-data/` are not in Git, and a trial cannot be repeated. After every round, copy them to another disk:
+
+```sh
+python scripts/backup_evidence.py runs vault cw-data --to F:/cw-backup
+```
+
+Name only the folders that exist. The script reads every file back from the ZIP and compares its SHA-256; `--check ZIP` repeats that later. Stop the app first if `cw-data` holds its database.
 
 ## Command-line tools
 
