@@ -2,6 +2,8 @@ name: CI
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     strategy:
@@ -16,6 +18,15 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev,app]"
       - run: pytest -q
+  container:
+    # The image from requirements.lock with PostgreSQL, driven end to end: the unit tests use SQLite only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: python3 scripts/app_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 100
   terraform:
     # Validate only: no credentials, no backend, never plan or apply (tasks 7 and 8).
     runs-on: ubuntu-latest
