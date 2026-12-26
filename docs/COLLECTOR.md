@@ -33,7 +33,9 @@ bucket). They must be different identities; the session refuses otherwise.
 3. **Start the markers** (keep it running, e.g. in `tmux`; it resumes after a restart):
    `python -m crosswitness.collect markers S2-A-001.json --planned-t0 2026-12-20T10:00:00Z --execute`.
    It writes a marker every 60 s from 10 min before the planned time to +60 min, then every 15 min to
-   the horizon, and stops after three failed writes in a row (P8.4).
+   the horizon, and stops after three failed writes in a row (P8.4). The retention arms (S4, S5, V7) need old
+   records too: `"markers": {"seed_from_s": 259200, "seed_every_s": 3600}` starts three days earlier with one
+   marker an hour, and every pass then reads back that far.
 4. **Run the scenario operation** at the planned time, by hand, as the operator, using the runbook's
    command for the arm.
 5. **Record t0.** `python -m crosswitness.collect t0 S2-A-001.json --execute` finds the operation's
@@ -100,7 +102,9 @@ markers from 300000, so no id names two things); tag the resource
 `surviving`, `deleted`, `not recovered`, `inaccessible`, `not generated` and `not collected` are P4's
 states; `delayed` is a flag on a surviving marker. `uncontrolled` is the collector's own label for an
 absence the control runs cannot attribute to the operation, and `unobserved` its label for a source that was
-not read, or not completely, at the horizon. Both are excluded from loss estimates and counted in the export
+not read, or not completely, at the horizon. `in flight` marks a marker written in the last 20 minutes before the
+classifying pass, and `missed` one that no pass looked for within 2 hours of its writing and that never appeared
+(PROTOCOL P5). All four are excluded from loss estimates and counted in the export
 report and in `meta.json`, which also names trials left without any classifiable marker. Survival at the horizon is right-censored (P3).
 
 ## Pilot checks (P6) before the main campaign

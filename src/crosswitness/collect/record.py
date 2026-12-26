@@ -28,7 +28,7 @@ from ..custody import CustodyLog, sha256_bytes, verify
 from ..graph import Trial, WitnessArc, dump, from_trials
 from ..synthetic import SYNTHETIC_STAMP
 from ..tedd import load_rules
-from .classify import NOT_P4, MarkerState, classify
+from .classify import NOT_P4, SETTLE_S, MarkerState, came_back, classify
 from .markers import MarkerRecord
 from .session import CollectError, Session, format_offset
 
@@ -126,29 +126,34 @@ def controls_for(session: Session, others) -> list[dict]:
     out = []
     for c in others:
         if c.kind == "control" and (c.scenario, c.arm, c.config) == (session.scenario, session.arm, session.config):
-            out.append({"trial": c.trial, "observations": load_observations(c),
-                        "kinds": {m.id: m.kind for m in load_markers(c)}})
+            t0, ms = load_t0(c), load_markers(c)
+            out.append({"trial": c.trial, "observations": load_observations(c), "kinds": {m.id: m.kind for m in ms},
+                        "written": {m.id: (datetime.fromisoformat(m.written_at) - t0).total_seconds() for m in ms}})
     return out
 
 
 def classify_session(session: Session, others=()) -> list[MarkerState]:
     return classify(load_markers(session), load_t0(session), load_observations(session), session.sources,
-                    controls_for(session, others))
+                    controls_for(session, others), session.classify_at.total_seconds())
 
 
 def witness_arcs(sessions, measured_on: str) -> list[WitnessArc]:
     """s' witnesses s if, in every control run, every marker s recorded was also recorded by s'."""
-    arcs = set()
+    held, broken = set(), set()
     for c in sessions:
         if c.kind != "control":
             continue
+        t0, last = load_t0(c), c.horizon.total_seconds()
+        fresh = {m.id for m in load_markers(c) if m.kind != "resource"      # still in flight at the last pass
+                 and (datetime.fromisoformat(m.written_at) - t0).total_seconds() > last - SETTLE_S}
         obs = load_observations(c)
         ev = [s.name for s in c.evidence_sources()]
-        rec = {s: set().union(*[set(o["found"]) for o in obs if o["source"] == s] or [set()]) for s in ev}
+        rec = {s: set().union(*[set(o["found"]) for o in obs if o["source"] == s] or [set()]) - fresh for s in ev}
         for s in ev:
             for w in ev:
-                if s != w and rec[s] and rec[s] <= rec[w]:
-                    arcs.add((s, w))
+                if s != w and rec[s]:
+                    (held if rec[s] <= rec[w] else broken).add((s, w))
+    arcs = held - broken
     return [WitnessArc(s, w, measured_on) for s, w in sorted(arcs)]
 
 
@@ -222,7 +227,8 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         if not check.ok:
             raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
         custody_heads[s.trial] = check.head
-    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "trials_without_markers": []}
+    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "excluded_in_flight": 0, "excluded_missed": 0, "trials_without_markers": []}
+    back_rows = []
     for s in sessions:
         obs = load_observations(s)
         s_rq3 = _session_rq3(s, obs)
@@ -232,22 +238,25 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         modes |= {o["mode"] for o in obs}          # controls too: they decide whether an absence counts
         if s.kind != "trial":
             continue
-        at_end = {o["source"] for o in obs if o["offset_s"] >= s.horizon.total_seconds() and not o.get("failed")}
+        at_end = {o["source"] for o in obs if o["offset_s"] == s.classify_at.total_seconds() and not o.get("failed")}
         unread = [x.name for x in s.sources if x.name not in at_end]
         if unread and not allow_partial:
-            raise CollectError(f"{s.trial}: horizon {format_offset(s.horizon)} not observed yet for {', '.join(unread)} "
+            raise CollectError(f"{s.trial}: horizon {format_offset(s.classify_at)} not observed yet for {', '.join(unread)} "
                                "(no reading, or it failed): run that pass again")
         states = classify_session(s, sessions)
         observed_on = max((o["observed_at"] for o in obs), default=None)
         states_rows.extend({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm,
                             "operation": s.operation, "config": s.config,
                             "observed_on": observed_on, **st.as_dict()} for st in states)
+        if s.classify_at < s.horizon:
+            back_rows += [{"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm, **x}
+                          for x in came_back(states, obs, s.classify_at.total_seconds())]
         sig = s_signals(s, rules)
         measured_on = max((o["observed_at"][:10] for o in obs), default="")
         by_source = {}
         for st in states:
             if st.state in NOT_P4:
-                report["excluded_" + st.state] += 1
+                report["excluded_" + st.state.replace(" ", "_")] += 1
                 continue
             if st.state == "not generated":
                 continue
@@ -300,7 +309,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     rq3_totals["storage_bytes"] += custody_bytes
     meta = {"provenance": provenance, "note": note, "custody_heads": custody_heads,
             "rq3_collection": rq3_totals,
-            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "trials_without_markers")},
+            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "excluded_in_flight", "excluded_missed", "trials_without_markers")},
             **{k: analysis[k] for k in need}}
     if "cost_weights" in analysis:
         meta["cost_weights"] = analysis["cost_weights"]
@@ -310,6 +319,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     # task 78: raw trials with ids, so the evaluation scores each run with a leave-one-trial-out graph
     (out / "trials.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in trial_rows), encoding="utf-8")
     (out / "states.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in states_rows), encoding="utf-8")
+    (out / "came_back.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in back_rows), encoding="utf-8")
     anchor.parent.mkdir(parents=True, exist_ok=True)
     anchor.write_text(json.dumps({"custody_heads": custody_heads}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["custody_anchor"] = str(anchor)
@@ -328,7 +338,7 @@ def bundle(results_dir, archive_path=None) -> Path:
         raise CollectError("the archive must be outside the results directory")
     if destination.exists():
         raise CollectError(f"archive already exists: {destination}")
-    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl")]
+    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl", "came_back.jsonl")]
     members.extend(sorted((root / "custody").glob("*.jsonl")) if (root / "custody").is_dir() else [])
     missing = [p.name for p in members[:3] if not p.is_file()]
     if missing:

@@ -96,6 +96,18 @@ def load_rules(catalogue: dict[str, Scenario] | None = None) -> RuleSet:
 
 # --- signal checks ---------------------------------------------------------------------------------
 
+def _arn_covers(new: str, old: str) -> bool:
+    """A selector value covers another if equal, if it names a whole service ("arn:aws:s3", "arn:aws:lambda"),
+    or, for S3 only, if it is a prefix (bucket and key prefixes). A function or table name is not a prefix:
+    ".../function:pay" does not record ".../function:payments"."""
+    if new == old:
+        return True
+    parts = new.split(":")
+    if len(parts) == 3:
+        return old.startswith(new + ":")
+    return parts[2:3] == ["s3"] and old.startswith(new)
+
+
 def _basic_covers(old: dict, new: dict) -> bool:
     rw = {"All": {"ReadOnly", "WriteOnly"}, "ReadOnly": {"ReadOnly"}, "WriteOnly": {"WriteOnly"}}
     if not rw[old.get("ReadWriteType", "All")] <= rw[new.get("ReadWriteType", "All")]:
@@ -111,8 +123,7 @@ def _basic_covers(old: dict, new: dict) -> bool:
             if ndr.get("Type") == dr.get("Type"):
                 cover |= set(ndr.get("Values", []))
         for v in values:
-            # "arn:aws:s3" (all buckets) covers everything; a prefix covers longer ARNs.
-            if not any(v == c or v.startswith(c) for c in cover):
+            if not any(_arn_covers(c, v) for c in cover):
                 return False
     return True
 
@@ -235,14 +246,16 @@ class TEDD:
         rho = max(rho, self.rules.rho_floor)
         risk = tuple(self.graph.at_risk(ev.operation, config, ev.timestamp))
         raw = sum(self.value(r.source) * r.p_loss for r in risk)
+        measured = bool(self.graph.arcs_for(ev.operation, config))
         parts = [f"{r.source}: value {self.value(r.source):g} × p̂ {r.p_loss:.2f} (deadline {r.deadline.isoformat()})"
                  for r in risk]
-        expl = ("; ".join(parts) or "no measured arc for this operation and configuration") + \
+        expl = ("; ".join(parts) or ("measured: no source lost evidence" if measured else
+                                      "no measured arc for this operation and configuration")) + \
                f"; ρ = {rho:.3f} from {applicable or 'no signals'}"
         if self.graph.synthetic:
             expl = "SYNTHETIC graph – " + expl
         return Detection(ev, raw * rho, rho, raw, risk, tuple(applicable), tuple(ignored), self.rules.version,
-                         config, self.graph.synthetic, not risk, expl)
+                         config, self.graph.synthetic, not measured, expl)
 
     def rank(self, items) -> list[Detection]:
         """items: iterable of (event, config, signals); highest score first, ties by time."""

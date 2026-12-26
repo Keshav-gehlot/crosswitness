@@ -36,7 +36,11 @@ def marker_id(trial: str, n: int) -> str:
 def marker_times(session: Session, planned_t0: datetime) -> list[datetime]:
     """Planned write times relative to the planned operation time (P2)."""
     m = session.markers
-    out, t = [], planned_t0 - timedelta(seconds=m["before_s"])
+    out, t = [], planned_t0 - timedelta(seconds=m["seed_from_s"])
+    while m["seed_from_s"] > m["before_s"] and t < planned_t0 - timedelta(seconds=m["before_s"]):
+        out.append(t)                      # old records for the retention arms (S4, S5, V7), far apart
+        t += timedelta(seconds=m["seed_every_s"])
+    t = planned_t0 - timedelta(seconds=m["before_s"])
     dense_end = planned_t0 + timedelta(seconds=m["dense_until_s"])
     while t <= dense_end:
         out.append(t)

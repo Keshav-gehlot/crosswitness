@@ -132,3 +132,15 @@ Every fault below was reproduced first and has a regression test (`tests/test_me
 - **A witness arc is read one way:** the control runs show that the witness holds every marker of the source, not the reverse.
 - **Provenance covers the control runs too:** one control that was not observed live makes the export synthetic.
 - **The console scores measured runs as the evaluation does,** without the run's own trial in the graph.
+
+### Second pass, 26 Dec 2026 (simulated providers with delivery delays; still no trial)
+- **Every loss in S1–S3 could have been thrown away.** The code compared a trial's absences with every marker of every control run. The last control markers are always still on their way at the classifying pass, and one late record is enough, so all losses became *uncontrolled*: a simulated S3 at +1 h measured 0 of 40. P5 already said "within the same time window"; the code now does that, with the limits written into PROTOCOL.md P5 (15 minutes either side, last 20 minutes not judged, first look within 2 hours).
+- **Every retention arm would have reported a recovery window of zero.** Records written after t0 and removed between two late passes were read as never collected. They are now *missed*. In the simulation (records removed 30 h after the change) the window went from 0 h to the true bracket, 24 to 48 h.
+- **S3 is classified at +1 h by the code,** as decided above, and cannot be set otherwise. What the re-created setting brings back is written to `came_back.jsonl` and never read as survival.
+- **A witness must hold in every control run.** One agreeing control run was enough before, whatever the others showed.
+- **Old records can be seeded** (`seed_from_s`) for the retention arms, and every pass reads back that far. By default a pass looked back only 15 minutes before t0, so seeded records would never have been found.
+- **Cost-matched replication could spend up to two thirds more than TEDD with VEPA,** in the baseline's favour. It now buys only whole rounds that the matched budget pays for.
+- **Time to preservation** is the median over markers. It was the mean of per-run medians under the name median.
+- **TEDD** read a Lambda function or table name as a prefix (`function:pay` seemed to cover `function:payments`), so a narrowed selector could pass as a superset. Only S3 values are prefixes now.
+- **The console and the app drew a 0 % look-alike alert rate where there were no look-alike runs.** They now say that there are none.
+- **The comparison with the frozen documentation predictions exists** (`crosswitness/agreement.py`, `table_doc_agreement`). The predictions are unchanged. *Proposed, for Keshav to confirm at the freeze:* `data/prediction_cells.json` (which source and markers each prediction is about), and this counting rule: a trial agrees when every judged marker does; a cell agrees when more than half of its trials do, so that a single odd trial does not count as disagreement and support our novelty claim. Predictions without a documented time are listed but neither agree nor disagree.

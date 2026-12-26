@@ -30,6 +30,9 @@ PROBES = ("aws_event_history", "aws_trail_s3", "aws_s3_versions", "aws_cloudwatc
 DEFAULT_OFFSETS = ("-5min", "+0", "+5min", "+15min", "+30min", "+1h", "+2h", "+6h", "+24h")  # P3
 _OFFSET_RE = re.compile(r"^([+-])(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$")
 
+# The setting is re-created right after this pass, so later passes no longer observe the impaired export.
+CLASSIFY_AT = {("S3", "A"): "+1h", ("S3", "B"): "+1h"}
+
 TEMPLATE = {
     "trial": "S2-A-001",
     "kind": "trial",
@@ -51,7 +54,8 @@ TEMPLATE = {
         "data_markers": False,
     },
     "azure": None,
-    "markers": {"every_s": 60, "before_s": 600, "dense_until_s": 3600, "sparse_every_s": 900},
+    "markers": {"every_s": 60, "before_s": 600, "dense_until_s": 3600, "sparse_every_s": 900,
+                "seed_from_s": 0, "seed_every_s": 3600},      # retention arms: old records, e.g. from 172800 s before t0
     "sources": [
         {"name": "aws.event_history", "probe": "aws_event_history", "independence_group": "aws-control-plane"},
         {"name": "aws.trail_s3", "probe": "aws_trail_s3", "independence_group": "trail",
@@ -113,6 +117,7 @@ class Session:
     azure: dict | None
     markers: dict
     sources: tuple[Source, ...]
+    classify_at: timedelta = timedelta(0)      # the pass that decides loss; the horizon unless the plan says otherwise
 
     @property
     def trial_dir(self) -> Path:
@@ -158,6 +163,12 @@ def load_session(path) -> Session:
     horizon = parse_offset(d.get("horizon", format_offset(offsets[-1])))
     if horizon != offsets[-1]:
         raise CollectError(f"horizon {format_offset(horizon)} must be the last offset ({format_offset(offsets[-1])}), P3")
+    fixed = CLASSIFY_AT.get((d["scenario"], d["arm"]))
+    at = parse_offset(d.get("classify_at") or fixed or format_offset(horizon))
+    if fixed and at != parse_offset(fixed):
+        raise CollectError(f"{d['scenario']} arm {d['arm']} is classified at {fixed} (EXPERIMENT_PLAN.md, 26 Dec 2026)")
+    if at not in offsets:
+        raise CollectError(f"classify_at {format_offset(at)} must be one of the offsets")
     if not d.get("aws") and not d.get("azure"):
         raise CollectError("session needs an 'aws' or 'azure' block")
     if d.get("aws"):
@@ -183,6 +194,10 @@ def load_session(path) -> Session:
         msa = z.get("marker_storage_account")
         if msa is not None and not re.fullmatch(r"[a-z0-9]{3,24}", str(msa)):
             raise CollectError("azure.marker_storage_account must be a storage account name (3-24 lowercase letters and digits)")
+    mk = {**TEMPLATE["markers"], **d.get("markers", {})}
+    if set(mk) != set(TEMPLATE["markers"]) or any(not isinstance(v, (int, float)) or v < 0 for v in mk.values()) \
+            or min(mk["every_s"], mk["sparse_every_s"], mk["seed_every_s"]) <= 0:
+        raise CollectError(f"markers takes {', '.join(TEMPLATE['markers'])}, in seconds; the steps must be above 0")
     sources = []
     for s in d["sources"]:
         src = Source(name=s["name"], probe=s["probe"], independence_group=s.get("independence_group", s["name"]),
@@ -206,7 +221,7 @@ def load_session(path) -> Session:
     return Session(path=p, trial=d["trial"], kind=d["kind"], scenario=d["scenario"], arm=d["arm"],
                    operation=d["operation"], config=d["config"], seed=int(d.get("seed", 0)), vault=vault,
                    offsets=offsets, horizon=horizon, aws=d.get("aws"), azure=d.get("azure"),
-                   markers={**TEMPLATE["markers"], **d.get("markers", {})}, sources=tuple(sources))
+                   markers=mk, sources=tuple(sources), classify_at=at)
 
 
 def schedule(session: Session, t0: datetime) -> list[tuple[str, datetime]]:

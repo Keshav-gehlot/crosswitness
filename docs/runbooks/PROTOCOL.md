@@ -106,6 +106,14 @@ run and keep the first for timing.
 timeout), a missed pass or a result cut at its limit gives the state *unobserved*. Such a trial is not exported until
 that pass has been repeated; if the time has gone by, the trial is dropped and reported as dropped.
 
+**"The same time window", made exact** (26 Dec 2026). A timed marker is compared with the control markers of its kind
+written within 15 minutes of its own time relative to t0; every control run must have recorded all of them in that
+source. Markers written in the last 20 minutes before the classifying pass are *in flight* and not judged, in trials and
+controls alike. If a control run held a comparable marker and lost it by itself, the same loss in a trial is
+*uncontrolled*, and so is an absence that was already there before t0. A marker that no pass showed, and that no pass
+looked for within 2 hours of its writing, is *missed*: it may have been stored and removed in between, so it is excluded
+and counted, not called never collected.
+
 ## P6. Design and sample size
 - Cells: scenario operation × configuration κ × evidence source. Benign look-alikes run the same
   number of trials as their attack.

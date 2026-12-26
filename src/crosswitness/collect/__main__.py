@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ..normalise import azure_operations, from_azure_operation, from_cloudtrail
 from . import record
-from .classify import summarise
+from .classify import came_back, summarise
 from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
                       write_marker)
 from .probes import run_probe
@@ -212,7 +212,7 @@ def cmd_observe(a):
         raise CollectError(f"timing point {a.offset} was due at {due:%Y-%m-%d %H:%M:%S} UTC and the next one has passed; "
                            "observing now mislabels it (record it as missed)")
     plan = record.load_plan(s)
-    start = datetime.fromisoformat(plan["planned_t0"]) - timedelta(seconds=s.markers["before_s"] + 300)
+    start = marker_times(s, datetime.fromisoformat(plan["planned_t0"]))[0] - timedelta(seconds=300)
     if not a.execute:
         for src in s.sources:
             print(f"dry run: {src.name} ({src.probe}) for cw-{s.trial}-* between {start:%Y-%m-%d %H:%M} and now")
@@ -245,6 +245,9 @@ def cmd_classify(a):
     data = "".join(json.dumps(st.as_dict(), sort_keys=True) + "\n" for st in states).encode()
     (s.trial_dir / rel).write_bytes(data)
     print(json.dumps(summarise(states), indent=2, sort_keys=True))
+    if s.classify_at < s.horizon:
+        print(f"classified at {format_offset(s.classify_at)}; found again by later passes:")
+        print(json.dumps(came_back(states, record.load_observations(s), s.classify_at.total_seconds()), indent=2))
     if not others:
         print("no control runs given: absences are 'uncontrolled', not 'not collected' (P5)")
 

@@ -262,10 +262,11 @@ const ticks01 = [0, 0.25, 0.5, 0.75, 1];
 function detectionChart(rows, width = 880) {
   const data = rows.map(r => ({ d: r.detector, a: num(r.attack_rate), al: num(r.attack_ci_low), ah: num(r.attack_ci_high),
     b: num(r.benign_rate), bl: num(r.benign_ci_low), bh: num(r.benign_ci_high) })).filter(r => r.a != null);
-  data.sort((x, y) => (y.a - y.b) - (x.a - x.b));
+  data.sort((x, y) => (y.a - (y.b ?? 0)) - (x.a - (x.b ?? 0)));
   const W = Math.max(320, width), L = W < 560 ? 92 : 120, R = 20, rowH = 26, T = 8, H = T + data.length * rowH + 28;
   const x = v => L + v * (W - L - R);
-  const dot = (v, lo, hi, cy, color, label, d) => `<line x1="${x(lo)}" x2="${x(hi)}" y1="${cy}" y2="${cy}" stroke="${color}" stroke-width="2" stroke-opacity=".45"/>
+  const noBenign = data.every(r => r.b == null);        // no runs is not a rate of 0 %: draw nothing and say so
+  const dot = (v, lo, hi, cy, color, label, d) => v == null ? "" : `<line x1="${x(lo)}" x2="${x(hi)}" y1="${cy}" y2="${cy}" stroke="${color}" stroke-width="2" stroke-opacity=".45"/>
     <circle cx="${x(v)}" cy="${cy}" r="4.5" fill="${color}" stroke="var(--surface)" stroke-width="2"/>
     <rect class="hit" x="${x(lo) - 6}" y="${cy - 9}" width="${Math.max(12, x(hi) - x(lo) + 12)}" height="18" data-tip="<b>${esc(d)}</b> · ${label}<br>${pct(v)} (95% CI ${pct(lo)}–${pct(hi)})"/>`;
   const body = data.map((r, i) => {
@@ -275,7 +276,7 @@ function detectionChart(rows, width = 880) {
   }).join("");
   const grid = ticks01.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - 24}"/>`).join("");
   const axis = ticks01.map(t => `<text class="tick" x="${x(t)}" y="${H - 8}" text-anchor="middle">${t * 100}%</text>`).join("");
-  return `<div class="legend" aria-hidden="true"><span><i style="background:var(--series-1)"></i>Attack runs alerted</span><span><i style="background:var(--series-2)"></i>Benign runs alerted</span></div>
+  return `<div class="legend" aria-hidden="true"><span><i style="background:var(--series-1)"></i>Attack runs alerted</span><span><i style="background:var(--series-2)"></i>Benign runs alerted${noBenign ? ": none in this dataset" : ""}</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Alert rate on attack and benign runs for each detector, sorted by the gap between them. Table view below."><g class="grid">${grid}</g>${body}<g class="axis">${axis}</g></svg>`;
 }
 /* Coverage against budget: one series with its CI band. */
@@ -412,7 +413,7 @@ views.overview = async () => {
       ${evDs?.provenance === "synthetic" ? syntheticNotice : ""}
       <div class="figures">
         <div class="figure"><div class="label">Attack runs TEDD flags</div><div class="value">${pct(tedd.attack_rate)}</div><div class="ci">95% CI ${pct(tedd.attack_ci_low)}–${pct(tedd.attack_ci_high)} · ${esc(tedd.attack_runs)} runs</div></div>
-        <div class="figure"><div class="label">Benign look-alikes TEDD flags</div><div class="value">${pct(tedd.benign_rate)}</div><div class="ci">95% CI ${pct(tedd.benign_ci_low)}–${pct(tedd.benign_ci_high)} · ${esc(tedd.benign_runs)} runs</div></div>
+        <div class="figure"><div class="label">Benign look-alikes TEDD flags</div><div class="value">${pct(tedd.benign_rate)}</div><div class="ci">${num(tedd.benign_runs) ? `95% CI ${pct(tedd.benign_ci_low)}–${pct(tedd.benign_ci_high)} · ${esc(tedd.benign_runs)} runs` : "no look-alike runs in this dataset"}</div></div>
         <div class="figure"><div class="label">Evidence covered, TEDD+VEPA</div><div class="value">${pct(tv.coverage)}</div><div class="ci">vs ${pct(none.coverage)} with no response</div></div>
       </div></section>`;
   }
@@ -629,7 +630,7 @@ views.evaluation = async id => {
           <div class="plot" data-chart="detection"></div>${tableView(T.table_detection, "alert rates")}${tableView(T.table_detection_by_scenario, "alert rates per scenario")}${tableView(sensitivity, "TEDD discount and ranking sensitivity")}</div></section>
       <section aria-labelledby="h-rq2"><div class="section-head"><h2 id="h-rq2">RQ2 · How much evidence does preservation keep?</h2></div>
         <div class="chart-grid">
-          <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of lost evidence markers recovered over attack runs, each detector driving VEPA, with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
+          <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of all test markers still recoverable at the end of an attack run, from an original source, a surviving witness or a vault copy (ECAL coverage), with each detector driving VEPA, and with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
           <div class="chart"><h3>Coverage against budget</h3><p class="sub">TEDD+VEPA at each per-alert copy budget.</p><div class="plot" data-chart="budget"></div>${tableView(T.table_budget, "coverage per budget")}${tableView(T.table_shared_budget, "coverage under the shared 24-hour budget")}
           </div>
           <div class="chart"><h3>VEPA against the exact optimum</h3><p class="sub">Planner gap to the exact optimum on the same instances, and how often a deadline constrains the plan.</p>

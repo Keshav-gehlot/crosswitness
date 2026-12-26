@@ -310,3 +310,197 @@ def test_a_refused_aws_call_is_not_t0_unless_it_is_named(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod, "find_t0_aws", lambda *a: [rec])
     assert cli(["t0", str(p), "--execute"]) != 0
     assert cli(["t0", str(p), "--execute", "--event-id", "e-refused"]) == 0
+
+
+# --- control runs with delivery delays (second pass, 26 Dec 2026) -----------------------------------------
+# A pretend export: the provider's own log has a record after 1-3 minutes, the exported copy after 2-10.
+
+S3_DELETE = "Microsoft.Insights/diagnosticSettings/delete"
+STREAMS = [{"name": "azure.workspace", "probe": "azure_log_analytics", "independence_group": "export",
+            "params": {"workspace_id": "w", "table": "AzureActivity"}},
+           {"name": "azure.activity_log", "probe": "azure_activity_log", "independence_group": "native"}]
+
+
+def stream(tmp_path, name, kind="trial", back_after=None, late=(), missing=(), **over):
+    """One run with timed markers. In a trial the export stops at t0; with ``back_after`` it is re-created."""
+    s = load_session(azure_trial(tmp_path, name, kind, **{"scenario": "S3", "operation": S3_DELETE, "sources": STREAMS, **over}))
+    record.save_plan(s, T0, 0, actor="operator")
+    rows = []
+    for n in range(0, 71 + 40):
+        w = (n - 10) * 60 + 2 if n <= 70 else 3600 + (n - 70) * 900 + 2        # the protocol's schedule (P2)
+        if w > s.horizon.total_seconds():
+            break
+        native, export = w + 60 + 120 * (n % 7) / 6, w + 120 + 500 * (n % 11) / 10
+        if kind == "trial" and w > 0:
+            export = None if back_after is None else max(back_after, export)
+        if n in late:
+            export = 16 * 3600.0
+        rows.append((f"cw-{name}-{n}", w, {"azure.activity_log": None if n in missing else native, "azure.workspace": export}))
+        record.save_marker(s, MarkerRecord(rows[-1][0], "azure", (T0 + timedelta(seconds=w)).isoformat(), True), actor="operator")
+    if kind == "trial":
+        ev = from_azure_operation([az_record("Started", 0, name, name, s.operation), az_record("Succeeded", 4, name, name, s.operation)])
+        record.save_t0(s, {}, {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}, actor="reader")
+    for off in s.offsets:
+        for x in STREAMS:
+            got = {m for m, _, a in rows if a[x["name"]] is not None and a[x["name"]] <= off.total_seconds()}
+            record.save_observation(s, x["name"], off, ProbeResult(got), actor="reader", mode="test", observed_at=T0 + off)
+    return s
+
+
+def judged(trial, controls, source="azure.workspace"):
+    out = {}
+    for st in record.classify_session(trial, controls):
+        if st.source == source:
+            part = "before" if st.written_s < 0 else "after" if st.written_s <= 2400 else "last 20 min"
+            out.setdefault(part, {}).setdefault(st.state, 0)
+            out[part][st.state] += 1
+    return out
+
+
+def test_a_deleted_export_is_measured_as_lost_at_one_hour(tmp_path):
+    """Every loss was thrown away as 'uncontrolled', because the controls' last markers were still on their way."""
+    ctl = [stream(tmp_path, f"K{i}", "control") for i in range(3)]
+    got = judged(stream(tmp_path, "T1"), ctl)
+    assert (got["before"], got["after"]) == ({"surviving": 10}, {"not collected": 40}) and set(got["last 20 min"]) == {"in flight"}
+    assert judged(stream(tmp_path, "T2"), [])["after"] == {"uncontrolled": 40}                 # still no loss without controls
+
+
+def test_one_late_record_in_one_control_does_not_erase_every_loss(tmp_path):
+    ctl = [stream(tmp_path, "K0", "control", late=(40,))] + [stream(tmp_path, f"K{i}", "control") for i in (1, 2)]
+    after = judged(stream(tmp_path, "T1"), ctl)["after"]
+    assert set(after) == {"not collected", "uncontrolled"} and after["not collected"] >= 9      # only its own time window
+
+
+def test_what_a_recreated_setting_brings_back_is_reported_apart(tmp_path):
+    ctl = [stream(tmp_path, f"K{i}", "control") for i in range(3)]
+    t = stream(tmp_path, "T1", back_after=3700.0)                 # re-created just after the +1 h pass and backfilled
+    assert t.classify_at == timedelta(hours=1) and judged(t, ctl)["after"] == {"not collected": 40}
+    record.export(tmp_path / "res", [t, *ctl], ANALYSIS)
+    back = [json.loads(x) for x in (tmp_path / "res" / "came_back.jsonl").read_text(encoding="utf-8").splitlines()]
+    ws = next(x for x in back if x["source"] == "azure.workspace")
+    assert (ws["lost_at_classification"], ws["came_back"], ws["first_seen_s"]) == (40, 40, 7200.0)
+    meta, g, r = load_results(tmp_path / "res")
+    res = evaluate(meta, g, r)
+    agree = {x["source"]: x["agrees"] for x in res["doc_agreement"]}
+    assert agree == {"azure.workspace": True, "azure.activity_log": True} and res["stop_rule"]["class_a_agreeing"] == 1.0
+    with pytest.raises(CollectError, match="classified at"):
+        load_session(azure_trial(tmp_path, "T9", scenario="S3", operation=S3_DELETE, classify_at="+24h"))
+
+
+def test_a_witness_must_hold_in_every_control_run(tmp_path):
+    ctl = [stream(tmp_path, "K0", "control", missing=(40,)), stream(tmp_path, "K1", "control")]
+    arcs = {(a.source, a.witness) for a in record.witness_arcs(ctl, "2027-01-05")}
+    assert ("azure.workspace", "azure.activity_log") not in arcs   # one control contradicts it; one was enough before
+
+
+def test_what_a_control_run_also_loses_is_not_an_effect(tmp_path):
+    gone = lambda o: o < timedelta(hours=6)
+    trial = filled(tmp_path, "T1", gone)
+    assert record.classify_session(trial, [filled(tmp_path, "K1", lambda o: True, "control")])[0].lost
+    st = record.classify_session(trial, [filled(tmp_path, "K2", gone, "control")])[0]
+    assert st.state == "uncontrolled" and not st.lost
+
+
+def test_old_records_can_be_seeded_and_are_read_back(tmp_path, monkeypatch):
+    """The retention arms delete old records; every pass used to look back only 15 minutes before t0."""
+    p = azure_trial(tmp_path, "S1x", "control", sources=STREAMS, markers={"seed_from_s": 259200, "seed_every_s": 3600})
+    s = load_session(p)
+    t0 = datetime.now(timezone.utc) - timedelta(minutes=6)
+    times = cli_mod.marker_times(s, t0)
+    assert times[0] == t0 - timedelta(days=3) and times == sorted(set(times)) and len([t for t in times if t < t0 - timedelta(hours=1)]) == 71
+    record.save_plan(s, t0, len(times), actor="operator")
+    asked = []
+
+    def az(args, allow_write=False):
+        asked.append(args)
+        return json.dumps({"id": SUB} if args[:2] == ["account", "show"] else [])
+    monkeypatch.setattr(cli_mod, "_az", az)
+    assert cli(["observe", str(p), "--offset", "+5min", "--execute"]) == 0
+    log = next(a for a in asked if a[:2] == ["monitor", "activity-log"])
+    assert datetime.fromisoformat(log[log.index("--start-time") + 1].replace("Z", "+00:00")) <= times[0]
+    with pytest.raises(CollectError, match="markers takes"):
+        load_session(azure_trial(tmp_path, "S2x", markers={"evry_s": 60}))
+
+
+def timed(present, w, passes, ctl_present=None, kind="aws_management"):
+    """State of one marker in source A (B always has it); passes in hours; present(h) says whether A shows it then."""
+    src = (Source("A", "aws_trail_s3", "a"), Source("B", "aws_event_history", "b"))
+    run = lambda mid, f: [{"source": s, "offset_s": h * 3600.0, "found": [mid] if h * 3600 > w and (s == "B" or f(h)) else [], "inaccessible": False}
+                          for h in passes for s in ("A", "B")]
+    ctl = [{"observations": run("k", ctl_present or (lambda h: True)), "kinds": {"k": kind}, "written": {"k": w}}]
+    m = MarkerRecord("m", kind, (T0 + timedelta(seconds=w)).isoformat(), True)
+    return next(s for s in classify([m], T0, run("m", present), src, ctl) if s.source == "A")
+
+
+def test_a_marker_missed_between_two_late_passes_is_not_called_never_collected():
+    """A retention cut removed records written after t0 before the next pass, days later. They were read as 'never
+    collected', which made the recovery window of every retention arm zero."""
+    passes = (-0.1, 0, 1, 2, 6, 24, 72, 96, 168)
+    assert timed(lambda h: False, 100 * 3600, passes).state == "missed"                 # first look 68 h later
+    assert timed(lambda h: False, 1800, passes).state == "not collected"                # first look 30 min later
+    gone = timed(lambda h: h < 72, 7200, passes)
+    assert (gone.state, gone.window_s) == ("deleted", 24 * 3600)
+    assert timed(lambda h: False, -3 * 86400, passes).state == "uncontrolled"           # already absent before the operation
+
+
+def test_the_control_comparison_stays_fast_on_a_month_of_markers():
+    import time
+    n = 3400
+    ids, ws = [f"m{i}" for i in range(n)], {f"m{i}": i * 900.0 for i in range(n)}
+    src = (Source("A", "aws_trail_s3", "a"), Source("B", "aws_event_history", "b"))
+    obs = lambda a: [{"source": s, "offset_s": o * 86400.0, "found": {m for m in ids if ws[m] < o * 86400 and (s == "B" or a)}, "inaccessible": False}
+                     for o in (0, 1, 7, 34, 36) for s in ("A", "B")]
+    ctl = [{"observations": obs(True), "kinds": {m: "aws_management" for m in ids}, "written": ws}] * 13
+    t = time.perf_counter()
+    classify([MarkerRecord(m, "aws_management", (T0 + timedelta(seconds=ws[m])).isoformat(), True) for m in ids], T0, obs(False), src, ctl)
+    assert time.perf_counter() - t < 20
+
+
+# --- scoring faults (second pass) ------------------------------------------------------------------------
+
+def test_only_s3_selector_values_are_prefixes():
+    from crosswitness.tedd import _arn_covers
+    fn = "arn:aws:lambda:us-east-1:1:function:"
+    assert not _arn_covers(fn + "pay", fn + "payments")                       # another function, not a prefix
+    assert _arn_covers("arn:aws:lambda", fn + "pay") and _arn_covers(fn + "pay", fn + "pay")
+    assert _arn_covers("arn:aws:s3:::logs/a", "arn:aws:s3:::logs/a/b") and _arn_covers("arn:aws:s3", "arn:aws:s3:::logs/")
+    assert not _arn_covers("arn:aws:s3:::logs/a/b", "arn:aws:s3:::logs/a")
+
+
+def test_the_detector_says_whether_an_operation_was_measured(tmp_path):
+    from crosswitness.tedd import TEDD
+    record.export(tmp_path / "res", [*[filled(tmp_path, f"F{i}", lambda o: True) for i in range(3)],
+                                     filled(tmp_path, "K1", lambda o: True, "control")], ANALYSIS)
+    _, g, runs = load_results(tmp_path / "res")
+    known = TEDD(g).score(runs[0]["event"], "k0", {})
+    other = TEDD(g).score(from_azure_operation([az_record("Started", op=S3_DELETE)]), "k0", {})
+    assert known.score == other.score == 0
+    assert "no source lost evidence" in known.explanation and "no measured arc" in other.explanation
+
+
+def test_time_to_preservation_is_the_median_over_markers(tmp_path, monkeypatch):
+    from statistics import median
+
+    from crosswitness import evaluate as ev
+    ev.write_synthetic(tmp_path / "syn", seed=3, runs_per_scenario=2)
+    seen, real = [], ev.profile
+    monkeypatch.setattr(ev, "profile", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1])
+    row = next(r for r in evaluate(*load_results(tmp_path / "syn"))["ecal"] if r["median_time_to_preservation_s"])
+    groups, n = [], len(row and [r for r in load_results(tmp_path / "syn")[2] if r["label"] == "attack"])
+    for i in range(0, len(seen) - n + 1):
+        t = [x for p in seen[i:i + n] for x in p.time_to_preservation_s.values()]
+        groups.append(median(t) if t else None)
+    assert row["median_time_to_preservation_s"] in groups
+
+
+def test_matched_replication_never_costs_more_than_the_defence_it_is_matched_to():
+    import random
+
+    from crosswitness.evaluate import matched_interval, replication_cost
+    rnd, meta = random.Random(1), {"copy_cost": 1.0}
+    for _ in range(300):
+        runs = [{"event": type("E", (), {"timestamp": T0 + timedelta(seconds=rnd.uniform(0, 3e6))})(),
+                 "markers": [{"source": f"s{j}"} for j in range(rnd.randint(1, 5))]} for _ in range(rnd.randint(2, 20))]
+        n, spend = len({m["source"] for r in runs for m in r["markers"]}), rnd.uniform(1, 300)
+        iv = matched_interval(runs, spend, meta)
+        assert (iv is None) == (spend < 2 * n) and (iv is None or spend - n < replication_cost(runs, iv, meta) <= spend)

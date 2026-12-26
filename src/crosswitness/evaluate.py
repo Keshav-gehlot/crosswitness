@@ -45,7 +45,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import fmean, median
 
-from . import stats, vepa
+from . import agreement, stats, vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
 from .catalogue import load as load_catalogue
 from .ecal import Recovery, profile
@@ -66,6 +66,7 @@ OUTPUTS = {
     "table_shared_budget.csv / .tex": "shared budget – each defence+VEPA under one budget per window drawn by all its alerts, benign ones included (RQ2)",
     "table_rq0_arcs.csv / .tex": "rq0 – per operation, configuration and source: loss fraction with Wilson CI and Turnbull recovery windows",
     "table_rq0_cells.csv / .tex": "rq0_cells – the same per scenario arm: arms that share an operation are not pooled",
+    "table_doc_agreement.csv / .tex": "doc_agreement – measured states against the frozen documentation predictions, per arm and source; the stop rule is in the caption",
     "table_rq3_cost.csv / .tex": "rq3 – compute cost per event of TEDD's score and VEPA's planners",
     "table_rq3_components.csv / .tex": "rq3_components – per-component API calls, bytes transferred, storage and cost",
     "paper_macros.tex": "paper_macros – LaTeX macros the paper reads to fill its results (headline table, RQ0 summary, confirmatory verdict)",
@@ -118,6 +119,9 @@ def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
                 trials.append((tid, Trial(**d)))
                 cells.append((cell, trials[-1][1]))
         meta["_trials"], meta["_cells"] = trials, cells
+    sp = p / "states.jsonl"
+    if sp.exists():
+        meta["_states"] = [json.loads(x) for x in sp.read_text(encoding="utf-8").splitlines() if x.strip()]
     return meta, g, runs
 
 
@@ -243,10 +247,15 @@ def matched_interval(runs: list[dict], spend: float, meta: dict) -> float | None
         return None
     ts = [r["event"].timestamp for r in runs]
     span = (max(ts) - min(ts)).total_seconds()
-    # cost(I) = n * ceil((span + I) / I); solve n * (span / I + 1) = spend for I, then check
-    if spend <= n:
+    # cost(I) = n * ceil((span + I) / I). Only whole rounds can be bought: take as many as the spend pays for, then
+    # the shortest interval that needs no more (rounding must not add a round the defence did not pay for).
+    rounds = int(spend / n + 1e-9)
+    if rounds < 2 or span <= 0:
         return None
-    return span / (spend / n - 1) if span > 0 else None
+    iv = span / (rounds - 1)
+    while replication_cost(runs, iv, meta) > rounds * n + 1e-9:
+        iv *= 1 + 1e-12
+    return iv
 
 
 # --- the evaluation --------------------------------------------------------------------------------
@@ -429,8 +438,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             "completeness": mean_or_none([p.completeness for p in profs if p.completeness is not None]),
             "corroboration": mean_or_none([p.corroboration for p in profs if p.corroboration is not None]),
             "preserved_markers": sum(len(p.time_to_preservation_s) for p in profs),
-            "median_time_to_preservation_s": mean_or_none(
-                [p.median_time_to_preservation_s for p in profs if p.median_time_to_preservation_s is not None]),
+            "median_time_to_preservation_s": median(ttp) if (ttp := [t for p in profs for t in p.time_to_preservation_s.values()]) else None,
             "copy_cost_attack": cost_attack, "copy_cost_benign": cost_benign,
         })
     # alert-only responses preserve nothing: identical to "no response" by construction of ECAL
@@ -592,6 +600,10 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                       "median_window_h": None if a.window_median_s is None else a.window_median_s / 3600,
                       "measured_on": a.measured_on})
 
+    # H0doc: measured states against the documentation predictions frozen before the pilot, and the stop rule
+    agree = agreement.compare(meta.get("_states") or [])
+    stop = agreement.stop_rule(agree, gap_rows[0]["deadline_binds_fraction"])
+
     # RQ3 compute cost and resource aggregation (API calls, bytes transferred, storage, cost)
     def _per_call_us(fn, items):
         if not items:
@@ -665,7 +677,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
     return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
-            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "rq3": rq3, "rq3_components": rq3_components,
+            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "doc_agreement": agree, "stop_rule": stop, "rq3": rq3, "rq3_components": rq3_components,
             "meta_used": {k: meta.get(k) for k in ("budget_per_alert", "tedd_threshold", "shared_budget", "shared_window_s")},
             "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
@@ -858,6 +870,14 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
                  "RQ0 per scenario arm, operation, configuration and source: fraction of trials that lost the evidence (Wilson 95% CI) and the recovery window over lost trials (hours).", stamp,
                  tex=bool(res["rq0_cells"]),     # empty without trials.jsonl (synthetic data)
                  tex_cols=["scenario", "arm", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h"])
+    sr = res["stop_rule"]
+    share = "No class-(a) cell was judged" if sr["class_a_agreeing"] is None else f"{sr['class_a_agreeing']:.0%} of {sr['class_a_cells']} class-(a) cells agree"
+    _write_table(out, "table_doc_agreement", res["doc_agreement"],
+                 f"H0doc: agreement with the documentation predictions frozen before the pilot. {share}; stop rule "
+                 f"{'not decidable' if sr['stop_rule_met'] is None else 'met' if sr['stop_rule_met'] else 'not met'} "
+                 "(at least 90% of class-(a) cells agree and a deadline binds in under 10% of plans).", stamp,
+                 tex=bool(res["doc_agreement"]),
+                 tex_cols=["arm", "source", "class", "predicted", "trials", "judged", "agreeing", "agrees"])
     _write_table(out, "table_rq3_cost", res["rq3"], "RQ3: compute cost per event of TEDD's score and VEPA's planners on the evaluation machine.", stamp, tex_cols=["component", "per_event_us", "events"])
     _write_table(out, "table_rq3_components", res["rq3_components"], "RQ3 per-component API calls, bytes transferred, vault storage and estimated cost.", stamp, tex_cols=["component", "events_or_sessions", "per_event_us", "api_calls", "bytes_transferred", "storage_bytes", "planned_copy_units", "estimated_cost"])
     (out / "paper_macros.tex").write_text(paper_macros(res, provenance), encoding="utf-8")
