@@ -224,4 +224,5 @@ def verify(path: str | os.PathLike, expected_head: str | None = None) -> VerifyR
     it also detects truncation of the end and wholesale rewriting.
     """
     with open(path, "r", encoding="utf-8") as f:
-        return verify_lines(f.read().splitlines(), expected_head)
+        # not splitlines(): that also splits at U+2028 and U+0085, which JSON may hold unescaped (a resource name, say)
+        return verify_lines((line.rstrip("\n") for line in f), expected_head)

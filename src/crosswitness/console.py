@@ -73,7 +73,7 @@ def build_data(results, custody_path=None) -> dict:
                 if plan.copies:
                     vepa.simulate(plan, start, log, actor="cw-reader (simulated)", vault="vault (simulated)")
     ver = verify(custody_path)
-    entries = [json.loads(x) for x in Path(custody_path).read_text(encoding="utf-8").splitlines() if x.strip()]
+    entries = [json.loads(x) for x in Path(custody_path).read_text(encoding="utf-8").split("\n") if x.strip()]
 
     out_runs = []
     for i, r in enumerate(runs):
