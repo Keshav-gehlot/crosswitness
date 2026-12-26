@@ -76,6 +76,8 @@ async function protectedFile(path, filename, openInTab = false) {
 }
 
 document.addEventListener("click", event => {
+  if (event.target.closest(".skip")) { event.preventDefault(); $("#page").focus(); return; }
+  if (event.target.closest("[data-open-palette]")) { openPalette(); return; }
   const open = event.target.closest("[data-api-open]");
   const download = event.target.closest("[data-api-download]");
   if (open) protectedFile(open.dataset.apiOpen, "", true);
@@ -849,7 +851,7 @@ views.audit = async () => {
 views.notFound = path => ({
   title: "Not found", crumbs: [["Not found"]],
   html: `<div class="page-head"><div><h1>Nothing at this address</h1><p>There is no page at <code>${esc(path)}</code>. It may have been deleted, or the link is mistyped.</p></div></div>
-    <div class="actions"><a class="btn primary" href="#/">Go to the overview</a><button class="btn" type="button" onclick="openPalette()">Search <kbd>Ctrl K</kbd></button></div>`,
+    <div class="actions"><a class="btn primary" href="#/">Go to the overview</a><button class="btn" type="button" data-open-palette>Search <kbd>Ctrl K</kbd></button></div>`,
 });
 
 /* ------------------------------------------------------------------ command palette */

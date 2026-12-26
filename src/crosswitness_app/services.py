@@ -80,6 +80,13 @@ def _digest(results: Path) -> str:
     return h.hexdigest()
 
 
+def check_unchanged(results: Path, sha256: str) -> None:
+    """Refuse a dataset whose files no longer match the hash recorded, and audited, when it was imported."""
+    if not results.is_dir() or _digest(results) != sha256:
+        raise AppError("the files of this dataset are not the ones that were imported (SHA-256 differs); "
+                       "nothing was computed from them. Import the results again from the original")
+
+
 def _anchor_heads(anchor) -> dict[str, str]:
     """Parse the separately held custody anchor exported beside a results directory."""
     if anchor is None:

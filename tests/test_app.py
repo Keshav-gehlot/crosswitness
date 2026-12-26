@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def make(tmp_path, token=None):
     s = Settings(data_dir=tmp_path, database_url=f"sqlite:///{(tmp_path / 'app.db').as_posix()}",
                  api_token=token, repo_root=ROOT, max_upload_bytes=5 * 1024 * 1024)
-    return TestClient(create_app(s))
+    return TestClient(create_app(s), base_url="http://127.0.0.1")
 
 
 def wait(c, eid):
@@ -135,6 +135,11 @@ def test_rq0_protocol_states_are_read_from_dataset_bundle(tmp_path):
         '{"scenario":"S1","state":"surviving","delayed":true,"observed_on":"2026-12-14T12:00:00+00:00"}\n'
         '{"scenario":"S1","state":"not collected","delayed":false,"observed_on":"2026-12-14T12:00:00+00:00"}\n'
         '{"scenario":"S2","state":"deleted","delayed":false,"observed_on":"2026-12-15T12:00:00+00:00"}\n', encoding="utf-8")
+    from sqlalchemy import update
+    from crosswitness_app.db import Dataset
+    from crosswitness_app.services import _digest
+    with c.app.state.engine.begin() as conn:                 # as if the states had been in the imported bundle
+        conn.execute(update(Dataset).values(sha256=_digest(folder)))
     result = c.get(f"/api/datasets/{d['id']}/rq0/states?scenario=S1").json()
     assert result["available"] and result["total"] == 2
     assert result["counts"] == {"not collected": 1, "surviving": 1}
@@ -206,7 +211,7 @@ def test_session_form_faults(tmp_path):
 
 
 def test_a_wrong_token_with_an_accent_is_refused_not_an_error(tmp_path):
-    c = TestClient(make(tmp_path, token="secret").app, raise_server_exceptions=False)
+    c = TestClient(make(tmp_path, token="secret").app, base_url="http://127.0.0.1", raise_server_exceptions=False)
     assert c.get("/api/stats", headers={"Authorization": "Bearer sécret".encode("latin-1")}).status_code == 401
     assert c.get("/api/stats", headers={"Authorization": "Bearer secret"}).status_code == 200
 
@@ -244,3 +249,41 @@ def test_audit_entries_are_chained_one_at_a_time(tmp_path, monkeypatch):
     [t.join() for t in ts]
     v = c.get("/api/audit/verify").json()
     assert v["ok"] and v["entries"] == 6
+
+
+def test_results_changed_after_import_are_refused(tmp_path):
+    c = make(tmp_path)
+    d = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 2}).json()["id"]
+    runs = next((tmp_path / "datasets").iterdir()) / "runs.jsonl"
+    runs.write_text(runs.read_text(encoding="utf-8").replace('"lost": true', '"lost": false'), encoding="utf-8")
+    e = wait(c, c.post(f"/api/datasets/{d}/evaluations").json()["id"])
+    assert e["status"] == "failed" and "SHA-256 differs" in e["error"] and not e["tables"]
+    assert c.get(f"/api/datasets/{d}/console").status_code == 422
+    assert c.get(f"/api/datasets/{d}/rq0/states").status_code == 422
+
+
+def test_other_sites_cannot_drive_the_app(tmp_path):
+    c = make(tmp_path)
+    d = c.post("/api/datasets/synthetic", json={"runs_per_scenario": 1}).json()["id"]
+    start = f"/api/datasets/{d}/evaluations"
+    assert c.post(start, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert c.post(start, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403       # another port on localhost
+    assert c.post(start, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert c.get("/api/datasets", headers={"Host": "evil.example"}).status_code == 403     # DNS rebinding
+    assert c.get("/api/evaluations").json() == []
+    assert c.post(start, headers={"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1"}).status_code == 202
+    t = make(tmp_path / "with-token", token="secret")                                      # served under a real name
+    assert t.get("/api/stats", headers={"Host": "cw.example", "Authorization": "Bearer secret"}).status_code == 200
+
+
+def test_pages_carry_a_policy_that_lists_their_own_scripts(tmp_path):
+    import re
+    from base64 import b64encode
+    from hashlib import sha256
+    r = make(tmp_path).get("/")
+    csp = r.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in csp and "'unsafe-inline'" not in csp.split("style-src")[0]
+    for x in re.findall(r"<script>(.*?)</script>", r.text, re.S):
+        assert b64encode(sha256(x.encode()).digest()).decode() in csp
+    static = ROOT / "src" / "crosswitness_app" / "static"
+    assert not re.search(r"""\son[a-z]+=["']""", (static / "index.html").read_text(encoding="utf-8") + (static / "app.js").read_text(encoding="utf-8"))

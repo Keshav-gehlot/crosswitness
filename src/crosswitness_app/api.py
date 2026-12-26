@@ -1,15 +1,18 @@
 """HTTP API and the static frontend."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import secrets
 import shutil
 import threading
+from base64 import b64encode
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -21,11 +24,13 @@ from . import __version__, services
 from .config import Settings, load_settings
 from .db import (AuditEvent, Base, Dataset, Evaluation, Run, TrialSession, commit_with_audit, make_engine,
                  make_sessionmaker, utcnow, verify_audit)
+from crosswitness import console
 from crosswitness.collect.__main__ import _botocore_client, _az
 from crosswitness.collect.session import ReadOnlyClient, check_aws_account, check_azure_subscription, load_session
 
 log = logging.getLogger("crosswitness_app")
 STATIC = Path(__file__).parent / "static"
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 TRIAL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 
 
@@ -62,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="CROSSWITNESS", version=__version__,
                   description="Measure, detect and preserve control-plane evidence (synthetic or measured results).")
     app.state.settings = settings
+    csp = _csp((STATIC / "index.html").read_text(encoding="utf-8"), console.template())
     app.state.engine = engine
 
     def db():
@@ -83,11 +89,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def protect_data_api(request: Request, call_next):
         # Health stays public for container and reverse-proxy checks. All study
         # data and operations require the configured token.
+        if (refused := _refuse_origin(request, settings.api_token is None)) is not None:
+            return JSONResponse({"detail": refused}, status_code=403)
         if (settings.api_token is not None and request.url.path.startswith("/api/")
                 and request.url.path != "/api/health"):
             if not _token_ok(request.headers.get("authorization"), settings.api_token):
                 return JSONResponse({"detail": "missing or wrong API token"}, status_code=401)
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        if request.url.path == "/":
+            response.headers["Content-Security-Policy"] = csp
+        return response
 
     @app.exception_handler(services.AppError)
     async def app_error(_: Request, e: services.AppError):
@@ -149,10 +163,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return _ds_row(_import(s, body.name, target, who, "synthetic"))
 
     @app.post("/api/datasets/upload", status_code=201)
-    async def upload(file: UploadFile = File(...), anchor: UploadFile | None = File(None),
+    def upload(file: UploadFile = File(...), anchor: UploadFile | None = File(None),
                      name: str = Form("uploaded results"), s=Depends(db), who=Depends(actor)):
-        blob = await file.read(settings.max_upload_bytes + 1)
-        anchor_blob = await anchor.read(1_000_001) if anchor is not None else None
+        # not async: unpacking and checking a campaign takes seconds and would hold up every other request
+        blob = file.file.read(settings.max_upload_bytes + 1)
+        anchor_blob = anchor.file.read(1_000_001) if anchor is not None else None
         if anchor_blob == b"":
             anchor_blob = None
         if anchor_blob is not None and len(anchor_blob) > 1_000_000:
@@ -199,6 +214,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/datasets/{did}/rq0/states")
     def get_rq0_states(did: int, scenario: str | None = None, limit: int = 200, offset: int = 0, s=Depends(db)):
         d = _get(s, Dataset, did)
+        services.check_unchanged(Path(d.path), d.sha256)
         return services.rq0_states(Path(d.path), scenario=scenario,
                                    limit=min(max(limit, 1), 500), offset=max(offset, 0))
 
@@ -220,6 +236,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/datasets/{did}/console", response_class=HTMLResponse)
     def dataset_console(did: int, s=Depends(db)):
         d = _get(s, Dataset, did)
+        services.check_unchanged(Path(d.path), d.sha256)
         return HTMLResponse(services.build_console(Path(d.path)))
 
     # ------------------------------------------------------------ evaluations
@@ -231,6 +248,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 e.status = "running"; s.commit()
                 out = settings.data_dir / "evaluations" / str(eid)
                 try:
+                    services.check_unchanged(Path(e.dataset.path), e.dataset.sha256)
                     files, tables, secs = services.run_evaluation(Path(e.dataset.path), out)
                     e.status, e.files, e.tables, e.seconds, e.out_dir = "done", files, tables, secs, str(out)
                 except Exception as ex:  # recorded for the user; the server keeps running
@@ -368,6 +386,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 def _token_ok(header: str | None, expected: str) -> bool:
     """Constant-time comparison on bytes: on text it raises for any non-ASCII character."""
     return secrets.compare_digest((header or "").removeprefix("Bearer ").strip().encode("utf-8", "replace"), expected.encode("utf-8"))
+
+
+def _refuse_origin(request: Request, local_only: bool) -> str | None:
+    """Without a token the app trusts whoever reaches it, and any web page open in the same browser can reach
+    127.0.0.1. Refuse other host names (DNS rebinding) and state changes that another site started (CSRF)."""
+    if local_only and request.url.hostname not in LOCAL_HOSTS:
+        return "without CW_API_TOKEN the app answers only on localhost"
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    site, origin = request.headers.get("sec-fetch-site"), request.headers.get("origin")
+    foreign = site not in ("same-origin", "none") if site else bool(origin) and urlsplit(origin).netloc != request.headers.get("host")
+    return "request came from another site" if foreign else None
+
+
+def _csp(*pages: str) -> str:
+    """Only our own script files and the inline scripts of our own two pages may run. The analyst console opens
+    from a blob: address, which inherits this policy, so its script is listed too."""
+    inline = [m for p in pages for m in re.findall(r"<script>(.*?)</script>", p, re.S)]
+    hashes = " ".join(f"'sha256-{b64encode(hashlib.sha256(x.encode()).digest()).decode()}'" for x in inline)
+    return (f"default-src 'self'; script-src 'self' {hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 def _get(s, model, key):
