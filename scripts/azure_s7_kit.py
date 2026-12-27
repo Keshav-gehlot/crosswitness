@@ -349,7 +349,7 @@ def cmd_watch(a):
                 for k in DELETES[r["arm"]]} - set(gone)
         last = max(gone.values(), default=None)
         print(rec["ended"], {k: None if rec[k] is None else len(rec[k]) for k in ("snapshot", "disk")},
-              f"{len(left)} planned deletes to come" if left or last is None else f"{(last + LAST_S - t) / 3600:.1f} h to go", flush=True)
+              f"{len(left)} planned deletes to come" if left or last is None else f"{max(0.0, last + LAST_S - t) / 3600:.1f} h to go", flush=True)
         failed = failed + 1 if "error" in rec else 0
         if failed >= 3:                    # an expired sign-in would otherwise cost the rest of the window unseen
             print(f"\a*** NOT WATCHING: {failed} polls in a row failed. Sign in again (az login) in another window; "

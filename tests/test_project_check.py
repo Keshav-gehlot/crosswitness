@@ -430,6 +430,82 @@ def test_the_hourly_copy_in_storage_is_read_for_the_trials_hours_only():
     assert r.found == {f"cw-T-20{h:02}" for h in range(9, 24)} | {f"cw-T-21{h:02}" for h in range(0, 3)}
 
 
+# --- can every arm measure the loss it is about? ----------------------------------------------------------------
+
+CELLS = json.loads((ROOT / "src/crosswitness/data/prediction_cells.json").read_text(encoding="utf-8"))["cells"]
+DOCUMENTED = {f"{r['scenario']} {r['arm']}": r for r in
+              json.loads((ROOT / "src/crosswitness/data/doc_predictions.json").read_text(encoding="utf-8"))["rows"]}
+GROUP = {"aws.trail_s3": "trail", "aws.cwlogs": "trail", "azure.workspace": "export", "azure.storage_copy": "export"}
+ONLY = {"aws.event_history": "aws_management", "azure.activity_log": "azure", "azure.storage_copy": "azure"}   # no data events, no blob writes
+RESOURCES = {"aws.ebs", "azure.snapshots", "azure.disks", "aws.backup"}
+
+
+def as_documented(arm, run, trial):
+    """One run whose markers behave exactly as the frozen prediction says, delivered 200 s after they were written."""
+    c, sid = CELLS[arm], arm.split()[0]
+    names = list(dict.fromkeys(n for n, _ in c["lost"] + c["kept"]))
+    w = DOCUMENTED[arm]["window_owner" if c.get("window") == "owner" else "window_read_only"]
+    gone = {"typical": 0.6, "unbounded": 0}.get(w["kind"], 1) * 3600 * (w.get("hours") or 0) + (108_000 if w["kind"] == "unbounded" else 0)
+    offs = sorted({-300, 0, 300, 900, 3600, 7200, 21600, 86400} | ({gone - 7200, gone + 7200, gone + 86400} if gone else set()))
+    old = max([float(sc.split("/")[0][6:]) for _, sc in c["lost"] if sc.startswith("older:")], default=0)
+    kinds = {sc.partition("/")[2] for _, sc in c["lost"] + c["kept"]} - {""} | {"azure" if names[0].startswith("azure") else "aws_management"}
+    rows = [(k, t) for k in sorted(kinds) for t in (-86400 * (old + 0.5), -7200.0, *range(-600, 3601, 300))] + [("resource", -7200.0)]
+    ms, found, fate = [], {(n, o): set() for n in names for o in offs}, {}
+    for i, (kind, t) in enumerate(rows):
+        ms.append(MarkerRecord(f"cw-{run}-{i}", kind, (T0 + timedelta(seconds=t)).isoformat(), True))
+        for n in names:
+            if (n in RESOURCES) != (kind == "resource") or kind not in (ONLY.get(n, kind),):
+                continue
+            hit = [sc.split("/")[0] for x, sc in c["lost"] if x == n and sc.partition("/")[2] in ("", kind)]
+            never = trial and t > 0 and bool({"after", "all"} & set(hit))
+            later = trial and t <= 0 and any(sc in ("before", "all") or sc.startswith("older:") and -t >= float(sc[6:]) * 86400 for sc in hit)
+            fate[ms[-1].id, n] = never or later
+            for o in offs:
+                if t + 200 <= o and not never and not (later and o >= gone and o >= 0):
+                    found[n, o].add(ms[-1].id)
+    return ms, [{"source": n, "offset_s": o, "found": sorted(f), "inaccessible": False} for (n, o), f in found.items()], names, fate
+
+
+@pytest.mark.parametrize("arm", list(CELLS))
+def test_a_loss_as_documented_is_measured_in_every_arm(arm):
+    """S3 arm B and S1 arm D would have reported that nothing was lost. Blob writes reach one table and data events one
+    trail; once that source had lost them no source had them, and this was read as 'the provider made no record'."""
+    from crosswitness import agreement
+    from crosswitness.collect.classify import LOST_STATES, classify
+    from crosswitness.collect.session import CLASSIFY_AT, Source, parse_offset
+    ms, seen, names, fate = as_documented(arm, "T", True)
+    controls = []
+    for i in range(3):
+        cm, co, _, _ = as_documented(arm, f"K{i}", False)
+        controls.append({"observations": co, "kinds": {m.id: m.kind for m in cm},
+                         "written": {m.id: (datetime.fromisoformat(m.written_at) - T0).total_seconds() for m in cm}})
+    at = CLASSIFY_AT.get(tuple(arm.split()))
+    st = classify(ms, T0, seen, [Source(n, "x", GROUP.get(n, n), {}) for n in names], controls, parse_offset(at).total_seconds() if at else None)
+    judged = {(x.marker, x.source): x.state for x in st if (x.marker, x.source) in fate}
+    assert not [k for k, v in judged.items() if v in LOST_STATES and not fate[k]], "a loss that is none"
+    assert not [k for k, v in judged.items() if v == "surviving" and fate[k]], "a loss that was missed"
+    for n in {n for n, _ in CELLS[arm]["lost"]}:
+        assert [k for k, v in judged.items() if k[1] == n and fate[k] and v in LOST_STATES], f"no loss measured in {n}"
+    sc, a = arm.split()
+    rows = agreement.compare([{"scenario": sc, "arm": a, "trial_id": "T", **x.as_dict()} for x in st])
+    assert rows and all(r["agrees"] is not False for r in rows)
+
+
+def test_a_marker_that_no_source_ever_showed(tmp_path):
+    """Seen nowhere: the provider made no record if an independent source would have shown it, or if nothing would have."""
+    from crosswitness.collect.classify import classify
+    from crosswitness.collect.session import Source
+    offs = (-300, 0, 3600, 86400)
+    obs = lambda names, ids: [{"source": n, "offset_s": o, "found": ids if o > 900 else [], "inaccessible": False} for n in names for o in offs]
+    m = MarkerRecord("cw-T-1", "aws_data", (T0 + timedelta(seconds=60)).isoformat(), True)
+    state = lambda groups, ctl: {x.source: x.state for x in classify([m], T0, obs(groups, []), [Source(n, "x", g, {}) for n, g in groups.items()], ctl)}
+    ctl = lambda names: [{"observations": obs(names, ["cw-K-1"]), "kinds": {"cw-K-1": "aws_data"}, "written": {"cw-K-1": 60.0}}]
+    assert state({"s3": "trail", "logs": "trail"}, ctl(["s3", "logs"])) == {"s3": "not collected", "logs": "not collected"}
+    assert state({"s3": "trail", "native": "native"}, ctl(["s3", "native"])) == {"s3": "not generated", "native": "not generated"}
+    assert state({"s3": "trail", "native": "native"}, ctl(["s3"])) == {"s3": "not collected", "native": "not generated"}
+    assert state({"s3": "trail"}, []) == {"s3": "not generated"}
+
+
 # --- documents and backup -------------------------------------------------------------------------------------
 
 def test_no_runbook_asks_azure_for_an_empty_range():

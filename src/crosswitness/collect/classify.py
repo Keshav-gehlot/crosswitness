@@ -12,9 +12,12 @@ Final state of marker m in evidence source s at the horizon (the last observed o
                    still retrieve it (then the window is censored at the horizon);
 * not recovered  – deleted from s, s has listed recovery methods, and none retrieves m at the horizon;
 * inaccessible   – s shows content exists but the reader cannot read it at the horizon;
-* not generated  – no source, original or recovery, ever retrieved m;
-* not collected  – another source has m, s never had it, and s recorded every control marker
-                   (P5, after Dhooghe et al.: an absence counts only if the controls record it);
+* not generated  – no source, original or recovery, ever retrieved m, and either the controls do not show that s
+                   would have, or an independent source that recorded every control marker of its kind lacks m too:
+                   the provider made no record of it;
+* not collected  – s never had m, although s recorded every control marker of its kind (P5, after Dhooghe et al.: an
+                   absence counts only if the controls record it). Another source has m, or none that is independent
+                   of s records its kind: blob writes reach one table (S3 arm B), data events one trail (S1 arm D);
 * unobserved     – s (or, for "not recovered", one of its recovery methods) was not read at the horizon, or
                    that reading failed, and m was not seen in it. Nothing can be said: not a P4 state, not a
                    loss, excluded from loss estimates and reported. Read the timing point again.
@@ -145,6 +148,7 @@ def classify(markers, t0: datetime, observations, sources, controls=(), at_s: fl
     sources = [s for s in sources if getattr(s, "probe", None) not in CONTEXT_PROBES]
     evidence = [s.name for s in sources if not s.recovers]
     recovery = {s.name: [r.name for r in sources if r.recovers == s.name] for s in sources if not s.recovers}
+    group = {s.name: getattr(s, "independence_group", None) or s.name for s in sources}
     by, offsets = _index(observations)
     if not offsets:
         return []
@@ -176,7 +180,8 @@ def classify(markers, t0: datetime, observations, sources, controls=(), at_s: fl
             seen = [off for off in offsets if has(s, off, m.id)]
             rec_seen = [off for off in offsets for r in recovery[s] if has(r, off, m.id)]
             after_write = [off for off in offsets if off >= w_s and read(s, off)]
-            first = next((off for off in after_write if off >= w_s + SETTLE_S), None)     # the first pass that had to show it
+            settle = 0.0 if kind == "resource" else SETTLE_S                    # a resource is listed as soon as it exists
+            first = next((off for off in after_write if off >= w_s + settle), None)       # the first pass that had to show it
             at_horizon = has(s, horizon, m.id)
             delayed = at_horizon and any(off < seen[0] for off in after_write)
             if at_horizon:
@@ -208,10 +213,11 @@ def classify(markers, t0: datetime, observations, sources, controls=(), at_s: fl
             elif inacc(s, horizon):
                 state, window, cens = "inaccessible", None, False
                 w_lo, w_hi = None, None
-            elif not anywhere:
+            elif not anywhere and (not shown.record(s, kind, w_s) or any(
+                    group[x] != group[s] and read(x, horizon) and shown.record(x, kind, w_s) for x in evidence)):
                 state, window, cens = "not generated", None, False
                 w_lo, w_hi = None, None
-            elif kind != "resource" and first is not None and first < 0:
+            elif first is not None and first < 0:
                 state, window, cens = "uncontrolled", None, False      # already absent before the operation
                 w_lo, w_hi = None, None
             elif kind != "resource" and first is not None and first - w_s > GAP_S:
