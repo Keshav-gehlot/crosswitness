@@ -1,10 +1,11 @@
-"""Copy raw evidence folders into one checked ZIP on another disk, and prove that the copy can be read back.
+"""Copy raw evidence into one checked ZIP on another disk, and prove that the copy can be read back.
 
-    python scripts/backup_evidence.py runs vault cw-data/observed --to F:/cw-backup
+    python scripts/backup_evidence.py runs vault cw-data infra/azure/terraform.tfstate --to F:/cw-backup
 
 A trial cannot be repeated once its disks are deleted and the Azure trial has ended, and runs/, vault/ and
-cw-data/ are not in git. Files are read once, so a log that is still growing is copied as it was at that moment.
-The archive holds account and subscription identifiers: keep it out of the public repository.
+cw-data/ are not in git. Neither is the Terraform state, without which S3 cannot put a deleted setting back. Folders
+and single files can be named. Files are read once, so a log that is still growing is copied as it was at that moment.
+The archive holds account and subscription identifiers, and with the Terraform state also storage keys: keep it private.
 """
 from __future__ import annotations
 
@@ -20,13 +21,13 @@ def backup(folders, to) -> tuple[Path, int]:
     to = Path(to)
     folders = [Path(f).resolve() for f in folders]
     for f in folders:
-        if not f.is_dir():
-            raise SystemExit(f"{f} is not a folder; nothing was written")
+        if not f.exists():
+            raise SystemExit(f"{f} does not exist; nothing was written")
         if to.resolve().is_relative_to(f):
             raise SystemExit("the backup must be outside the folders it copies; nothing was written")
     names = [f.name for f in folders]
     if len(set(names)) != len(names):
-        raise SystemExit("two folders have the same name; back them up separately")
+        raise SystemExit("two of them have the same name; back them up separately")
     to.mkdir(parents=True, exist_ok=True)
     if any(f.stat().st_dev == to.stat().st_dev for f in folders):
         print("warning: the backup is on the same disk as the evidence; one disk failure loses both", file=sys.stderr)
@@ -34,8 +35,8 @@ def backup(folders, to) -> tuple[Path, int]:
     sums = {}
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as z:
         for f in folders:
-            for p in sorted(x for x in f.rglob("*") if x.is_file()):
-                name, data = f"{f.name}/{p.relative_to(f).as_posix()}", p.read_bytes()
+            for p in [f] if f.is_file() else sorted(x for x in f.rglob("*") if x.is_file()):
+                name, data = p.relative_to(f.parent).as_posix(), p.read_bytes()
                 sums[name] = hashlib.sha256(data).hexdigest()
                 z.writestr(name, data)
         z.writestr("SHA256SUMS", "".join(f"{h}  {n}\n" for n, h in sums.items()))
@@ -57,7 +58,7 @@ def check(archive) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("folders", nargs="*")
+    ap.add_argument("folders", nargs="*", metavar="PATH", help="folders or single files to copy")
     ap.add_argument("--to", help="a folder on another disk")
     ap.add_argument("--check", metavar="ZIP", help="only read an existing backup back and verify it")
     a = ap.parse_args(argv)

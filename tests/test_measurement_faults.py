@@ -110,7 +110,7 @@ def test_only_an_answer_that_says_gone_is_an_absence(answer, failed):
 
 def test_a_result_cut_off_at_its_cap_is_incomplete():
     r = run_probe(Source("al", "azure_activity_log", "g", {"resource_group": "rg"}), "T", T0, T0,
-                  az=lambda a: json.dumps([{"x": i} for i in range(5000)]))
+                  az=lambda a: json.dumps([{"x": i} for i in range(int(a[a.index("--max-events") + 1]))]))
     assert r.failed and "cap" in r.notes[0]
 
 
@@ -317,7 +317,7 @@ def test_a_refused_aws_call_is_not_t0_unless_it_is_named(tmp_path, monkeypatch):
 
 S3_DELETE = "Microsoft.Insights/diagnosticSettings/delete"
 STREAMS = [{"name": "azure.workspace", "probe": "azure_log_analytics", "independence_group": "export",
-            "params": {"workspace_id": "w", "table": "AzureActivity"}},
+            "params": {"workspace_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "table": "AzureActivity"}},
            {"name": "azure.activity_log", "probe": "azure_activity_log", "independence_group": "native"}]
 
 

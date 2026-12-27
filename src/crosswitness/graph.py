@@ -173,7 +173,8 @@ def from_trials(trials, *, provenance: str, witness_arcs=(), note: str = "") -> 
         tb: tuple[tuple[float, float | None, float], ...] = ()
         if ivs:
             est = turnbull(ivs)
-            tb = tuple((q, None if math.isinf(p) else p, round(w, 9)) for q, p, w in est if w > 1e-12)
+            # an interval that starts before t0 belongs to evidence gone at the first pass: a window of zero, never a negative one
+            tb = tuple((max(0.0, q), None if math.isinf(p) else max(0.0, p), round(w, 9)) for q, p, w in est if w > 1e-12)
         immediate_zero = any(t.window_low_s is None or (t.window_high_s is not None and t.window_high_s <= 0)
                              for t in lost)
         if lost and not immediate_zero and tb:

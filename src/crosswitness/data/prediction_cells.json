@@ -1,5 +1,5 @@
 {
- "_note": "Which evidence source each arm's frozen documentation prediction (doc_predictions.json, unchanged) speaks about, so that a measurement can be compared with it by code. Read on 26 Dec 2026 from the 'lost' and 'survivors' texts, before any trial; PROPOSED, to be confirmed by Keshav at the freeze. 'lost' and 'kept' list [source, which markers]: 'after' and 'before' t0, 'all', or 'older:N' (at least N days old at t0); a marker kind after '/' limits it further. 'window': 'owner' compares with the owner's window, because the only recovery method observed is an owner's. A source that the prediction does not mention is left out here and reported as not predicted. S8 has no marker source: it is a fixed-outcome control, recorded by hand.",
+ "_note": "Which evidence source each arm's frozen documentation prediction (doc_predictions.json, unchanged) speaks about, so that a measurement can be compared with it by code. Read on 26 Dec 2026 from the 'lost' and 'survivors' texts, before any trial (27 Dec 2026, also before any trial: S3 A's storage copy added, which the frozen text names beside the workspace); PROPOSED, to be confirmed by Keshav at the freeze. 'lost' and 'kept' list [source, which markers]: 'after' and 'before' t0, 'all', or 'older:N' (at least N days old at t0); a marker kind after '/' limits it further. 'window': 'owner' compares with the owner's window, because the only recovery method observed is an owner's. A source that the prediction does not mention is left out here and reported as not predicted. S8 has no marker source: it is a fixed-outcome control, recorded by hand.",
  "cells": {
   "S1 A": {"lost": [["aws.trail_s3", "after"], ["aws.cwlogs", "after"]], "kept": [["aws.trail_s3", "before"], ["aws.cwlogs", "before"], ["aws.event_history", "all"]]},
   "S1 B": {"lost": [["aws.trail_s3", "after"], ["aws.cwlogs", "after"]], "kept": [["aws.trail_s3", "before"], ["aws.cwlogs", "before"], ["aws.event_history", "all"]]},
@@ -9,7 +9,7 @@
   "S2 B": {"lost": [["aws.trail_s3", "after"], ["aws.cwlogs", "after"]], "kept": [["aws.trail_s3", "before"], ["aws.cwlogs", "before"], ["aws.event_history", "all"]]},
   "S2 C": {"lost": [["aws.trail_s3", "after"]], "kept": [["aws.trail_s3", "before"], ["aws.event_history", "all"]]},
   "S2 D": {"lost": [], "kept": [["aws.trail_s3", "all"], ["aws.event_history", "all"]]},
-  "S3 A": {"lost": [["azure.workspace", "after"]], "kept": [["azure.activity_log", "all"]]},
+  "S3 A": {"lost": [["azure.workspace", "after"], ["azure.storage_copy", "after"]], "kept": [["azure.activity_log", "all"]]},
   "S3 B": {"lost": [["azure.workspace", "after/azure_blob"]], "kept": [["azure.workspace", "before/azure_blob"]]},
   "S3 C": {"lost": [["azure.workspace", "after"]], "kept": [["azure.activity_log", "all"]]},
   "S4 A": {"lost": [["aws.cwlogs", "older:1"]], "kept": [["aws.trail_s3", "all"]]},

@@ -65,7 +65,7 @@ OUTPUTS = {
     "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
     "table_shared_budget.csv / .tex": "shared budget – each defence+VEPA under one budget per window drawn by all its alerts, benign ones included (RQ2)",
     "table_rq0_arcs.csv / .tex": "rq0 – per operation, configuration and source: loss fraction with Wilson CI and Turnbull recovery windows",
-    "table_rq0_cells.csv / .tex": "rq0_cells – the same per scenario arm: arms that share an operation are not pooled",
+    "table_rq0_cells.csv / .tex": "rq0_cells – per scenario arm, configuration and source: loss rate, recovery-window distribution (Turnbull), censored trials and surviving sources; arms that share an operation are not pooled",
     "table_doc_agreement.csv / .tex": "doc_agreement – measured states against the frozen documentation predictions, per arm and source; the stop rule is in the caption",
     "table_rq3_cost.csv / .tex": "rq3 – compute cost per event of TEDD's score and VEPA's planners",
     "table_rq3_components.csv / .tex": "rq3_components – per-component API calls, bytes transferred, storage and cost",
@@ -199,7 +199,7 @@ def run_profile(run: dict, vault: dict):
             recs.append(Recovery(m["id"], m["source"], "original", m["independence_group"],
                                  m.get("integrity_verified"), m.get("complete", True)))
         if m.get("witness") and m.get("witness_survives"):
-            recs.append(Recovery(m["id"], m["witness"], "witness", m["witness"], None, True))
+            recs.append(Recovery(m["id"], m["witness"], "witness", m.get("witness_group") or m["witness"], None, True))
         if m["id"] in vault:
             recs.append(Recovery(m["id"], "vault:" + m["source"], "vault", m["independence_group"],
                                  True, m.get("complete", True), vault[m["id"]]))
@@ -585,20 +585,8 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                      "measured_on": a.measured_on}
                     for a in sorted(g.loss_arcs, key=lambda a: (a.operation, a.config, a.source))]}
 
-    # RQ0 per arm. The graph pools every trial of an operation, because a detector sees only the operation; but arms
-    # that share one (S3 A and B, S7 A and D) lose different things, so the measured outcome is reported per arm.
-    by_cell: dict[tuple, list[Trial]] = {}
-    for (scenario, arm), t in meta.get("_cells") or []:
-        if scenario and arm:
-            by_cell.setdefault((scenario, arm, t.operation, t.config, t.source), []).append(t)
-    cells = []
-    for (scenario, arm, op, cfg, src), ts in sorted(by_cell.items()):
-        a = from_trials(ts, provenance=g.provenance, note=g.note).loss_arcs[0]
-        cells.append({"scenario": scenario, "arm": arm, "operation": op, "config": cfg, "source": src, "trials": a.trials,
-                      "lost": sum(t.lost for t in ts), "p_loss": a.p_loss, "ci_low": a.ci[0], "ci_high": a.ci[1],
-                      "shortest_window_h": a.window_s / 3600 if a.p_loss else None,
-                      "median_window_h": None if a.window_median_s is None else a.window_median_s / 3600,
-                      "measured_on": a.measured_on})
+    cells = cell_rows([(tid, t, *cell) for (tid, t), (cell, _) in zip(meta.get("_trials") or [], meta.get("_cells") or [])],
+                      meta.get("_states") or [], g.provenance, g.note)
 
     # H0doc: measured states against the documentation predictions frozen before the pilot, and the stop rule
     agree = agreement.compare(meta.get("_states") or [])
@@ -698,13 +686,72 @@ _TEX = {"\\": r"\textbackslash{}", "_": r"\_", "%": r"\%", "&": r"\&", "#": r"\#
         "ρ": r"$\rho$", "<": r"$<$", ">": r"$>$"}
 
 
+def _duration(s: float) -> str:
+    """0, 34 s, 5 min, 12.5 min, 24 h, 30 d."""
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "min")):
+        if s >= size * (2 if unit == "d" else 1) and s % size == 0:
+            return f"{s / size:g} {unit}"
+    return "0" if s == 0 else f"{s:.0f} s" if s < 600 else f"{s / 60:.1f} min" if s < 7200 else f"{s / 3600:.1f} h"
+
+
+def window_text(intervals) -> str | None:
+    """Turnbull's estimate of the recovery window, in words: the share of trials per interval between the last reading
+    that had the evidence and the first that did not. More than four intervals are given as median and range."""
+    one = lambda q, p: f"over {_duration(q)}" if p is None else "0" if p == 0 else f"{_duration(q)} to {_duration(p)}"
+    if len(intervals) <= 4:
+        return "; ".join(f"{one(q, p)}: {m:.2f}" for q, p, m in intervals) or None
+    share, i = 0.0, 0
+    while (share := share + intervals[i][2]) < 0.5 - 1e-9:
+        i += 1
+    first, last = intervals[0], intervals[-1]
+    return (f"median {one(*intervals[i][:2])}; range {_duration(first[0])} to "
+            f"{'over ' + _duration(last[0]) if last[1] is None else _duration(last[1])}")
+
+
+def cell_rows(trials, states, provenance: str = "measured", note: str = "") -> list[dict]:
+    """RQ0 per scenario arm: loss rate, recovery-window distribution, censored trials and surviving sources.
+
+    The graph pools every trial of an operation, because a detector sees only the operation; but arms that share one
+    (S3 A and B, S7 A and D) lose different things. ``trials`` are (trial id, Trial, scenario, arm); ``states`` are the
+    rows of states.jsonl. A source survives a trial if it still held, at the last reading, every marker the trial lost."""
+    held: dict[str, dict[str, dict[str, dict]]] = {}
+    for x in states:
+        held.setdefault(x["trial_id"], {}).setdefault(x["source"], {})[x["marker"]] = x
+    groups: dict[tuple, list] = {}
+    for tid, t, scenario, arm in trials:
+        if scenario and arm:
+            groups.setdefault((scenario, arm, t.operation, t.config, t.source), []).append((tid, t))
+    out = []
+    for (scenario, arm, op, cfg, src), ts in sorted(groups.items()):
+        a = from_trials([t for _, t in ts], provenance=provenance, note=note).loss_arcs[0]
+        lost = [(tid, t) for tid, t in ts if t.lost]
+        alive: dict[str, int] = {}
+        for tid, _ in lost:
+            gone = [m for m, x in held.get(tid, {}).get(src, {}).items() if x["lost"]]
+            for other, ms in held.get(tid, {}).items():
+                if other != src and gone and all(ms.get(m, {}).get("state") == "surviving" for m in gone):
+                    alive[other] = alive.get(other, 0) + 1
+        never = sum(t.window_low_s is None for _, t in lost)
+        window = "; ".join(x for x in (f"not collected in {never} of {len(ts)}" if never else "", window_text(a.turnbull_intervals)) if x)
+        out.append({"scenario": scenario, "arm": arm, "operation": op, "config": cfg, "source": src, "trials": a.trials,
+                    "lost": len(lost), "p_loss": a.p_loss, "ci_low": a.ci[0], "ci_high": a.ci[1],
+                    "shortest_window_h": a.window_s / 3600 if lost else None,
+                    "median_window_h": None if a.window_median_s is None else a.window_median_s / 3600,
+                    "recovery_window": window or None, "censored_trials": a.censored_trials,
+                    "surviving_sources": None if not lost or not any(tid in held for tid, _ in lost) else
+                    "; ".join(k if n == len(lost) else f"{k} ({n} of {len(lost)})" for k, n in sorted(alive.items())) or "none",
+                    "measured_on": a.measured_on})
+    return out
+
+
 def _tex_escape(s) -> str:
     return "".join(_TEX.get(c, c) for c in str(s))
 
 
 def _write_table(out: Path, name: str, rows: list[dict], caption: str, stamp: str | None, tex: bool = True,
-                 tex_cols: list[str] | None = None):
-    """CSV with every column; the .tex version (for the paper's supplement) with ``tex_cols`` only, if given."""
+                 tex_cols: list[str] | None = None, tex_rows: list[dict] | None = None, per_page: int = 45):
+    """CSV with every column; the .tex version (for the paper's supplement) with ``tex_cols`` only, if given, or with
+    ``tex_rows`` in place of ``rows``. A table longer than a page is split, because a float cannot break."""
     cols = list(rows[0]) if rows else []
     with open(out / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
         if stamp:
@@ -715,13 +762,16 @@ def _write_table(out: Path, name: str, rows: list[dict], caption: str, stamp: st
     if tex:
         if tex_cols and rows:
             cols = [c for c in tex_cols if c in rows[0]]
-        esc = _tex_escape
-        cap = esc(caption) + (f" \\textbf{{{esc(stamp)}.}}" if stamp else "")
-        lines = [r"\begin{table}[t]", rf"\caption{{{cap}}}\label{{tab:{name}}}", r"\centering\footnotesize",
-                 r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%", rf"\begin{{tabular}}{{@{{}}{'l' * len(cols)}@{{}}}}", r"\toprule",
-                 " & ".join(esc(c) for c in cols) + r"\\", r"\midrule"]
-        lines += [" & ".join(esc(_fmt(r[c])) for c in cols) + r"\\" for r in rows]
-        lines += [r"\bottomrule", r"\end{tabular}}", r"\end{table}"]
+        rows = tex_rows or rows
+        cols = list(rows[0]) if tex_rows else cols
+        esc, lines = _tex_escape, []
+        for i in range(0, max(len(rows), 1), per_page):
+            cap = esc(caption if i == 0 else caption.split(":")[0] + ", continued.") + (f" \\textbf{{{esc(stamp)}.}}" if stamp else "")
+            lines += [r"\begin{table}[t]", rf"\caption{{{cap}}}" + (rf"\label{{tab:{name}}}" if i == 0 else ""), r"\centering\footnotesize",
+                      r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%", rf"\begin{{tabular}}{{@{{}}{'l' * len(cols)}@{{}}}}", r"\toprule",
+                      " & ".join(esc(c) for c in cols) + r"\\", r"\midrule"]
+            lines += [" & ".join(esc(_fmt(r[c])) for c in cols) + r"\\" for r in rows[i:i + per_page]]
+            lines += [r"\bottomrule", r"\end{tabular}}", r"\end{table}"]
         (out / f"{name}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -867,9 +917,14 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
                  "RQ0 per cell: fraction of trials in which each source lost the evidence (Wilson 95% CI) and its recovery window (shortest and median over lost trials, hours).", stamp,
                  tex_cols=["operation", "config", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h", "censored_trials", "surviving_sources", "measured_on"])
     _write_table(out, "table_rq0_cells", res["rq0_cells"],
-                 "RQ0 per scenario arm, operation, configuration and source: fraction of trials that lost the evidence (Wilson 95% CI) and the recovery window over lost trials (hours).", stamp,
+                 "RQ0 per scenario arm, configuration and source: trials that lost the evidence (Wilson 95% CI); the recovery window, as the "
+                 "share of trials per interval between the last reading that had the evidence and the first that did not (Turnbull estimate); "
+                 "trials in which it was still there at the last reading (censored); and the sources that still held all that was lost.", stamp,
                  tex=bool(res["rq0_cells"]),     # empty without trials.jsonl (synthetic data)
-                 tex_cols=["scenario", "arm", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h"])
+                 tex_rows=[{"arm": f"{c['scenario']} {c['arm']}", "configuration": c["config"], "source": c["source"],
+                            "lost": f"{c['lost']} of {c['trials']}", "rate [95% CI]": f"{c['p_loss']:.2f} [{c['ci_low']:.2f}, {c['ci_high']:.2f}]",
+                            "recovery window": c["recovery_window"], "censored": c["censored_trials"],
+                            "surviving sources": c["surviving_sources"]} for c in res["rq0_cells"]])
     sr = res["stop_rule"]
     share = "No class-(a) cell was judged" if sr["class_a_agreeing"] is None else f"{sr['class_a_agreeing']:.0%} of {sr['class_a_cells']} class-(a) cells agree"
     _write_table(out, "table_doc_agreement", res["doc_agreement"],

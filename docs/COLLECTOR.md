@@ -26,6 +26,9 @@ bucket). They must be different identities; the session refuses otherwise.
    catalogue operation, configuration κ, `offsets` and `horizon` from the runbook's "Timing points"
    (e.g. S5 arm B: horizon `+34d`), the sources to observe, and `signals` (the TEDD look-alike signals
    the before/after configuration check found; empty for most attack runs).
+   For Azure, `target_resource_id` names what the operation changes, and a workspace is named by its **GUID**
+   (`terraform output workspace_guid`, or `az monitor log-analytics workspace show -g cw-msobb-rg -n cw-msobb-law
+   --query customerId`), never by its name or resource id. S3's session files are ready in `docs/runbooks/S3.md`.
    Make a matching **control** session (`"kind": "control"`, same scenario, arm and κ, its own trial id)
    for every few trials (P5): without controls, a missing marker is reported as *uncontrolled*, never as
    *not collected*.
@@ -38,10 +41,13 @@ bucket). They must be different identities; the session refuses otherwise.
    marker an hour, and every pass then reads back that far.
 4. **Run the scenario operation** at the planned time, by hand, as the operator, using the runbook's
    command for the arm.
-5. **Record t0.** `python -m crosswitness.collect t0 S2-A-001.json --execute` finds the operation's
-   record (CloudTrail Event history, or the Activity Log of `azure.target_resource_group`). Azure's several
+5. **Record t0.** `python -m crosswitness.collect t0 S2-A-001.json --execute` finds the operation's record within an
+   hour of the planned time (`--within` hours widens that): in CloudTrail Event history, or in the subscription's
+   Activity Log, where it takes only calls on `azure.target_resource_id` (or, if that is not given, in
+   `azure.target_resource_group` or outside any group). Azure's several
    records of one call are joined by their correlation id, t0 is the first of them, and refused calls are
-   skipped. If it finds more than one call, pass `--event-id` (an event, operation or correlation id).
+   skipped. A new record can take some minutes to be listed: if it finds none, try again. If it finds more than one
+   call, pass `--event-id` (an event, operation or correlation id).
 6. **Schedule the observation passes.** `python -m crosswitness.collect schedule S2-A-001.json --cron`
    prints one cron line per timing point (UTC). Take the points before the
    operation (`--offset -5min`) **before** you run it: they are timed from the planned t0 and refused once t0 is
@@ -76,14 +82,14 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_s3_versions` | noncurrent versions of those files – a *recovery method* (`"recovers": "aws.trail_s3"`) | `aws.trail_s3.versions` |
 | `aws_cloudwatch_logs` | the trail's CloudWatch Logs copy (FilterLogEvents) | `aws.cwlogs` |
 | `azure_activity_log` | the Activity Log of the marker resource group | `azure.activity_log` |
-| `azure_log_analytics` | a workspace table (KQL, read-only query) | `azure.workspace` |
+| `azure_log_analytics` | a workspace table (KQL, read-only query); `"workspace_id"` is the workspace's GUID | `azure.workspace` |
 | `aws_ebs_snapshots` | EBS snapshots owned by the account whose `cwmarker` tag or description names a marker; only `completed` ones count. `"check_blocks": true` also lists one page of blocks with the EBS direct API (ListSnapshotBlocks): a refusal makes the source *inaccessible* (S6) | `aws.ebs` |
 | `aws_ebs_recycle_bin` | snapshots in the Recycle Bin – a *recovery method* for `aws.ebs`; ListSnapshotsInRecycleBin returns no tags, so the marker must be in the snapshot's **description**. Restoring is a write: a marker here is owner-recoverable, never read (S6 arm B) | `aws.ebs.recycle_bin` |
 | `aws_lake` | a CloudTrail Lake event data store: GetEventDataStore (status, retention, federation, termination protection) every time, then a read-only SQL query (StartQuery / GetQueryResults) for the marker event name in the window. PENDING_DELETION → *inaccessible*, not queried. Queries are billed by bytes scanned (V1–V3, V6) | `aws.lake` |
 | `aws_kms_key` | **context probe**: DescribeKey state and DeletionDate of the trail key, kept with the trial; never classified as an evidence source (V4) | `aws.kms_key` |
-| `azure_compute` | managed snapshots (`"kind": "snapshot"`) or disks (`"kind": "disk"`) in a resource group whose `cwmarker` tag names a marker; only `Succeeded` ones count (S7). Reading blocks would need beginGetAccess, which the probe does not request | `azure.snapshots` |
+| `azure_compute` | managed snapshots (`"kind": "snapshot"`) or disks (`"kind": "disk"`) in a resource group whose `cwmarker` tag names a marker. `Succeeded` and `Updating` ones count, `Deleting` ones do not, and any other state makes the reading incomplete (S7). Reading blocks would need beginGetAccess, which the probe does not request | `azure.snapshots` |
 | `azure_resource_changes` | Azure Resource Graph change records of resource containers (`az graph query`, kept 14 days by Azure, needs the CLI's `resource-graph` extension). Counts only the value a change *wrote*, never its previous value. Sees tag markers, so use `"marker_kind": "both"` or `"tag"` | `azure.resource_graph` |
-| `azure_blobs` | blobs under a prefix, downloaded read-only and matched for markers; `"mode": "versions"` reads previous versions as a *recovery method*. Soft-deleted blobs are counted in the notes but not read (undelete is a write) (S5 arm C) | `azure.blobs`, `azure.blobs.versions` |
+| `azure_blobs` | blobs under a prefix, downloaded read-only and matched for markers; `"mode": "versions"` reads previous versions as a *recovery method*. Soft-deleted blobs are counted in the notes but not read (undelete is a write) (S5 arm C). `"hourly": true` is for what a diagnostic setting writes, one file an hour: only the trial's hours are listed and read (S3 arm A) | `azure.blobs`, `azure.blobs.versions`, `azure.storage_copy` |
 | `aws_backup_recovery_points` | AWS Backup recovery points in a backup vault whose ARN, resource ARN or tags carry a marker (V8) | `aws.backup` |
 | `aws_config_history` | AWS Config historical configuration items (`GetResourceConfigHistory`) for a tracked resource (V10) | `aws.config` |
 

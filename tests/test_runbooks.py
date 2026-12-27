@@ -13,7 +13,8 @@ ET = load_event_types()
 REQUIRED = ("## Operations under test", "## Baseline", "## Steps", "## Observations", "## Timing points",
             "## Stop conditions", "## Clean-up")
 LAKE = {"V1", "V2", "V3", "V6", "B6", "B7", "B8", "B11"}
-OP_RE = re.compile(r"\b[a-z0-9-]+\.amazonaws\.com:[A-Za-z]+\b|\bMicrosoft\.[A-Za-z]+(?:/[A-Za-z]+)+\b")
+# "/providers/Microsoft…" is a resource id, not an operation
+OP_RE = re.compile(r"\b[a-z0-9-]+\.amazonaws\.com:[A-Za-z]+\b|(?<!/providers/)\bMicrosoft\.[A-Za-z]+(?:/[A-Za-z]+)+\b")
 CAT_OPS = {operation_key(provider_of(o), o) for s in CAT.values() for o in s.operations}
 
 

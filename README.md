@@ -82,7 +82,7 @@ Synthetic results are labelled throughout the app. They are for checking the sof
 `runs/`, `vault/` and `cw-data/` are not in Git, and a trial cannot be repeated. After every round, copy them to another disk:
 
 ```sh
-python scripts/backup_evidence.py runs vault cw-data --to F:/cw-backup
+python scripts/backup_evidence.py runs vault cw-data infra/azure/terraform.tfstate --to F:/cw-backup
 ```
 
 Name only the folders that exist. The script reads every file back from the ZIP and compares its SHA-256; `--check ZIP` repeats that later. Stop the app first if `cw-data` holds its database.

@@ -270,7 +270,7 @@ def _azure_session(tmp_path, **azure_over):
     d = copy.deepcopy(TEMPLATE)
     d["vault"] = str(tmp_path / "vault")
     d.update(scenario="S3", operation="Microsoft.Insights/diagnosticSettings/delete", aws=None)
-    d["sources"] = [{"name": "azure.workspace", "probe": "azure_log_analytics", "params": {"workspace_id": "w", "table": "StorageBlobLogs"}}]
+    d["sources"] = [{"name": "azure.workspace", "probe": "azure_log_analytics", "params": {"workspace_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "table": "StorageBlobLogs"}}]
     d["azure"] = {"subscription_ids": [SUB], "marker_resource_id": f"/subscriptions/{SUB}/resourceGroups/cw-msobb-rg",
                   **azure_over}
     p = tmp_path / "az.json"

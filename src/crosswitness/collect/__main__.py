@@ -17,7 +17,7 @@ from . import record
 from .classify import came_back, summarise
 from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
                       write_marker)
-from .probes import run_probe
+from .probes import AZ_MAX_EVENTS, run_probe
 from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_aws_account,
                       check_azure_subscription, format_offset, load_session, parse_offset, schedule)
 
@@ -121,24 +121,36 @@ def cmd_markers(a):
                 raise CollectError("STOP: three marker failures in a row (P8.4); record why and run clean-up")
 
 
-def find_t0_aws(s, clients, since: datetime):
+def find_t0_aws(s, clients, since: datetime, until: datetime):
     source, name = s.operation.split(":")
     kw = {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": name}],
-          "StartTime": since, "EndTime": datetime.now(timezone.utc)}
+          "StartTime": since, "EndTime": until}
     page = clients["cloudtrail"].lookup_events(**kw)
     recs = [json.loads(e["CloudTrailEvent"]) for e in page.get("Events", [])]
     recs = [r for r in recs if r.get("eventSource") == source]
     return recs
 
 
-def find_t0_azure(s, since: datetime):
-    rg = s.azure.get("target_resource_group")
-    if not rg:
-        raise CollectError("azure.target_resource_group is needed to find the operation's record")
-    out = json.loads(_az(["monitor", "activity-log", "list", "--resource-group", rg, "--start-time",
-                          since.isoformat(), "--end-time", datetime.now(timezone.utc).isoformat()]))
-    want = s.operation.lower()
-    return azure_operations([r for r in out if str((r.get("operationName") or {}).get("value", "")).lower() == want])
+def find_t0_azure(s, since: datetime, until: datetime):
+    """The Activity Log records of the operation on this session's target, grouped per call.
+
+    The lookup covers the whole subscription, because a subscription-level setting (S3 arm A) belongs to no resource
+    group and a lookup by group never shows its deletion. It names --max-events, because Azure CLI otherwise returns the
+    newest 50 records, and the marker workload alone writes about ten a minute."""
+    target = str(s.azure.get("target_resource_id") or "").rstrip("/").lower()
+    group = str(s.azure.get("target_resource_group") or "").lower()
+    if not target and not group:
+        raise CollectError("azure.target_resource_id (or target_resource_group) is needed to find the operation's record")
+    out = json.loads(_az(["monitor", "activity-log", "list", "--start-time", since.isoformat(), "--end-time", until.isoformat(),
+                          "--max-events", str(AZ_MAX_EVENTS)]))
+    if len(out) >= AZ_MAX_EVENTS:
+        raise CollectError(f"{len(out)} records came back, the most this lookup asks for: the operation may be missing. Use a smaller --within")
+
+    def ours(r):
+        rid = str(r.get("resourceId") or "").rstrip("/").lower()
+        return (str((r.get("operationName") or {}).get("value", "")).lower() == s.operation.lower()
+                and (rid == target if target else f"/resourcegroups/{group}/" in rid or "/resourcegroups/" not in rid))
+    return azure_operations([r for r in out if ours(r)])
 
 
 def cmd_t0(a):
@@ -146,16 +158,17 @@ def cmd_t0(a):
     if s.kind == "control":
         print("control run: no operation, t0 is the planned time in plan.json")
         return
-    since = datetime.fromisoformat(record.load_plan(s)["planned_t0"]) - timedelta(hours=1)
+    planned, near = datetime.fromisoformat(record.load_plan(s)["planned_t0"]), timedelta(hours=a.within)
+    since, until = planned - near, min(planned + near, datetime.now(timezone.utc))      # not "until now": the next run may have followed
     if not a.execute:
-        print(f"dry run: would look up {s.operation} since {since:%Y-%m-%d %H:%M} UTC as the reader")
+        print(f"dry run: would look up {s.operation} within {a.within:g} h of the planned {planned:%Y-%m-%d %H:%M} UTC as the reader")
         return
     if s.aws:
-        recs = find_t0_aws(s, reader_clients(s), since)
+        recs = find_t0_aws(s, reader_clients(s), since, until)
         events = [(r, from_cloudtrail(r)) for r in recs]
     else:
         check_azure_subscription(_az, s.azure["subscription_ids"])
-        ops = [(g, from_azure_operation(g)) for g in find_t0_azure(s, since)]
+        ops = [(g, from_azure_operation(g)) for g in find_t0_azure(s, since, until)]
         events = [({"records": g}, e) for g, e in ops]      # several records with one correlation id
     if not a.event_id:                                       # a refused attempt is not the operation, unless named
         events = [(r, e) for r, e in events if e.outcome != "failure"]
@@ -166,7 +179,9 @@ def cmd_t0(a):
         for r, e in events:
             first = r.get("records", [r])[0]
             print(f"  candidate {e.timestamp.isoformat()} {e.operation} {first.get('eventID') or first.get('correlationId')}")
-        raise CollectError(f"found {len(events)} calls of {s.operation}; pass --event-id to choose exactly one")
+        raise CollectError(f"found {len(events)} calls of {s.operation} within {a.within:g} h of the planned time; " + (
+            "pass --event-id to choose exactly one" if events else
+            "a new record can take some minutes to be listed, so try again; use --within if the operation ran much earlier or later"))
     raw, ev = events[0]
     evd = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}
     record.save_t0(s, raw, evd, actor="reader")
@@ -296,6 +311,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("register"); p.add_argument("session"); p.add_argument("--resource-id"); p.add_argument("--created-at")
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_register)
     p = sub.add_parser("t0"); p.add_argument("session"); p.add_argument("--event-id")
+    p.add_argument("--within", type=float, default=1, help="how many hours from the planned time to look (default 1)")
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_t0)
     p = sub.add_parser("schedule"); p.add_argument("session"); p.add_argument("--cron", action="store_true"); p.set_defaults(fn=cmd_schedule)
     p = sub.add_parser("observe"); p.add_argument("session"); p.add_argument("--offset", required=True)

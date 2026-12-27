@@ -205,12 +205,15 @@ def aws_cloudwatch_logs(client, trial: str, start: datetime, end: datetime, para
     return res
 
 
+AZ_MAX_EVENTS = 20_000      # Azure CLI's own default is 50. A day of S7's preparation in the same group writes thousands
+
+
 def azure_activity_log(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
     """Azure Activity Log (provider-kept 90 days) for the marker resource group."""
     pat, res = marker_pattern(trial), ProbeResult(set())
     args = ["monitor", "activity-log", "list", "--resource-group", params["resource_group"],
             "--start-time", start.astimezone(timezone.utc).isoformat(), "--end-time",
-            end.astimezone(timezone.utc).isoformat(), "--max-events", str(params.get("max_events", 5000))]
+            end.astimezone(timezone.utc).isoformat(), "--max-events", str(params.get("max_events", AZ_MAX_EVENTS))]
     res.calls.append("Microsoft.Insights/eventtypes/values/read")
     try:
         raw_out = run(args)
@@ -219,7 +222,7 @@ def azure_activity_log(run, trial: str, start: datetime, end: datetime, params: 
     except CollectError as e:
         res.az_error(e)
         return res
-    if len(records) >= int(params.get("max_events", 5000)):
+    if len(records) >= int(params.get("max_events", AZ_MAX_EVENTS)):
         res.incomplete(f"{len(records)} records returned, the cap: older ones may be missing")
     for r in records:
         ids = set(pat.findall(json.dumps(r)))
@@ -466,12 +469,18 @@ def azure_resource_changes(run, trial: str, start: datetime, end: datetime, para
     return res
 
 
+def compute_holds(state) -> bool | None:
+    """Does a listed snapshot or disk still hold its data? Azure goes on listing a resource while it deletes it.
+    None: the state says neither (being created, failed), so the listing is no reading of this resource."""
+    return {"succeeded": True, "updating": True, "deleting": False}.get(str(state or "").lower())
+
+
 def azure_compute(run, trial: str, start: datetime, end: datetime, params: dict) -> ProbeResult:
     """Azure managed snapshots or disks in a resource group whose marker tag names a marker (S7).
 
-    ``params["kind"]`` is ``snapshot`` or ``disk``. A snapshot or disk counts when its provisioning
-    state is Succeeded. Reading its blocks needs a SAS from beginGetAccess, which this probe does not
-    request; the runbook records that separately when an arm needs it."""
+    ``params["kind"]`` is ``snapshot`` or ``disk``. One that is being deleted does not count; one whose state says
+    neither makes the reading incomplete (:func:`compute_holds`). Reading its blocks needs a SAS from beginGetAccess,
+    which this probe does not request; the runbook records that separately when an arm needs it."""
     pat, res = marker_pattern(trial), ProbeResult(set())
     kind = params.get("kind", "snapshot")
     if kind not in ("snapshot", "disk"):
@@ -489,8 +498,11 @@ def azure_compute(run, trial: str, start: datetime, end: datetime, params: dict)
             continue
         state = it.get("provisioningState")
         res.items.append({"id": it.get("id"), "state": state, "markers": sorted(ids)})
-        if state == "Succeeded":
+        holds = compute_holds(state)
+        if holds:
             res.found |= ids
+        elif holds is None:
+            res.incomplete(f"{it.get('name')} state {state}: neither whole nor being deleted")
         else:
             res.notes.append(f"{it.get('name')} state {state}: not counted")
     return res
@@ -500,6 +512,9 @@ def azure_blobs(run, trial: str, start: datetime, end: datetime, params: dict) -
     """Azure blobs under a prefix (S5 arm C): current blobs, or, with ``mode`` ``versions``, previous
     versions as a recovery method. Blob contents are downloaded read-only and matched for markers.
 
+    ``"hourly": true`` is for what a diagnostic setting writes (one file an hour under ``y=/m=/d=/h=/``): only the
+    window's days are listed and only its hours are read. Without it every pass would read the whole export again.
+
     Soft-deleted blobs are listed and counted in the notes but not read: their content is readable only
     after undelete, a write that only the owner may do."""
     pat, res = marker_pattern(trial), ProbeResult(set())
@@ -508,14 +523,23 @@ def azure_blobs(run, trial: str, start: datetime, end: datetime, params: dict) -
         raise CollectError(f"azure_blobs mode must be current or versions, not {mode!r}")
     base = ["--account-name", params["account"], "--container-name", params["container"], "--auth-mode", "login"]
     res.calls.append("Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read")
+    start, end = (t.astimezone(timezone.utc) for t in (start, end))        # Azure names the folders by UTC hour
+    first, prefix, prefixes, blobs = start.replace(minute=0, second=0, microsecond=0), params.get("prefix", ""), [""], []
+    if params.get("hourly"):
+        prefixes = [f"{first + timedelta(days=i):y=%Y/m=%m/d=%d/}" for i in range((end.date() - first.date()).days + 1)]
+        hours = {f"{first + timedelta(hours=i):y=%Y/m=%m/d=%d/h=%H/}" for i in range(int((end - first).total_seconds() // 3600) + 1)}
     try:
-        blobs = json.loads(run(["storage", "blob", "list", *base, "--prefix", params.get("prefix", ""),
-                                "--include", "vd", "--num-results", str(params.get("max_blobs", 5000))]))
+        for x in prefixes:
+            page = json.loads(run(["storage", "blob", "list", *base, "--prefix", prefix + x,
+                                   "--include", "vd", "--num-results", str(params.get("max_blobs", 5000))]))
+            if len(page) >= int(params.get("max_blobs", 5000)):
+                res.incomplete(f"{len(page)} blobs listed, the cap: others may be missing")
+            blobs += page
     except CollectError as e:
         res.az_error(e)
         return res
-    if len(blobs) >= int(params.get("max_blobs", 5000)):
-        res.incomplete(f"{len(blobs)} blobs listed, the cap: others may be missing")
+    if params.get("hourly"):
+        blobs = [b for b in blobs if any(b["name"].startswith(prefix + h) for h in hours)]
     soft = [b for b in blobs if b.get("deleted")]
     if soft:
         res.notes.append(f"{len(soft)} soft-deleted blob(s): owner-only recovery (undelete is a write), not read")

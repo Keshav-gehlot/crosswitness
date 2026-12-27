@@ -189,6 +189,9 @@ def load_session(path) -> Session:
         rid = z.get("marker_resource_id", "")
         if not any(rid.lower().startswith(f"/subscriptions/{s}/".lower()) for s in subs):
             raise CollectError("azure.marker_resource_id must be inside an allow-listed subscription")
+        target = z.get("target_resource_id")
+        if target and not any(str(target).lower().startswith(f"/subscriptions/{s}/".lower()) for s in subs):
+            raise CollectError("azure.target_resource_id must be the resource id of the operation's target, inside an allow-listed subscription")
         if z.get("marker_kind", "deployment") not in ("deployment", "tag", "both"):
             raise CollectError("azure.marker_kind must be 'deployment' (P2), 'tag' or 'both'")
         msa = z.get("marker_storage_account")
@@ -208,6 +211,9 @@ def load_session(path) -> Session:
             raise CollectError(f"source {src.name}: AWS probe without an 'aws' block")
         if src.probe.startswith("azure_") and not d.get("azure"):
             raise CollectError(f"source {src.name}: Azure probe without an 'azure' block")
+        if src.probe == "azure_log_analytics" and not re.fullmatch(r"(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", str(src.params.get("workspace_id"))):
+            raise CollectError(f"source {src.name}: workspace_id must be the workspace's GUID (Terraform output workspace_guid), "
+                               "not its name or resource id: `az monitor log-analytics query` takes nothing else")
         sources.append(src)
     names = [s.name for s in sources]
     if len(names) != len(set(names)):

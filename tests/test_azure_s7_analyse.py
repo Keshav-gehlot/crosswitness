@@ -98,7 +98,7 @@ def test_vault_gives_the_same_verdict_as_the_collector(tmp_path):
     trial, ctl = (load_session(p) for p in an.to_vault(run, tmp_path / "vault"))
     got = {(s.marker, s.source): s for s in classify_session(trial, [ctl])}
     snap = got[("cw-S7-A-P1-T01-100000", "azure.snapshots")]
-    assert snap.state == "deleted" and snap.lost and (snap.window_low_s, snap.window_high_s) == (0, 300)
+    assert snap.state == "deleted" and snap.lost and (snap.window_low_s, snap.window_high_s) == (30, 64)    # the listings, not the grid
     assert got[("cw-S7-A-P1-T01-100001", "azure.disks")].state == "surviving"
     before = [o for o in load_observations(trial) if o["offset"] == "-5min"]
     assert before and all(datetime.fromisoformat(o["observed_at"]) < T0 for o in before)

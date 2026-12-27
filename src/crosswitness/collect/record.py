@@ -8,6 +8,7 @@ Vault layout (raw data never goes into git):
     <vault>/<trial>/t0.json                       the operation's own provider record and normalised event
     <vault>/<trial>/raw/<source>/<offset>.json    every probe response, as read
     <vault>/<trial>/observations.jsonl            one line per (source, offset): found ids, inaccessible, notes
+    <vault>/<trial>/windows.json                  S7 only: windows from its 30-s listings, finer than the timing points
     <vault>/<trial>/states.jsonl                  P4 states written by ``classify``
 
 Every file written is hashed into the custody log with the acting identity, the action and the source.
@@ -18,7 +19,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -121,6 +122,23 @@ def load_observations(session: Session) -> list[dict]:
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
+def save_windows(session: Session, windows: dict, actor: str) -> None:
+    """Recovery windows bounded more closely than by the timing points: source -> (last seen, first missing), in
+    seconds after t0. S7's kit lists its resources every 30 s (EXPERIMENT_PLAN, 26 Dec 2026)."""
+    _write(session, "windows.json", json.dumps({k: list(v) for k, v in windows.items()}, sort_keys=True).encode(),
+           actor=actor, action="windows", source="listings")
+
+
+def _finer(st: MarkerState, w) -> MarkerState:
+    if not w or st.state != "deleted":
+        return st
+    low, high = w
+    if not max(0.0, st.window_low_s or 0.0) <= low < high:
+        raise CollectError(f"{st.marker} in {st.source}: the listings give the window ({low}, {high}] s, the timing points start at "
+                           f"{st.window_low_s} s; one of the two is wrong")
+    return replace(st, window_s=low, window_low_s=low, window_high_s=high)
+
+
 def controls_for(session: Session, others) -> list[dict]:
     """Control runs of the same scenario, arm and configuration (P5), in classify's input form."""
     out = []
@@ -133,8 +151,11 @@ def controls_for(session: Session, others) -> list[dict]:
 
 
 def classify_session(session: Session, others=()) -> list[MarkerState]:
-    return classify(load_markers(session), load_t0(session), load_observations(session), session.sources,
-                    controls_for(session, others), session.classify_at.total_seconds())
+    states = classify(load_markers(session), load_t0(session), load_observations(session), session.sources,
+                      controls_for(session, others), session.classify_at.total_seconds())
+    p = session.trial_dir / "windows.json"
+    finer = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return [_finer(st, finer.get(st.source)) for st in states]
 
 
 def witness_arcs(sessions, measured_on: str) -> list[WitnessArc]:
@@ -277,10 +298,13 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         for st in states:
             if st.state in (*NOT_P4, "not generated"):
                 continue
-            wit = next((w for w in survivors.get(st.marker, []) if groups[w] != groups[st.source]), None)
+            # The surviving witness (paper: markers still retrievable in another source). An independent source is preferred;
+            # a copy of the same stream still saves the evidence, but its group keeps it from counting as corroboration.
+            others = [w for w in survivors.get(st.marker, []) if w != st.source]
+            wit = next((w for w in others if groups[w] != groups[st.source]), others[0] if others else None)
             markers.append({"id": f"{st.marker}@{st.source}", "source": st.source, "lost": st.lost,
-                            "deadline_s": st.window_s, "window_low_s": st.window_low_s, "window_high_s": st.window_high_s,
-                            "witness": wit, "witness_survives": wit is not None,
+                            "deadline_s": None if st.window_s is None else max(0.0, st.window_s), "window_low_s": st.window_low_s, "window_high_s": st.window_high_s,
+                            "witness": wit, "witness_survives": wit is not None, "witness_group": groups.get(wit),
                             "integrity_verified": None, "complete": not st.lost,
                             "independence_group": groups[st.source]})
         if not markers:                    # nothing to preserve or lose: no coverage exists for it, so it is named, not scored

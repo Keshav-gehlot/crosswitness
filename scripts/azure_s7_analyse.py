@@ -6,8 +6,12 @@
 
 t0 is the event time of the delete in Azure's own Activity Log (P3), never the operator's clock. A resource is
 "gone" from the first successful listing after t0 that lacks it and is followed by no listing that has it; a
-failed listing is ignored, never read as an absence. The window (L, R] is therefore as tight as the polling:
+failed listing is ignored, never read as an absence. A resource that Azure lists as "Deleting" is gone; one in a state
+that says neither (such as "Failed") is not used. The window (L, R] is therefore as tight as the polling:
 L = start of the last listing that still had the resource, R = end of the first that did not, both after t0.
+L is how long the resource was still listed, not how long it could still be read: the kit's `read` tests that.
+The snapshot is a copy of the disk, so both carry the same marker: when only one is deleted, the other is reported as
+the surviving copy of the same evidence.
 The raw folder holds account names: keep it out of git.
 """
 from __future__ import annotations
@@ -23,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from crosswitness.collect import record                                             # noqa: E402
 from crosswitness.collect.markers import MarkerRecord                               # noqa: E402
-from crosswitness.collect.probes import ProbeResult                                 # noqa: E402
+from crosswitness.collect.probes import ProbeResult, compute_holds                  # noqa: E402
 from crosswitness.collect.session import DEFAULT_OFFSETS, load_session, parse_offset  # noqa: E402
 from crosswitness.normalise import azure_operations, from_azure_operation            # noqa: E402
 
@@ -38,7 +42,21 @@ def ts(text: str) -> datetime:
 
 
 def lines(p: Path) -> list[dict]:
-    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.exists() else []
+    """A raw file of the kit. A line cut short by a power failure is a reading that failed, and is named."""
+    out = []
+    for i, x in enumerate(p.read_text(encoding="utf-8").splitlines() if p.exists() else (), 1):
+        try:
+            out += [json.loads(x)] if x.strip() else []
+        except ValueError:
+            print(f"{p.name} line {i} is not readable: left out", file=sys.stderr)
+    return out
+
+
+def listed(poll: dict, kind: str, name: str) -> bool | None:
+    """Did this listing have the resource, whole? None: it cannot say (the listing failed, or an unclear state)."""
+    if poll.get(kind) is None:
+        return None
+    return compute_holds(poll[kind][name]) if name in poll[kind] else False
 
 
 def deletes(events: list[dict], kind: str, name: str) -> list[dict]:
@@ -64,7 +82,7 @@ def accepted(events: list[dict]) -> list[dict]:
 
 def window(polls: list[dict], kind: str, name: str, t0: datetime) -> dict:
     """Where the resource stood after t0, from the listings alone."""
-    seen = [(ts(p["started"]), ts(p["ended"]), name in p[kind]) for p in polls if p.get(kind) is not None]
+    seen = [(ts(p["started"]), ts(p["ended"]), here) for p in polls if (here := listed(p, kind, name)) is not None]
     after = [x for x in seen if x[0] >= t0]
     if not after:
         return {"state": "not observed"}
@@ -161,24 +179,28 @@ def to_vault(run: Path, vault: Path) -> list[Path]:
         p.write_text(json.dumps(sess, indent=1), encoding="utf-8")
         s = load_session(p)
         record.save_plan(s, t0, 0, actor="operator")
-        for k in ("snapshot", "disk"):
-            c = made[r["trial"]][k]
-            record.save_marker(s, MarkerRecord(r[f"{k}_marker"], "resource", ts(c["timeCreated"]).isoformat(), True, c["id"]), actor="operator")
+        both = {k: made[r["trial"]][k] for k in ("snapshot", "disk")}
+        for m in dict.fromkeys(r[f"{k}_marker"] for k in both):       # one content: written once, held twice
+            held = [c for k, c in both.items() if r[f"{k}_marker"] == m]
+            record.save_marker(s, MarkerRecord(m, "resource", max(ts(c["timeCreated"]) for c in held).isoformat(), True,
+                                               " ".join(c["id"] for c in held)), actor="operator")
         if r["kind"] == "trial":
             recs = accepted(deletes(events, kind0, r[kind0]))
             ev = from_azure_operation(recs)
             record.save_t0(s, {"records": recs}, {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}, actor="reader")
+            record.save_windows(s, {f"azure.{k}s": (w["low_s"], w["high_s"]) for k, w in x["resources"].items() if w["state"] == "deleted"}, actor="reader")
         for i, off in enumerate(offs):
             due = t0 + off
             gap = ((offs[i + 1] - off) if i + 1 < len(offs) else timedelta(hours=6)) / 2
             limit = due + min(gap, timedelta(seconds=MIN_GAP_S))
             near = [q for q in polls if due <= ts(q["started"]) <= limit and (off >= timedelta(0) or ts(q["ended"]) < t0)]
             for k in ("snapshot", "disk"):
-                q = next((q for q in near if q.get(k) is not None), None)
+                q = next((q for q in near if listed(q, k, r[k]) is not None), None)
                 if q is None:
                     print(f"{r['trial']}: {k} listing missed at {DEFAULT_OFFSETS[i]}", file=sys.stderr)
                     continue
-                pr = ProbeResult({r[f"{k}_marker"]} if r[k] in q[k] else set(), items=[{"name": r[k], "listed": r[k] in q[k]}],
+                here = listed(q, k, r[k])
+                pr = ProbeResult({r[f"{k}_marker"]} if here else set(), items=[{"name": r[k], "listed": here, "state": q[k].get(r[k])}],
                                  calls=[f"Microsoft.Compute/{k}s/read"])
                 record.save_observation(s, f"azure.{k}s", off, pr, actor="reader", mode="live", observed_at=ts(q["started"]))
         paths.append(p)

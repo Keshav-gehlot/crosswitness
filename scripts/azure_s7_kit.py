@@ -4,12 +4,13 @@
 Standard library and the Azure CLI only, so it runs unchanged in Azure Cloud Shell or on the PC.
 The deletion itself is always run by hand (docs/runbooks/PROTOCOL.md): `commands` prints it.
 
-    kit.py plan P1 --arms ABCD --trials 3 --controls 3 --seed 7   # names and random order, no Azure call
+    kit.py plan P1 --arms ABC --trials 3 --controls 3 --seed 7   # names and random order, no Azure call
     kit.py create P1        # one marked disk + one snapshot per row (writes: disk, snapshot)
     kit.py read P1 T-5min   # read every snapshot and disk through a 10-minute read-only SAS, check SHA-256
     kit.py commands P1      # print the delete commands for the operator to run by hand
     kit.py sas P1           # arm D: hold a read SAS and copy slowly while the operator deletes
-    kit.py watch P1 --hours 24.5   # list snapshots and disks every 30 s for 1 h, then every 10 min
+    kit.py watch P1         # list snapshots and disks every 30 s until 1 h after the last delete, then every
+                            # 10 min until 24.5 h after it. After a restart, start it again: it carries on
     kit.py log P1           # save the resource group's Activity Log (raw, keep out of git)
 
 Set CW_AZURE_SUBSCRIPTION first: every Azure step stops if the CLI is in any other subscription.
@@ -38,6 +39,8 @@ RG = "cw-msobb-rg"
 LOC = "centralindia"
 DATA = 20 * 1024 * 1024            # smallest direct-upload disk: 20 MiB of data + a 512-byte VHD footer
 CHUNK = 4 * 1024 * 1024
+DELETES = {"A": ("snapshot",), "B": ("disk",), "C": ("disk", "snapshot"), "D": ("snapshot",)}      # what the operator deletes, by arm
+FAST_S, LAST_S = 3600, 24.5 * 3600      # how long after the LAST delete the watch lists every 30 s, and how long at all
 TAGS = ["project=crosswitness", "purpose=rq0-isolated-test", "test=MSOBB"]
 ALLOWED = (("account", "show"), ("version",), ("disk", "create"), ("disk", "list"), ("disk", "show"),
            ("disk", "grant-access"), ("disk", "revoke-access"), ("snapshot", "create"), ("snapshot", "list"),
@@ -161,8 +164,9 @@ def cmd_plan(a):
         for kind, n, letter in (("trial", a.trials, "T"), ("control", a.controls, "K")):
             for i in range(1, n + 1):
                 t = f"S7-{arm}-{a.run}-{letter}{i:02d}"
+                m = f"cw-{t}-100000"          # one marker for both: the snapshot is a copy of the disk, the same evidence twice
                 out.append({"trial": t, "arm": arm, "kind": kind, "disk": f"cws7-{t[3:]}-disk", "snapshot": f"cws7-{t[3:]}-snap",
-                            "snapshot_marker": f"cw-{t}-100000", "disk_marker": f"cw-{t}-100001"})
+                            "snapshot_marker": m, "disk_marker": m})
     random.Random(a.seed).shuffle(out)
     d.mkdir(parents=True)
     (d / "plan.json").write_text(json.dumps({"run": a.run, "seed": a.seed, "planned_at": now(), "rows": out}, indent=1))
@@ -243,11 +247,25 @@ def cmd_read(a):
             print(r["trial"], kind, "OK" if res["ok"] else "NOT READ", res.get("error", ""), flush=True)
 
 
+def saved(run, name):
+    """The lines of a raw file. A line cut short by a power failure is one lost reading, not the end of the run."""
+    f, out = run_dir(run) / name, []
+    for x in f.read_text(encoding="utf-8").splitlines() if f.exists() else ():
+        try:
+            out.append(json.loads(x))
+        except ValueError:
+            print(f"{f}: one unreadable line skipped", file=sys.stderr)
+    return out
+
+
+def read_back_ok(run):
+    return {(x["trial"], x["resource"]) for x in saved(run, "reads.jsonl") if x["ok"]}
+
+
 def cmd_commands(a):
     """Print only. Refuses rows whose content was not confirmed readable first, or with a disk in use."""
     guard()
-    reads = [json.loads(x) for x in (run_dir(a.run) / "reads.jsonl").read_text().splitlines()]
-    good = {(x["trial"], x["resource"]) for x in reads if x["ok"]}
+    good = read_back_ok(a.run)
     disks = {d["name"]: d for d in az("disk", "list", "-g", RG)}
     print("# Run by hand, as the operator, only after the written permission and the plan freeze (P1).")
     at = f"-g {RG} --subscription {SUB}"      # named in every command, so a changed default cannot redirect a delete
@@ -290,38 +308,78 @@ def cmd_sas(a):
 
 
 def cmd_watch(a):
+    """List the run's snapshots and disks until 24.5 h after the last delete, however long the deletes take: 156 of them,
+    by hand, are more than an hour's work, and the last trial needs its +24 h reading as much as the first."""
     guard()
     clock(a.run)
-    names = {r[k] for r in rows(a.run) for k in ("disk", "snapshot")}
-    start, end, failed = time.time(), time.time() + a.hours * 3600, 0
+    rs = rows(a.run)
+    names = {k: {r[k] for r in rs} for k in ("snapshot", "disk")}
+    seen, gone = set(), {}                 # gone: resource -> when a listing first lacked it
+
+    def note(rec, at):
+        for kind, mine in names.items():
+            if rec.get(kind) is None:      # a failed poll is not an absence
+                continue
+            seen.update(rec[kind])
+            for n in rec[kind]:
+                gone.pop(n, None)          # left out of one listing only: not a delete
+            for n in (mine - set(rec[kind])) & seen:
+                gone.setdefault(n, at)
+
+    f = run_dir(a.run) / "polls.jsonl"
+    if f.exists() and not f.read_bytes().endswith(b"\n"):
+        with open(f, "ab") as h:           # the line a power failure cut short must not swallow the next one
+            h.write(b"\n")
+    for rec in saved(a.run, "polls.jsonl"):
+        note(rec, datetime.fromisoformat(rec["ended"]).timestamp())
+    start, failed = time.time(), 0
     while True:
         rec = {"started": now()}
         for kind in ("snapshot", "disk"):
             try:
-                rec[kind] = {x["name"]: x.get("provisioningState") for x in az(kind, "list", "-g", RG) if x["name"] in names}
-            except AzError as e:       # a failed poll is not an absence
+                rec[kind] = {x["name"]: x.get("provisioningState") for x in az(kind, "list", "-g", RG) if x["name"] in names[kind]}
+            except AzError as e:
                 rec[kind], rec["error"] = None, str(e)
         rec["ended"] = now()
         save(a.run, "polls.jsonl", rec)
-        print(rec["ended"], {k: None if rec[k] is None else len(rec[k]) for k in ("snapshot", "disk")}, flush=True)
+        t = time.time()
+        note(rec, t)
+        good = read_back_ok(a.run)
+        left = {r[k] for r in rs if r.get("kind") == "trial" and {(r["trial"], "snapshot"), (r["trial"], "disk")} <= good
+                for k in DELETES[r["arm"]]} - set(gone)
+        last = max(gone.values(), default=None)
+        print(rec["ended"], {k: None if rec[k] is None else len(rec[k]) for k in ("snapshot", "disk")},
+              f"{len(left)} planned deletes to come" if left or last is None else f"{(last + LAST_S - t) / 3600:.1f} h to go", flush=True)
         failed = failed + 1 if "error" in rec else 0
         if failed >= 3:                    # an expired sign-in would otherwise cost the rest of the window unseen
             print(f"\a*** NOT WATCHING: {failed} polls in a row failed. Sign in again (az login) in another window; "
                   f"this watch goes on by itself. {rec['error'][:200]}", flush=True)
-        if time.time() >= end:
+        if not left and last is not None and t >= last + LAST_S:
             clock(a.run)
+            print("done: every planned delete was followed for 24 h", flush=True)
             return
-        time.sleep(a.every if time.time() - start < 3600 else 600)
+        if t - start >= a.hours * 3600:
+            clock(a.run)
+            print(f"\a*** STOPPED after --hours {a.hours:g}: {len(left)} planned delete{'' if len(left) == 1 else 's'} not seen"
+                  + (f", and the last one seen was followed for {(t - last) / 3600:.1f} h of 24" if last is not None and t < last + LAST_S else "")
+                  + ". Start the watch again to go on", flush=True)
+            return
+        time.sleep(a.every if left or last is None or t < last + FAST_S else 600)
 
 
 def cmd_log(a):
     guard()
-    s = datetime.now(timezone.utc) - timedelta(hours=a.hours)
-    r = az("monitor", "activity-log", "list", "-g", RG, "--start-time", s.isoformat(), "--end-time", now(), "--max-events", "5000")
-    if len(r) >= 5000:
-        raise SystemExit("5,000 events came back, the most one query returns: use a smaller --hours, or a delete may be missing")
-    (run_dir(a.run) / "activity-log.json").write_text(json.dumps({"queried_at": now(), "events": r}))
-    print(len(r), "events")
+    end, found = datetime.now(timezone.utc), {}
+    s = end - timedelta(hours=a.hours)
+    while s < end:                         # hour by hour: preparing and reading 156 trials alone writes thousands of records
+        e = min(s + timedelta(hours=1), end)
+        r = az("monitor", "activity-log", "list", "-g", RG, "--start-time", s.isoformat(), "--end-time", e.isoformat(), "--max-events", "5000")
+        if len(r) >= 5000:
+            raise SystemExit(f"5,000 events came back for the hour from {s:%Y-%m-%d %H:%M} UTC, the most this step asks for: a delete may be missing")
+        found.update((x.get("eventDataId") or json.dumps(x, sort_keys=True), x) for x in r)      # a record on the hour comes twice
+        s = e
+    (run_dir(a.run) / "activity-log.json").write_text(json.dumps({"queried_at": now(), "events": list(found.values())}))
+    print(len(found), "events")
 
 
 def main(argv=None):
@@ -333,7 +391,7 @@ def main(argv=None):
         p.add_argument("run")
         p.set_defaults(fn=fn)
         if name == "plan":
-            p.add_argument("--arms", default="ABCD"); p.add_argument("--trials", type=int, default=3)
+            p.add_argument("--arms", default="ABC", help="arm D waits (EXPERIMENT_PLAN, 26 Dec 2026): name it to plan it"); p.add_argument("--trials", type=int, default=3)
             p.add_argument("--controls", type=int, default=3); p.add_argument("--seed", type=int, required=True)
         if name == "create":
             p.add_argument("--parallel", type=int, default=6)
@@ -342,9 +400,10 @@ def main(argv=None):
         if name == "sas":
             p.add_argument("--seconds", type=int, default=3600); p.add_argument("--copy-minutes", type=float, default=25)
         if name == "watch":
-            p.add_argument("--hours", type=float, default=24.5); p.add_argument("--every", type=int, default=30)
+            p.add_argument("--hours", type=float, default=36, help="stop after this long even if a planned delete never came")
+            p.add_argument("--every", type=int, default=30)
         if name == "log":
-            p.add_argument("--hours", type=float, default=30)
+            p.add_argument("--hours", type=float, default=40)
     a = ap.parse_args(argv)
     a.fn(a)
 
