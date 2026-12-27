@@ -21,7 +21,8 @@ key, P1.6) and an **operator** (the threat model's permissions for the scenario 
 bucket). They must be different identities; the session refuses otherwise.
 
 ## One trial, step by step
-1. **Session file.** `python -m crosswitness.collect init S2-A-001.json`, then fill it from the
+1. **Session file.** `python -m crosswitness.collect init S2-A-001.json` (keep session files in `sessions/`: they hold
+   account ids, and git ignores that folder), then fill it from the
    `infra/aws` (or `infra/azure`) outputs and the scenario's runbook: trial id, scenario, arm, the exact
    catalogue operation, configuration κ, `offsets` and `horizon` from the runbook's "Timing points"
    (e.g. S5 arm B: horizon `+34d`), the sources to observe, and `signals` (the TEDD look-alike signals

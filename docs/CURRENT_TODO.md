@@ -80,7 +80,7 @@
 ### P4: release and maintain the application project
 
 - [x] Uncommitted changes: all current work is on the branch of pull request #4 (27 Dec 2026). The branches `autopilot/2026-12-15` and `paper/method-gaps-2026-12-15` hold superseded versions and should not be merged.
-- [x] Full test suite and application smoke check, 27 Dec 2026: 757 tests pass (Python 3.10 and 3.13 on Linux), the smoke check passes, and ten pages open at phone and desktop size without errors. Repeat after every change; CI adds Windows.
+- [x] Full test suite and application smoke check, 27 Dec 2026: 758 tests pass (Python 3.10 to 3.13 on Linux, 3.10 and 3.12 on Windows), the smoke check passes, also in the container with PostgreSQL, and ten pages open at phone and desktop size without errors. Repeat after every change.
 - [ ] Confirm the app’s current phone/remote setup with a unique token and HTTPS/private network before exposing it beyond the local machine. Keep credentials out of the repo.
 - [ ] Keep README, architecture, this list, paper status and generated counts aligned whenever code or campaign status changes.
 

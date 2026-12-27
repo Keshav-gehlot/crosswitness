@@ -514,6 +514,16 @@ def test_no_runbook_asks_azure_for_an_empty_range():
         assert "--offset 0" not in p.read_text(encoding="utf-8"), p.name
 
 
+def test_filled_session_files_stay_out_of_the_public_repository(tmp_path):
+    """They hold the subscription id and account names. Their vault is the repository's own, which the backup copies."""
+    assert {"sessions/", "vault/", "runs/", "cw-data/", "*.tfstate"} <= set((ROOT / ".gitignore").read_text(encoding="utf-8").split())
+    (tmp_path / "sessions").mkdir()
+    for d in runbook_sessions():
+        p = tmp_path / "sessions" / f"{d['trial']}.json"
+        p.write_text(json.dumps(d))
+        assert load_session(p).vault == (tmp_path / "vault").resolve()
+
+
 def test_the_backup_takes_single_files_too(tmp_path, monkeypatch):
     """The Terraform state is one file on one disk, and S3 needs it to put the deleted setting back."""
     import backup_evidence as be
