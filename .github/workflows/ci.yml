@@ -54,18 +54,24 @@ jobs:
         working-directory: docs/paper
         run: |
           set -e
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
-          bibtex crosswitness
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness | tail -3
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
-          bibtex crosswitness-short
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" | tail -3
+          build() {   # job name, source
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" >/dev/null
+            bibtex "$1"
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" >/dev/null
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" | tail -3
+          }
+          pages() { pdfinfo "$1.pdf" | awk '/^Pages/{print $2}'; }
+          build crosswitness '\input{crosswitness}'
+          build crosswitness-short '\def\SHORT{}\input{crosswitness}'
+          build full-ack '\def\ACK{}\input{crosswitness}'
+          build short-ack '\def\ACK{}\def\SHORT{}\input{crosswitness}'
           pdflatex -interaction=nonstopmode -halt-on-error supplement >/dev/null
           pdflatex -interaction=nonstopmode -halt-on-error supplement | tail -2
-          for f in crosswitness crosswitness-short supplement; do echo "PAGES $f $(pdfinfo $f.pdf | awk '/^Pages/{print $2}')"; done
+          for f in crosswitness crosswitness-short full-ack short-ack supplement; do echo "PAGES $f $(pages $f)"; done
           grep -h "Warning: Citation\|undefined" crosswitness.log crosswitness-short.log || echo "no undefined references"
+          # The limits must hold with the statements that IEEE requires and the drafts hide.
+          test "$(pages full-ack)" -le 11
+          test "$(pages short-ack)" -le 8
       - uses: actions/upload-artifact@v4
         with:
           name: paper-pdfs

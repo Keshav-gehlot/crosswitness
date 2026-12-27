@@ -726,7 +726,7 @@ views.campaign = async () => {
       <div class="figures"><div class="figure"><div class="label">Arm–configuration cells</div><div class="value">${c.cells}</div></div>
         <div class="figure"><div class="label">Runs including controls</div><div class="value">${c.runs.toLocaleString()}</div></div>
         <div class="figure"><div class="label">Trial-days</div><div class="value">${Math.round(c.trial_days).toLocaleString()}</div><div class="ci">trials × horizon, not calendar time</div></div></div>
-      <p class="small muted" style="margin:14px 0 32px">${esc(c.rules)}.</p>
+      <p class="small muted" style="margin:14px 0 32px">${esc(c.rules)}</p>
       <section aria-labelledby="h-cells" style="margin-top:0"><div class="section-head"><h2 id="h-cells">Cells</h2></div><div id="t"></div></section>`,
     mount(p) {
       mountTable($("#t", p), table({ rows: c.rows, pageSize: 100, sort: { key: "trial_days", dir: "desc" }, columns: [
@@ -753,7 +753,7 @@ views.collector = async () => {
             <label class="field">Scenario<select name="scenario">${scen.map(s => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join("")}</select></label>
             <label class="field">Arm<input name="arm" value="A" maxlength="1" style="width:64px" autocomplete="off" aria-describedby="trial-err"></label></div>
           <label class="field">Cloud account settings (JSON)<textarea name="provider" rows="9" spellcheck="false" placeholder='{"aws":{"account_ids":["123456789012"],"region":"us-east-1","reader_profile":"cw-reader","operator_profile":"cw-operator","marker_bucket":"cw-markers-123456789012","data_markers":false},"sources":[{"name":"aws.event_history","probe":"aws_event_history","independence_group":"aws-control-plane"},{"name":"aws.trail_s3","probe":"aws_trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}},{"name":"aws.trail_s3.versions","probe":"aws_s3_versions","recovers":"aws.trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}}]}'></textarea></label>
-          <p class="small muted">Paste the provider block and source list from your isolated account's infrastructure outputs and runbook. For Azure, provide <code>"aws": null</code>, an <code>azure</code> block with <code>subscription_ids</code>, <code>marker_resource_id</code> and <code>marker_kind</code>, plus Azure probes in <code>sources</code>. Credentials stay on this computer; never paste keys or passwords here.</p>
+          <p class="small muted">Paste the provider block and source list from your isolated account's infrastructure outputs and runbook. For Azure, provide <code>"aws": null</code>, an <code>azure</code> block with <code>subscription_ids</code>, <code>marker_resource_id</code>, <code>marker_kind</code> and <code>target_resource_id</code> (what the operation changes), plus Azure probes in <code>sources</code>. Credentials stay on this computer; never paste keys or passwords here.</p>
           <p class="err" id="trial-err"></p><div><button class="btn primary" type="submit">Create session</button></div></form></div>
         <div class="section-head" style="margin-top:32px"><h2>Sessions</h2></div><div id="t"></div></section>
         <section style="margin-top:0" id="plan" aria-live="polite"><div class="empty"><h3>No session selected</h3><p>Choose a session to see its sources, offsets and the marker schedule for a planned operation time.</p></div></section></div>`,

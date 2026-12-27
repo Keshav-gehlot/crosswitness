@@ -79,13 +79,13 @@ Synthetic results are labelled throughout the app. They are for checking the sof
 
 ## Back up the raw evidence
 
-`runs/`, `vault/` and `cw-data/` are not in Git, and a trial cannot be repeated. After every round, copy them to another disk:
+`runs/`, `vault/` and `cw-data/` are not in Git, and a trial cannot be repeated. Neither is the Terraform state, without which S3 cannot put a deleted setting back. After every round, copy them to another disk:
 
 ```sh
 python scripts/backup_evidence.py runs vault cw-data infra/azure/terraform.tfstate --to F:/cw-backup
 ```
 
-Name only the folders that exist. The script reads every file back from the ZIP and compares its SHA-256; `--check ZIP` repeats that later. Stop the app first if `cw-data` holds its database.
+Name only what exists. Keep the ZIP private: it holds account identifiers and, with the Terraform state, storage keys. The script reads every file back from the ZIP and compares its SHA-256; `--check ZIP` repeats that later. Stop the app first if `cw-data` holds its database.
 
 ## Command-line tools
 

@@ -61,7 +61,7 @@ S3 & subscription setting deleted; resource setting deleted; archive setting und
 S4 & log-group retention 1 day; log group deleted; bucket lifecycle 1 day (current and legacy API) & +48, +72, +96\,h, +7\,d (A, censored); +72\,h (B); +10, +14\,d (C, censored) & A\,b B\,a C\,b\\
 S5 & workspace retention; table retention; storage lifecycle; analytics-only retention; 30-day purge flag & +29, +31, +34\,d (A, B, E: 30-day wait); +7\,d (C censored, D) & A\,b B\,a C\,b D\,b E\,b\\
 S6 & snapshot deleted; deleted with a Recycle Bin rule & +23, +25, +48\,h (B) & A\,a B\,a\\
-S7 & snapshot; disk; both; with active SAS & -- & A\,c B\,c C\,c D\,c\\
+S7 & snapshot; disk; both; with active SAS & listed every 30\,s until 1\,h after the round's last deletion, then every 10\,min & A\,c B\,c C\,c D\,c\\
 S8 & AWS stop; AWS terminate; Azure deallocate; Azure delete & horizon +1\,h & A\,a B\,a C\,b D\,b\\
 V1 & ingestion stopped & -- & A\,a\\
 V2 & federation off, termination protection off, store deleted (in that order); federation only & +6\,d, +7\,d\,1\,h, +8\,d (A) & A\,a B\,a\\
@@ -79,7 +79,7 @@ V11 & Locked EBS Recycle Bin rule unlocked, deleted or shortened (\texttt{Unlock
 ``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 and B16--B19 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Planned trials per cell}
-Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration.
+Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration. S5 arm B needs a diagnostic-setting slot of the subscription per trial, of which four are free: three waves of 34\,d after 32\,d of seeding. V11 and B19 change a rule that applies to a whole Region, so they take 580 days divided by the number of Regions used.
 \IfFileExists{generated/campaign_plan.tex}{\input{generated/campaign_plan.tex}}{\TBM{run scripts/campaign\_size.py}}
 
 \section{Results without an attack campaign: detail}

@@ -62,3 +62,10 @@ Classes: **(a)** fully documented · **(b)** documented vaguely ('typically', 'm
 | V11 C – rule change attempted during the delay (control) | a | nothing: a locked or pending-unlock rule cannot be modified or deleted | zero 0 h | zero 0 h | every protected snapshot | https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-unlock.html (2026-12-15, read-directly) |
 
 Totals: 54 arms – (a) 27, (b) 17, (c) 10.
+
+## Read after the table was fixed (27 Dec 2026)
+
+The table and its JSON stay as they were fixed. What has been read since is recorded here, so that the comparison can name it.
+
+- **S2 A, events in flight.** The CloudTrail User Guide says that a trail can still receive events that occurred before logging was turned off, and that event selectors are not evaluated for them ("Turning off logging for a trail", https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-turning-off-logging.html). It gives no time limit and no share. The prediction (events *after* t0 are lost) is not touched; markers written just before t0 that arrive late agree with the documentation.
+- **S2 C and V4 A–D, delivery that fails.** The User Guide says that CloudTrail tries for 30 days to redeliver log files if the trail is misconfigured, "for example, the S3 bucket is unreachable" (https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-s3-bucket-policy-for-cloudtrail.html). It names no KMS key, so the table's "delivery afterwards not documented" for V4 stands, but the sentence may be meant to cover it. In S2 C the operator's bucket accepts the files, so nothing waits for redelivery. If files of the gap arrive after a V4 trial's clean-up has made the key usable again, that is a recovery the owner's window does not list, and it is reported as a difference.

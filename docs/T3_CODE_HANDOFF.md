@@ -105,7 +105,7 @@ Never fabricate campaign rows to clear a paper placeholder. Synthetic data must 
 
 These are material; check the linked source files for changes before acting:
 
-1. No verified campaign data directory with the required isolated AWS and Azure trials is recorded. The Azure identity/subscription shown in prior user-provided context was `90edb88d-8bff-41f3-9a35-61c29ccc0530`; that alone does not prove the subscription is isolated or cleared for experiments. AWS test-account readiness has not been demonstrated in the project evidence.
+1. No verified campaign data directory with the required isolated AWS and Azure trials is recorded. The Azure identity/subscription shown in prior user-provided context was one Free Trial subscription (its id is kept out of git); that alone does not prove the subscription is isolated or cleared for experiments. AWS test-account readiness has not been demonstrated in the project evidence.
 2. RQ0 results (lost sets, median/95% CI recovery windows, survivor sets and zero-window operations) must remain pending until campaign records are collected and validated.
 3. `stats.turnbull()`, the collector/export interval-endpoint path, and RQ3 API/bytes/storage aggregation are implemented in software (`classify.py`, `record.py`, `graph.py`, `evaluate.py`), but have not yet been run on live campaign data.
 4. Legal/ethics written determinations, frozen preregistration, timing pilot and final sample-size table, artifact DOI, and final page counts are separate publication gates. Refer to [docs/paper/SUBMISSION_CHECKLIST.md](paper/SUBMISSION_CHECKLIST.md).
