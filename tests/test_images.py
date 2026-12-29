@@ -317,8 +317,11 @@ class Azure:
 
     def az(self, args):
         self.calls.append(args)
+        if args == ["group", "list"]:
+            return json.dumps([{"name": "cw-rg"}, {"name": "empty"}])
         if args[1] == "list":
-            return json.dumps([t["row"] for t in self.things.values() if t["kind"] == args[0]])
+            assert args[0] == "snapshot" or args[2] == "--resource-group"          # Azure CLI 2.94.1 refuses "disk list" without a group
+            return json.dumps([t["row"] for t in self.things.values() if t["kind"] == args[0] and args[3:] != ["empty"]])
         assert args[1:3] == ["grant-access", "--ids"] and args[4:6] == ["--access-level", "Read"]
         url = f"https://md-{len(self.links)}.blob.example/x?sig=SECRET{len(self.links)}"
         self.links[url] = [args[3], self.lives]

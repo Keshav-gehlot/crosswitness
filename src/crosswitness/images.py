@@ -365,7 +365,9 @@ def _azure(az: Callable[[list], str], p: Mapping, kind: str, http: Callable, sle
     only, cap = re.compile(p.get("only", "")), p.get("max_gib", 1024) * 2**30
 
     def read(since, until, have):
-        rows = [r for r in json.loads(az([kind, "list"])) if only.search(r["id"])]
+        # Azure CLI 2.94.1 lists disks by resource group only (found on Azure, 29 Dec 2026).
+        groups = [g["name"] for g in json.loads(az(["group", "list"]))] if kind == "disk" else [None]
+        rows = [r for g in groups for r in json.loads(az([kind, "list", *(["--resource-group", g] if g else [])])) if only.search(r["id"])]
         when = lambda r: kind == "disk" and _get(r, "lastOwnershipUpdateTime") or r["timeCreated"]
         for r in sorted(rows, key=when, reverse=True):
             key, at, state = f"{r['id']}@{when(r)}", _posix(when(r)), r.get("diskState") or ""

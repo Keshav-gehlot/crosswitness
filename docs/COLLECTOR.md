@@ -100,7 +100,7 @@ bucket). They must be different identities; the session refuses otherwise.
 
 Readers go through a wrapper that refuses any API outside VEPA's read-only allow-list; the Azure runner
 accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `monitor log-analytics workspace
-list`, `monitor diagnostic-settings list`, `monitor diagnostic-settings subscription list`, `snapshot list`, `disk list`,
+list`, `monitor diagnostic-settings list`, `monitor diagnostic-settings subscription list`, `group list`, `snapshot list`, `disk list`,
 `snapshot grant-access` and `disk grant-access` with the access level Read (the copier's read links), `storage blob list` and
 `storage blob download`, plus the two marker writes for the operator.
 
