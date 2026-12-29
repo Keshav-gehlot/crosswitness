@@ -1,21 +1,231 @@
 % CROSSWITNESS -- supplementary material (task 48). Builds with plain pdflatex (article class).
 \documentclass[10pt]{article}
 \usepackage[margin=2.2cm]{geometry}
-\usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor,graphicx}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array,url,xcolor,graphicx,longtable,tikz}
+\usepackage{xurl}
 \newcommand{\TBM}[1]{\textcolor{red}{\textbf{[TBM: #1]}}}
 \newcommand{\KG}[1]{\textcolor{blue}{\textbf{[Keshav: #1]}}}
 \input{results_defaults}
+\input{catalogue_rows}
 \input{generated/desk_results}
 \input{generated/azure_baseline}
+\input{generated/technique}
+\input{generated/tally}
 \newtheorem{lemma}{Lemma}
+\newtheorem*{theoremA}{Theorem 2 of the paper}
+\newtheorem*{theoremB}{Theorem 3 of the paper, first part}
+\newtheorem*{theoremC}{Theorem 3 of the paper, second part}
+\newtheorem*{propA}{Proposition 1 of the paper}
+\newtheorem*{propB}{Proposition 2 of the paper}
 \title{Supplementary material for\\ \emph{CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure}}
 \author{}
 \date{}
 \begin{document}
 \maketitle
 
-\section{VEPA: feasibility and the greedy heuristic}
-VEPA runs copies on one worker, all available from the time $t$ at which TEDD flags the event. Copy $c$ takes $d_c$ and must finish by its deadline $D_c$.
+\section{Proofs}
+Notation as in the paper. For a source $e$: $\Delta_e$ is the interval between the starts of two copies, $\ell_e$ the longest copy time, $D_e$ the longest time from an event to its record being readable, $c_e$ the cost of a copy, $f_e$ the floor. Theorems~1 and~4 are proved in the paper.
+
+\subsection{No better schedule}
+A \emph{schedule} for an activity is any sequence of copies of the sources that record it. Copy $k$ of source $e_k$ starts at $s_k$, ends at $s_k+\ell_{e_k}$ and then has saved every event up to $s_k-D_{e_k}$, and in the worst case no later one. The \emph{loss} at time $t$ is the length of the time before $t$ whose events are not yet saved, and the \emph{worst case} $L$ of a schedule is the supremum of the loss in the long run.
+
+\begin{lemma}\label{lem:one}
+A schedule for one activity with worst case $L$ costs at least $\rho(L)=\min_e c_e/(L-D_e-\ell_e)$ per unit of time, where the minimum is over the sources of the activity with $D_e+\ell_e<L$. Copies of a minimising source at equal intervals $L-D_e-\ell_e$ attain it.
+\end{lemma}
+\begin{proof}
+Keep only the copies that move the saved time forward when they end, and number them $1,2,\dots$ in that order; dropping the others lowers the cost. Just before copy $j+1$ ends, events are saved up to $s_j-D_j$, so the loss is $s_{j+1}+\ell_{j+1}-s_j+D_j\le L$. Hence $s_{j+1}-s_j\le L-D_j-\ell_{j+1}$, and summing,
+\[
+s_{n+1}-s_1\;\le\;\sum_{j=1}^{n}\bigl(L-D_j-\ell_j\bigr)+\ell_1-\ell_{n+1}\;\le\;\frac{1}{\rho(L)}\sum_{j=1}^{n}c_j+\ell_1 ,
+\]
+because $L-D_j-\ell_j\le c_j/\rho(L)$ for every source (trivially if the left side is not positive). So the cost per unit of time is at least $\rho(L)$ in the limit. For equal intervals $\Delta$ of one source the loss just before a copy ends is $\Delta+\ell_e+D_e$, which gives equality.
+\end{proof}
+
+\begin{theoremA}
+Leave floors and cut-offs aside, and let no two activities share a source. Against an attacker who sees the copies and can wait, no schedule with the same budget has a smaller worst case, be it periodic or not, random or not, or a mix of an activity's sources.
+\end{theoremA}
+\begin{proof}
+Let activity $a$ have weight $\omega_a$ and worst case $L_a$. By Lemma~\ref{lem:one} the schedules cost at least $\sum_a\rho_a(L_a)$, which must not exceed the budget $B$. Let $e(a)$ attain the minimum in $\rho_a(L_a)$ and put $\Delta_a=c_{e(a)}/\rho_a(L_a)$, so that $L_a=\Delta_a+\ell_{e(a)}+D_{e(a)}$ and $\sum_a c_{e(a)}/\Delta_a\le B$. By the Cauchy--Schwarz inequality
+\[
+\Bigl(\sum_a\sqrt{c_{e(a)}\,\omega_a}\Bigr)^2\le\sum_a\frac{c_{e(a)}}{\Delta_a}\,\sum_a\omega_a\Delta_a\le B\sum_a\omega_a\Delta_a ,
+\]
+so $\sum_a\omega_aL_a\ge\bigl(\sum_a\sqrt{c_{e(a)}\omega_a}\bigr)^2/B+\sum_a\omega_a(\ell_{e(a)}+D_{e(a)})$, with equality exactly for the intervals of Eq.~(1) in the paper. VEPA tries every choice of $e(a)$, so its plan attains the smallest value. The argument uses no property of the schedule but its cost, so it holds for every realisation of a random one whose long-run cost stays within the budget. The attacker reaches the bound by striking when the loss, which it can see, comes close to it.
+\end{proof}
+If two activities share a source, a copy serves both, and copies of a second source placed between those of the shared one can lower one worst case at no loss to the other. VEPA does not search for such mixtures. Its plan is then still valid, and Theorem~1 still gives its worst case, but a better one may exist.
+
+\subsection{Exactness of the comparison}
+\begin{propA}
+In each free field it suffices to try the values listed in $C$ and $C'$, and every string $p\#q$, where $p$ is a listed prefix or empty, $q$ a listed suffix or empty, and $\#$ a character that occurs nowhere in $C$ or $C'$.
+\end{propA}
+\begin{proof}
+A condition on a field depends on its value $v$ only through the listed values that $v$ equals, the listed prefixes that it starts with and the listed suffixes that it ends with. Let $v$ equal no listed value, and let $p$ and $q$ be its longest listed prefix and suffix (or empty). A listed prefix of $v$ is not longer than $p$ and hence a prefix of $p$, and every listed prefix of $p$ is one of $v$. The listed prefixes of $p\#q$ are those of $p$ as well, because none contains $\#$. The same holds for suffixes. Since $p\#q$ contains $\#$, it equals no listed value. So $v$ and $p\#q$ meet the same conditions. Fields with a fixed set of values, such as the read-only flag, are tried in full. An event outside $C'$ and inside $C$ exists if and only if one exists whose fields take these values.
+\end{proof}
+
+\subsection{The certificate of blind time}
+\begin{theoremB}
+Let the attacker decide at every moment, from everything that has happened so far, whether the log is blind. The probability that it is blind for $b$ or more in total while every probe arrives is at most $e^{-b/\Gamma}$.
+\end{theoremB}
+\begin{proof}
+Let $N$ be the Poisson process of probes with rate $1/\Gamma$ and $\beta(t)\in\{0,1\}$ the attacker's decision, which depends only on what happened before $t$; the times of future probes come from a secret seed and are independent of that. Let $B(t)=\int_0^t\beta\,du$ be the blind time and $M(t)=\int_0^t\beta\,dN$ the number of lost probes. Then $Z(t)=\mathbf 1\{M(t)=0\}\,e^{B(t)/\Gamma}$ satisfies $dZ=-Z(t^-)\beta(t)\,(dN-dt/\Gamma)$. This is an integral of a predictable, bounded integrand against the compensated Poisson process, hence a martingale on every bounded period, with mean $Z(0)=1$. Let $T$ be the first time at which $B$ reaches $b$, and $H$ the end of the period. If $B(H)\ge b$ and no probe was lost, then $T\le H$ and $Z(T)=e^{b/\Gamma}$. By optional stopping, $1=\mathrm E\,Z(\min(T,H))\ge e^{b/\Gamma}\,\Pr(T\le H,\,M(T)=0)$.
+\end{proof}
+\textbf{Probes chosen from a grid.} If each event of a regular series with spacing $g$, such as the campaign's markers, serves as a probe with probability $g/\Gamma$, independently and in secret, then the chance that none of $m$ blind events was chosen is at most $(1-g/\Gamma)^m\le e^{-mg/\Gamma}$, so the same bound holds.
+
+\textbf{Missing probes.} Measured on the clock of blind time, lost probes form a Poisson process with rate $1/\Gamma$, whatever the attacker's strategy. Let $b_k$ solve $\Pr(\mathrm{Poisson}(b_k/\Gamma)\le k)=\alpha/2^k$. The probability that $k$ probes are missing for some $k\ge1$ while the blind time is at least $b_k$ is then at most $\sum_{k\ge1}\alpha/2^k=\alpha$. This is a statement of its own beside Theorem~3, each with an error of at most $\alpha=5\%$. A run of missing probes also brackets the blind time: it began after the last probe before the run that arrived and ended before the first one after it.
+
+\subsection{No other timing of the probes is better}
+A \emph{scheme} decides when to send probes, at fixed or at random times, and may react to what happens. In every realisation it sends at most $1/\Gamma$ probes per unit of time in the long run. The attacker knows the scheme, but not its secret random choices, and can wait.
+\begin{theoremC}
+Let $b>0$ and $\varepsilon>0$. Against any such scheme the attacker can keep the log blind for $b$ in total so that, with a probability of at least $e^{-(1+\varepsilon)b/\Gamma}$, every probe arrives.
+\end{theoremC}
+\begin{proof}
+Let $N(t)$ be the number of probes sent up to $t$, and $\Lambda(t)$ its compensator with respect to what the attacker sees, so that $N-\Lambda$ is a martingale. Outside a set of times of total length zero, which holds the moments at which a probe has a positive chance of its own, such as the times of a fixed heartbeat, $\Lambda$ grows at a rate $\lambda(t)$ that the attacker can work out from the past. Put $c=(1+\varepsilon)/\Gamma$. The attacker keeps the log blind at the times outside that set with $\lambda(t)\le c$, until the blind time reaches $b$.
+
+It gets there: up to $t$, the times with $\lambda>c$ have a total length of at most $\Lambda(t)/c$. By the strong law for counting processes, $N(t)/\Lambda(t)\to1$ where $\Lambda(t)\to\infty$, so this length is at most $t/(1+\varepsilon)+o(t)$. The other times have an infinite total length, and the blind time reaches $b$ at a finite time $T$.
+
+It does so unnoticed with the stated probability: let $\beta(t)$ be $1$ while the log is blind and $0$ otherwise, and let $Z(t)=\exp\bigl(\int_0^t\beta\lambda\,du\bigr)$ until a probe is lost, and $0$ from then on. As in the proof above, $Z$ is a local martingale. Up to $T$ it stays between $0$ and $e^{cb}$, so it is a martingale, and $1=\mathrm E\,Z(T)\le e^{cb}\,\Pr(\text{no probe is lost before }T)$.
+\end{proof}
+The first part of the theorem bounds the same probability by $e^{-b/\Gamma}$ for probes at the points of a Poisson process. As $\varepsilon$ can be as small as one likes, no scheme with as many probes has a smaller bound. Two examples: if one probe is sent at a random moment of every interval, the attacker blinds the log from its arrival until the interval ends, half of the time on average, and is never noticed. If the gaps are sums of two exponential ones, an attacker who strikes for a tenth of the mean spacing after each probe reaches $\Gamma\ln20$ unnoticed in \TQStagesUnnoticed{} of 20{,}000 simulated runs, against 5\% for the Poisson process.
+
+\subsection{Reading a meter}
+\begin{propB}
+If one client made all metered responses by copying a stretch of the listing, TALLY keeps that copy. Every copy that it keeps would have shown the same reading for some overhead.
+\end{propB}
+\begin{proof}
+The three numbers $q$, $M-m$ and $T-qm$ do not change when every weight grows by the same $h$, so the true copy has the metered fingerprint. Conversely, let a window with weights $v_1,\dots,v_q$ have it, and take the overhead $m-\min_i v_i$. The meter then shows $q$ responses with minimum $m$, maximum $m+(M-m)=M$ and sum $(T-qm)+qm=T$.
+\end{proof}
+\textbf{Nothing better follows from $Q$ and $B$ alone.} Set the headers aside, and let $k$ be the number of objects that Theorem~4 allows to have been read in full, smaller than $Q$ and than the number of objects. Reading the $k$ smallest in full and the rest of the $B$ bytes from the next one, in the remaining $Q-k$ requests, shows the same $Q$ and $B$; the next one is then not read in full, because it does not fit. If any $Q$ objects hold $B$ bytes or more, reading a part of each shows them too. So neither bound can be lowered without more information.
+
+\textbf{Single reads.} Let $x_1,\dots,x_n$ be the weights of single responses that the meter gives away: all of them in minutes with up to three responses, the smallest and the largest in others. TALLY keeps every overhead $h$ for which each $x_i-h$ is the weight of some object, and lists for response $i$ the objects of weight $x_i-h$ for all $h$ kept. An object is on the list of response $i$ exactly if some overhead and some choice of whole objects, with this one as the $i$-th, explain all the $x_j$. No method can therefore shorten a list from the same weights. In minutes with more than three responses the sum restricts the others too; TALLY does not use it.
+
+\section{TALLY: meters, recordings and results}\label{sec:tallysup}
+\textbf{Meters.} What we found documented, read on 29 December 2026. Where a meter only counts, TALLY's first step still applies: responses metered minus records found.
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.8cm}l@{}}
+\toprule
+Service & Meter & Resolution & Shows & Kept\\
+\midrule
+Azure Blob Storage & \texttt{Transactions}, \texttt{Egress}, \texttt{Ingress} & minute; operation, kind of credential & count; bytes: sum, smallest, largest & 93 days\\
+Azure Key Vault & \texttt{ServiceApiHit}, \texttt{ServiceApiResult} & minute; operation & count & 93 days\\
+Amazon S3 & usage report & hour; bucket, operation & count; bytes: sum & not stated\\
+Amazon S3 & request metrics; must be switched on, and delivery is best effort & minute; bucket, prefix or tag & count; bytes: sum, smallest, largest & 15 months\\
+Amazon DynamoDB & \texttt{SuccessfulRequestLatency} & minute; table, operation & count & 15 months\\
+\bottomrule
+\end{tabular}\end{center}
+{\footnotesize Sources: \url{https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-storage-storageaccounts-blobservices-metrics}; \url{https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-keyvault-vaults-metrics}; \url{https://docs.aws.amazon.com/AmazonS3/latest/userguide/aws-usage-report.html}; \url{https://docs.aws.amazon.com/AmazonS3/latest/userguide/metrics-dimensions.html}; \url{https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html}. Whether \texttt{Egress} counts headers is not documented; an answer on Microsoft Q\&A adds them: \url{https://learn.microsoft.com/en-us/answers/questions/172078/get-metrics-on-azure-storage-account-blob-being-us}. Azure's metrics can no longer be queried once the resource is deleted: \url{https://learn.microsoft.com/en-us/answers/questions/373415/azure-metrics-for-the-deleted-resources}.\par}
+
+\textbf{Clients.} Observed: AzCopy 10.32.2 fetches ranges of 8\,MiB and sends no request for an empty object; the Azure SDK for Python 12.31.1, on which the Azure CLI is built, asks for 32\,MiB first and 4\,MiB per later request; rclone 1.76.0 sends one request per object of up to 256\,MiB. Taken from documentation: the .NET SDK, 256 and 4\,MiB. The listing fixes these parts of a response's headers: the digits of its length and range, content type, encoding, language, disposition and cache control, a stored MD5, metadata, and the time of the last tier change.
+
+\textbf{How the copies were recorded.} Five public repositories (fivethirtyeight/\allowbreak data, commit 4c1ff5e; openpreserve/\allowbreak format-corpus, be8d9e9; yavuzceliker/\allowbreak sample-images, 18f67ef; apache/\allowbreak tika, 547ce4a; kubernetes/\allowbreak website, 9a877df) were uploaded as five containers of one account to Azurite 3.38.0, Microsoft's storage emulator: \TYListing{} files, 2.5\,GB. Container, folder, tool and kind of selection (a folder, a folder without its subfolders, the files with one ending) were drawn at random. A proxy between tool and emulator counted the header and body bytes of every response. The emulator's headers are not Azure's; TALLY does not need to know them. The smallest copies read one file, the largest \TYLargest. TALLY accepts overheads from 150 to 1{,}500 bytes. The variant ``without cancelling the overhead'' in the paper's table knows only that range and applies it to the sum, the smallest and the largest weight separately. Weights and listing are in \texttt{docs/data/tally-downloads.json.gz}; every row of the paper's table was recomputed from that file with separately written code, with the same numbers.
+\begin{center}\footnotesize
+\begin{tabular}[t]{@{}lrrrr@{}}
+\toprule
+Files in the copy & Right & Wrong & Open & None\\
+\midrule
+\TYsizerows
+\bottomrule
+\end{tabular}\qquad
+\begin{tabular}[t]{@{}lrrrr@{}}
+\toprule
+Tool & Right & Wrong & Open & None\\
+\midrule
+\TYtoolrows
+\bottomrule
+\end{tabular}\end{center}
+In the two copies without an answer, the SDK read empty files, which it does with an extra request and other headers.
+
+\textbf{Readers outside the premises.} From the recorded copies of four or more files we made readings of three kinds of reader that TALLY does not model, 300 each. A name was never wrong, and the bounds of Theorem~4 held in all \TYOdd{} cases.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Reader & Right & Wrong & Open & None\\
+\midrule
+\TYoddrows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{Single reads.} One whole file read per minute by one client of unknown overhead, 200 simulated sessions per cell: share of the reads that are named after a session of 1, 2, 3, 5 or 10 reads. ``Own weight'': share of files whose weight no other file of the collection has. ``At most 10'': share of the reads with ten or fewer candidates after ten reads. The true file was always among them.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Collection & Files & Own weight & 1 & 2 & 3 & 5 & 10 & At most 10\\
+\midrule
+\TYsinglerows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{Real traffic.} The Azure Functions Blob Access Trace 2020 (Romero et al., SoCC 2021) holds 44.3 million accesses of 14 days. In \TYAccounts{} accounts with reads, \TYQuiet{} of the \TYHours{} account-hours have none. We took three random hours of each account, dropped a recorded copy of four or more files into each, as if made with the same kind of credential, and gave every stretch without an idle minute to TALLY on its own. The blobs of the trace are not in the listing, so whatever is named in a stretch without the copy is a false name: \TYTrafficFalse{} of \TYTrafficOther{} stretches with four or more reads, and \TYTrafficFalseSmall{} of \TYTrafficOtherSmall{} with two or three. A name for fewer than four responses is therefore a hint at best. The trace also shows how often sizes repeat in practice. In \TYOwnAccounts{} accounts with 100 to 50{,}000 blobs, the share of blobs with a weight of their own is \TYOwnMedian{} in the median (quartiles \TYOwnQuarter{} and \TYOwnUpper); \TYTenMedian{} have a weight that at most ten blobs share.
+
+\textbf{Other listings.} Simulated copies of whole folders of four or more files, \TYSimCases{} per listing, none named wrongly; the rest were open. The usage report shows neither extremes nor headers.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Listing & Files & Right & Seconds per reading\\
+\midrule
+\TYlistingrows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{What must still be checked on Azure.} \texttt{scripts/azure\_meter\_kit.py} uploads 45 random files to a new container of the isolated test account, reads them in two scripted copies and in single requests with idle minutes between, and compares the meter with what was sent. It tests that every response is counted once and in its minute, that headers do not count at all or that the part of a header which the listing does not show is the same for all responses to one client, and that the smallest and the largest value are those of single responses. It has not been run.
+
+\section{Operations, effects and floors}
+What an operation can do when the attacker chooses its parameters, read from documentation on 28 December 2026; \texttt{data/effects.json} gives the page or service model behind every floor. ``Removes'' and ``hides'': stored records become unreadable for a reader. ``Stops'': later events are not recorded. A dagger marks the eleven operations outside the catalogue, which serve only to compute floors and what goes on after an attack. An operation that is missing here can make a floor above zero wrong, not a floor of zero.
+{\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{4.6cm}ll>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\toprule
+Source & Operation & Effect & Floor & Reading\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\TQeffectrows
+\end{longtable}\addtocounter{table}{-1}}
+
+\textbf{What can be kept, arm by arm.} VEPA against a copy that starts at the operation itself, by documentation; parameters are the worst for the defender, the order of operations is that of the runbook. For the \TQWindowNoFloor{} arms in the third row the documentation describes some delay but promises no minimum.
+\begin{center}\footnotesize
+\begin{tabular}{@{}llrp{8.2cm}@{}}
+\toprule
+VEPA & Reacting & Arms & \\
+\midrule
+\TQarmrows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{The two reference plans} at \TQBudget{} copies a day, with all \TQOperations{} operations in the attacker's hands. The floors are net of the seven days kept for an owner to restore a locked-out reader. Management events are safe in Event history, and control-plane operations in the Activity Log. In sum over the kinds of activity the worst case is \TQAwsPlan{} hours in AWS and \TQAzPlan{} in Azure; one common interval gives \TQAwsEqual{} and \TQAzEqual{} for all sources, and \TQAwsPickedSum{} and \TQAzPickedSum{} for the best hand-picked set of them.
+\begin{center}\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Provider & Source & Copy every & Floor & In the vault by age\\
+\midrule
+\TQplanrows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{Real configuration changes.} Every successful change of selectors, trail settings or log-bucket lifecycle in the public CloudTrail records of Section~\ref{sec:public}, with the rules that alerted and the effect TEDD computes. The state before a change comes from the same records; for the last one it is not there, and CloudTrail's default is assumed.
+\begin{center}\footnotesize
+\begin{tabular}{@{}lllp{6.6cm}@{}}
+\toprule
+Date & Operation & Rules & Effect on CloudTrail evidence\\
+\midrule
+\TQchangerows
+\bottomrule
+\end{tabular}\end{center}
+
+\textbf{How the selector changes were generated.} \TQPairs{} pairs start from a random basic configuration of management events, S3 prefixes and Lambda functions. The new configuration is, with equal chance, a rewrite that records the same events (as advanced selectors, split by read and write, reordered or repeated), a widening, a narrowing, or both; a quarter of the old ones are written as advanced selectors. The check is a second implementation of the documented rules, applied to all 78 kinds of event that these selectors can tell apart. The share of harmless changes, and so the false-alarm rate of the textual comparison, depends on this mixture and says nothing about real accounts.
+
+\section{Vendor rules named in the paper}
+{\footnotesize\begin{itemize}
+\item Amazon GuardDuty, finding \emph{Stealth:IAMUser/CloudTrailLoggingDisabled}: \url{https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html}
+\item Elastic, ``AWS CloudTrail Log Suspended'': \url{https://www.elastic.co/guide/en/security/current/aws-cloudtrail-log-suspended.html}
+\item Elastic, ``Azure Diagnostic Settings Deleted'': \url{https://www.elastic.co/docs/reference/security/prebuilt-rules/rules/integrations/azure/defense_evasion_insights_diagnostic_settings_deletion}
+\item Splunk, ``AWS Defense Evasion Stop Logging CloudTrail'': \url{https://research.splunk.com/cloud/8a2f3ca2-4eb5-4389-a549-14063882e537}
+\item SigmaHQ, rule 4db60cc0-36fb-42b7-9b58-a5b53019fb74: \url{https://github.com/SigmaHQ/sigma}
+\end{itemize}}
+All read in December 2026. The \DKRules{} pinned rules of the evaluation, with identifiers, versions and conditions, are in \texttt{docs/BASELINES.md}.
+
+\section{The reactive baseline}
+Our first design reacted to an alert. It remains in the evaluation as the strongest way of reacting that we could build. An event's score is $\rho\sum v\,\hat p$: the value $v$ of each source at risk times the measured loss rate $\hat p$, discounted by $\rho$ for signs of routine administration (below). At an alert, copies of the evidence at risk are planned against a budget and against the measured windows as deadlines.
+
+\subsection{Feasibility and the greedy heuristic}
+The planner runs copies on one worker, all available from the time $t$ of the alert. Copy $c$ takes $d_c$ and must finish by its deadline $D_c$.
 
 \begin{lemma}[Earliest-deadline order is exact]
 A set $C$ of copies can be run so that every copy finishes by its deadline if and only if running $C$ in non-decreasing deadline order does so.
@@ -23,11 +233,9 @@ A set $C$ of copies can be run so that every copy finishes by its deadline if an
 \begin{proof}
 The ``if'' direction is immediate. For ``only if'', take any order in which every copy meets its deadline. If two adjacent copies $a$ then $b$ have $D_b < D_a$, swap them. Copy $b$ now finishes earlier than before. Copy $a$ now finishes when $b$ finished before, which was at most $D_b < D_a$. No other copy moves. Each swap removes one inversion, so after finitely many swaps the order is by deadline and every copy still meets its deadline.
 \end{proof}
-VEPA therefore tests a candidate set exactly: total cost within the budget $B$, and every copy finishing by its deadline in deadline order. This is the classical single-machine result often attributed to Jackson's rule; we give the argument to keep the supplement self-contained.
+A candidate set is therefore tested exactly: total cost within the budget, and every copy finishing by its deadline in deadline order (the classical single-machine result often attributed to Jackson). The heuristic adds copies in decreasing value density while the set stays feasible. It is not optimal: with a budget of 10 and copies of (value, cost) $(12,6)$, $(9,5)$, $(9,5)$, it picks the first and can afford neither other copy, keeping 12 where 18 is possible. The evaluation therefore uses the exact plan, a pseudo-polynomial dynamic program for the weighted number of late jobs (Lawler and Moore, \emph{Management Science} 16(1), 1969) with the budget as a second resource. Table~\ref{tab:cells} compares both; the tests check the program against exhaustive search on random instances.
 
-\textbf{The heuristic is not optimal.} With $B=10$ and three copies of (value, cost) $(12,6)$, $(9,5)$, $(9,5)$, all with loose deadlines, value density picks the first (density 2.0 against 1.8) and then cannot afford either other copy, keeping 12; the optimum keeps the other two, 18. The optimality gap is $(18-12)/18=1/3$. The repository's tests check the exhaustive search against brute force on random instances; Table~\ref{tab:cells} reports the heuristic's and earliest-deadline-first's gaps against the exact dynamic program.
-
-\section{TEDD-v1.0.0 signals}
+\subsection{Signals of the first design (TEDD-v1.0.0)}
 \begin{center}\footnotesize
 \setlength{\tabcolsep}{4pt}\begin{tabular}{@{}llp{2.6cm}p{7cm}@{}}
 \toprule
@@ -43,18 +251,64 @@ autoscaling\_matching\_policy & 0.40 & B5 & Autoscaling or a scheduler acts unde
 iac\_role\_with\_change\_record & 0.80 & B1, B6, B7, B10, B11, B16--B19 & An infrastructure-as-code role with a change record (weak: an attacker in the pipeline produces it too)\\
 \bottomrule
 \end{tabular}\end{center}
-Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any data were collected.
+Signals combine by multiplication, and $\rho$ never falls below 0.05. The discounts were fixed on 11 December 2026, before any data were collected. The signal \texttt{selector\_superset} compares selectors as text; this is the comparison that TEDD's exact one replaces.
 
-\section{Provider recovery features}
+\section{Evidence states and recovery features}
+RQ0 gives every marker one state per source and offset:
+\begin{center}\footnotesize
+\begin{tabular}{@{}lp{11cm}@{}}
+\toprule
+State & Rule\\
+\midrule
+Not generated & In no source, not even an independent one that records its kind\\
+Not collected & Never here by the horizon, though every control run records its kind here\\
+Delayed & Not retrievable at this offset, retrievable at a later one\\
+Deleted & Retrievable here earlier, not now\\
+Inaccessible & Shown to exist, but the read-only identity cannot read it\\
+Not recovered & Lost, and no listed read-only method retrieved it by the horizon\\
+Surviving & Retrievable here or in another source\\
+\bottomrule
+\end{tabular}\end{center}
 What an operation destroys depends on the configuration $\kappa$, which every trial records. Azure keeps the Activity Log for 90 days and customers cannot change or delete its entries, whereas resource logs are collected only through a diagnostic setting; deleting one (S3) stops the exported copy of the Activity Log but leaves the native log as a witness, and stops resource-log collection outright (Microsoft Learn, ``Activity log in Azure Monitor'', accessed Dec.\ 2026). Deleting an EBS snapshot (S6) removes only the blocks that no other snapshot of the volume references, and a matching Recycle Bin retention rule keeps the deleted snapshot restorable until its period ends (Amazon EBS User Guide, ``Delete an Amazon EBS snapshot''); restoring is a write, so for the read-only defender such a snapshot is \emph{inaccessible} rather than \emph{deleted}, and RQ0 records who can still recover it and until when. Objects expired by an S3 Lifecycle rule (S4) leave no CloudTrail object-level record, and the server access logs that do record expirations are delivered on a best-effort basis (Amazon S3 User Guide, ``How S3 Lifecycle interacts with other bucket configurations'').
+
+\section{Scenario catalogue}
+From \texttt{src/crosswitness/data/scenarios.json}. ``Evidence at risk'' entries are hypotheses that RQ0 measures, not results. V1--V3 and V6 need CloudTrail Lake, which closed to new customers on 31 May 2026.
+\begin{center}\footnotesize
+\begin{tabular}{@{}llp{6cm}p{5.2cm}l@{}}
+\toprule
+ID & Provider & Scenario (operations) & Evidence at risk (hypothesis) & Look-alike\\
+\midrule
+\CWcataloguerows
+\bottomrule
+\end{tabular}\end{center}
+
+\section{Closest measurement work}
+The last row describes the planned study, not results.
+\begin{center}\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}*{7}{>{\raggedright\arraybackslash}p{\dimexpr(\textwidth-36pt)/7\relax}}@{}}
+\toprule
+Work & Providers & Setting & Attack on evidence & What is lost & Recovery window & Preservation\\
+\midrule
+Dhooghe et al., DSN 2026 & AWS, Azure, Google Cloud & Own accounts; 10 control and 10 attack runs per case & 35 ATT\&CK techniques; logs assumed intact & Not measured (whether recorded) & No & No\\
+Haneef et al., ICCT 2026 & Azure & One storage account; two attack runs & Diagnostic setting deleted, then re-created & Storage-log entries; writes still show in blob versions & No & No\\
+Lowetz et al., ISDFS 2024 & AWS & 20 EC2 disk images, imaged immediately & In-guest: hide, destroy, disable guest logs, counterfeit & Guest-disk recovery & No & No\\
+Gupta et al., MethodsX 2026 & AWS & Validation of a log-centric method & Deletion or overwrite of archived logs & Not measured (deletion blocked) & No & Object Lock, set in advance\\
+Srinivasan and Paramadilok (CUSTOS), 2026 & Containers, k3s & Controlled capture--containment race and matched capture-policy trials & Defender-routed containment; self-destruction as a bypass case & Volatile workload memory and socket state & Yes, capture--containment race & Sequenced capture vs periodic checkpoint chain\\
+Khan, IEEE Access 2026 & Kubernetes & Five horizons: one measured, three validated deterministically, one theoretical & None (platform retention only) & Diagnostic state past each horizon & Yes, benign horizons & Capture before the horizon\\
+CROSSWITNESS & AWS, Azure & Planned, isolated test accounts & Control-plane log impairment and evidence deletion & Planned (RQ0) & Planned (RQ0) & VEPA: read-only copies ahead, with a worst case\\
+\bottomrule
+\end{tabular}\end{center}
 
 \section{Runbook summary}
 One runbook per scenario is in \texttt{docs/runbooks/}; the common protocol is \texttt{PROTOCOL.md}.
-\begin{center}\footnotesize
-\begin{tabular}{@{}lp{5.2cm}p{5.4cm}p{1.6cm}@{}}
+{\footnotesize
+\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.4cm}p{1.8cm}@{}}
 \toprule
 ID & Arms & Extra timing points & Doc.\\
 \midrule
+\endhead
+\bottomrule
+\endfoot
 S1 & management events off; read-only only; advanced selectors excluding a source; data selector removed & -- & A\,a B\,a C\,a D\,a\\
 S2 & stop logging; delete trail; redirect to another bucket; org trail from a member account ($\kappa_{LZ}$) & -- & A\,a B\,a C\,b D\,a\\
 S3 & subscription setting deleted; resource setting deleted; archive setting under policy ($\kappa_{LZ}$) & -- & A\,a B\,a C\,b\\
@@ -74,16 +328,15 @@ V8 & Backup recovery-point lifecycle shortened (\texttt{UpdateRecoveryPointLifec
 V9 & Log Analytics workspace purge (\texttt{workspaces/purge/action}) & +48, +72\,h, +7\,d (A, censored) & A\,b\\
 V10 & AWS Config CI retention shortened (\texttt{PutRetentionConfiguration}) & +48, +72\,h, +7\,d (A, censored) & A\,b\\
 V11 & Locked EBS Recycle Bin rule unlocked, deleted or shortened (\texttt{UnlockRule}, \texttt{DeleteRule}, \texttt{UpdateRule}) & +6\,d, \texttt{LockEndTime}$\pm$10\,min, +8, +9\,d (A, B) & A\,a B\,a C\,a\\
-\bottomrule
-\end{tabular}\end{center}
+\end{longtable}\addtocounter{table}{-1}}
 ``Doc.'' is the frozen documentation prediction's class per arm (a: fully documented, b: vaguely or by implication, c: not documented; \texttt{docs/DOC\_PREDICTIONS.md}). Look-alike runbooks B1--B12 and B16--B19 each add a control arm that lacks the distinguishing feature. Every horizon covers the documented wait recorded in the catalogue (fixed wait $W$: $W+\max(24\,\mathrm{h}, 0.1W)$; typical bound $B$: $2B$); ``censored'' marks arms with no documented completion time.
 
 \section{Planned trials per cell}
 Counted from the runbooks (\texttt{scripts/campaign\_size.py}); runs include one control after every three trials and at least three per cell, and a horizon is the time each trial is followed. The pilot can change these only through a dated amendment to the pre-registration. S5 arm B needs a diagnostic-setting slot of the subscription per trial, of which four are free: three waves of 34\,d after 32\,d of seeding. V11 and B19 change a rule that applies to a whole Region, so they take 580 days divided by the number of Regions used.
 \IfFileExists{generated/campaign_plan.tex}{\input{generated/campaign_plan.tex}}{\TBM{run scripts/campaign\_size.py}}
 
-\section{Results without an attack campaign: detail}
-\textbf{Documented read-only window per arm.} An asterisk marks an arm with an operation that at least one pinned rule matches; rule conditions are not applied, so this is an upper bound. The \DKNoLoss{} arms left out are S2\,D, S5\,D, V2\,B, V5\,A, V5\,C, V5\,D, V6\,C, V7\,C and V11\,C (reasons in \texttt{arm\_operations.json}).
+\section{Results without an attack campaign: detail}\label{sec:public}
+\textbf{Documented read-only window per arm.} H.~Konishi sorts documentation in the same way for delivery faults of four AWS log paths (``When Security Logs Stop Arriving on AWS'', 16 Dec.\ 2026, \url{https://hidekazu-konishi.com/entry/when_security_logs_stop_arriving_on_aws.html}). An asterisk marks an arm with an operation that at least one pinned rule matches; rule conditions are not applied, so this is an upper bound. The \DKNoLoss{} arms left out are S2\,D, S5\,D, V2\,B, V5\,A, V5\,C, V5\,D, V6\,C, V7\,C and V11\,C (reasons in \texttt{arm\_operations.json}).
 \begin{center}\footnotesize
 \begin{tabular}{@{}lp{13cm}@{}}
 \toprule
@@ -103,7 +356,7 @@ Operation & Succeeded & Failed & Rules that alerted\\
 \bottomrule
 \end{tabular}\end{center}
 
-\textbf{Planner benchmark.} Each cell has 300 instances with a fixed seed. Copy values are uniform on 1--20, costs on 1--4 and durations on 1--10 time units; each deadline is uniform between the copy's own duration and slack times the total duration; the budget is the stated share of the total cost. Gaps are relative to the exact optimum; times are medians in milliseconds.
+\textbf{Planner benchmark (reactive baseline).} On \DKInst{} random instances the heuristic loses \DKGreedyGap{} of the optimal value on average and \DKGreedyMax{} at worst; earliest-deadline-first selection loses \DKEdfGap. Each cell has 300 instances with a fixed seed. Copy values are uniform on 1--20, costs on 1--4 and durations on 1--10 time units; each deadline is uniform between the copy's own duration and slack times the total duration; the budget is the stated share of the total cost. Gaps are relative to the exact optimum; times are medians in milliseconds.
 \begin{table}[h]
 \caption{Heuristic and EDF against the exact optimum, per cell.}\label{tab:cells}
 \centering\footnotesize
@@ -117,7 +370,7 @@ $n$ & Slack & Budget & Mean gap & 95th pct. & Max. & Optimal & EDF gap & Binds &
 \end{table}
 
 \begin{table}[h]
-\caption{VEPA's heuristic and EDF selection against the exact optimum on \DKInst{} random instances. Slack is the latest possible deadline over the total copy time.}\label{tab:planner}
+\caption{The heuristic and EDF selection against the exact optimum on \DKInst{} random instances. Slack is the latest possible deadline over the total copy time.}\label{tab:planner}
 \centering\footnotesize
 \begin{tabular}{@{}lcccc@{}}
 \toprule
@@ -143,10 +396,16 @@ A native record counts as delivered when the exported copy holds a record with t
 \ifCWresults\CWstamp
 \IfFileExists{results/table_rq0_cells.tex}{\input{results/table_rq0_cells.tex}}{}
 \IfFileExists{results/table_doc_agreement.tex}{\input{results/table_doc_agreement.tex}}{}
+\IfFileExists{results/table_computed_loss.tex}{\input{results/table_computed_loss.tex}}{}
+\IfFileExists{results/table_confirmatory.tex}{\input{results/table_confirmatory.tex}}{}
+\IfFileExists{results/table_premises.tex}{\input{results/table_premises.tex}}{}
+\IfFileExists{results/table_floors.tex}{\input{results/table_floors.tex}}{}
+\IfFileExists{results/table_copy_plan.tex}{\input{results/table_copy_plan.tex}}{}
+\IfFileExists{results/table_probes.tex}{\input{results/table_probes.tex}}{}
 \IfFileExists{results/table_detection.tex}{\input{results/table_detection.tex}}{}
 \IfFileExists{results/table_ecal.tex}{\input{results/table_ecal.tex}}{}
 \IfFileExists{results/table_effects.tex}{\input{results/table_effects.tex}}{}
-\IfFileExists{results/table_confirmatory.tex}{\input{results/table_confirmatory.tex}}{}
+\IfFileExists{results/table_signflip.tex}{\input{results/table_signflip.tex}}{}
 \IfFileExists{results/table_tedd_sensitivity.tex}{\input{results/table_tedd_sensitivity.tex}}{}
 \IfFileExists{results/table_shared_budget.tex}{\input{results/table_shared_budget.tex}}{}
 \IfFileExists{results/table_vepa_gap.tex}{\input{results/table_vepa_gap.tex}}{}

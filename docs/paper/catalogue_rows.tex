@@ -1,0 +1,21 @@
+% Rows of the scenario catalogue, for the full paper and the supplement (from src/crosswitness/data/scenarios.json).
+\newcommand{\CWcataloguerows}{%
+S1 & AWS & Event-selector narrowing (\texttt{PutEventSelectors}) & Excluded events stop being recorded & B1\\
+S2 & AWS & Logging stopped, trail deleted or redirected & Later events not delivered to the original destination & B2\\
+S3 & Azure & Diagnostic setting deleted & Resource logs no longer collected; exported Activity Log copy stops (subscription setting only; native log kept 90 days) & B2\\
+S4 & AWS & Log-group retention or S3 lifecycle shortened; log group deleted & Older log data expires earlier & B3\\
+S5 & Azure & Workspace, table or storage retention shortened & Blob data expires earlier; workspace data after a 30-day wait & B3\\
+S6 & AWS & EBS snapshot deleted & Blocks unique to the snapshot, unless Recycle Bin retains it & B4\\
+S7 & Azure & Snapshot or managed disk deleted & Point-in-time disk state & B4\\
+S8 & Multi & Workload stopped, deallocated or terminated & Memory, instance-store and temporary disks & B5\\
+V1 & AWS & Lake event-data-store ingestion stopped & Live events no longer ingested & B6\\
+V2 & AWS & Lake federation disabled, termination protection off, store deleted & Stored events unqueryable, deleted after 7 days & B7\\
+V3 & AWS & Lake store selectors narrowed or retention cut & Excluded or older events lost & B8\\
+V4 & AWS & Trail KMS key disabled, scheduled for deletion, replaced or its policy narrowed & New files undelivered; old files unreadable & B9\\
+V5 & AWS & Log files deleted or overwritten; log bucket deleted & Log and digest files lost or replaced & B10\\
+V6 & AWS & Lake channel resource policy deleted or replaced & Partner or cross-account events refused & B11\\
+V7 & AWS & CloudWatch Logs account-level retention policy shortens or falls back (\texttt{PutAccountPolicy}) & Older events expire after a 24\,h pending period & B12\\
+V8 & AWS & Backup recovery-point lifecycle shortened (\texttt{UpdateRecoveryPointLifecycle}) & Expired recovery points removed within 8\,h & B16\\
+V9 & Azure & Log Analytics workspace data purge (\texttt{workspaces/purge/action}) & Matching rows deleted asynchronously (30\,d SLA) & B17\\
+V10 & AWS & AWS Config historical CI retention shortened (\texttt{PutRetentionConfiguration}) & Historical CIs removed asynchronously & B18\\
+V11 & AWS & Locked Recycle Bin rule unlocked, deleted or shortened & Snapshots kept through 7--30\,d delay, then lost & B19\\}

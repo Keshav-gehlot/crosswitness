@@ -16,7 +16,7 @@
 | Discussion, limitations, threats to validity | 0.75 | 0.5 | 0.5 | Limitations kept in full; discussion shortened |
 | Related work | 0.75 | 0.5 | 0.5 | Closest work (from NOVELTY.md) kept; broad survey cut |
 | Conclusion + AI-use acknowledgment | 0.25 | 0.25 | 0.25 | Kept |
-| References | 1.25 | 1.0 | 0.75 | **32 references (27 Dec 2026; 29 in the condensed version):** the cap is approximate. Aboalenen et al. 2025, Sanda et al. 2026, GHOST and QUEST are cited from abstracts while full texts remain unavailable. |
+| References | 1.25 | 1.0 | 0.75 | **26 references (29 Dec 2026; 23 in the condensed version):** back at the limit that Keshav set. TALLY needs five (volume attacks, two on recognising pages from totals, event reconstruction, the traffic trace) and the timing of probes one; the less necessary ones went to `references-unused.bib`, from where any can return. GHOST and QUEST are cited from abstracts while full texts remain unavailable. |
 | **Total** | **11** | **8** | **7** | |
 
 ## Writing rules so condensing stays easy
