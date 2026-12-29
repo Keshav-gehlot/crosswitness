@@ -128,7 +128,8 @@ and counted, not called never collected.
 ## P7. Custody
 Every query result (raw JSON, log file, query output) is saved under `raw/<trial>/` in the vault and
 appended to the custody log with the reader's identity, the command, the source and the SHA-256 of the
-saved bytes. Raw data never goes into git.
+saved bytes. So is the logging configuration, which every pass of a trial that changes a trail or a diagnostic setting reads
+along (29 Dec 2026). Raw data never goes into git.
 
 ## P8. Stop conditions (every runbook adds its own)
 Stop the session, record why, and run clean-up if any of these happens:

@@ -2,7 +2,7 @@
 
 **Purpose.** This guide explains how the current code implements the paper’s measurement and analysis pipeline. It separates what the paper is designed to measure from what the software currently executes. The scenario operation is run manually from its runbook; the web app does not execute attacks or the marker and observation campaign.
 
-**Implementation snapshot:** 15 December 2026. This describes the repository at this date, not a claim that the cloud campaign has run. The experiment plan remains a draft, measured RQ0 results are pending, and the connected Azure subscription has not been confirmed as an isolated experiment subscription.
+**Implementation snapshot:** 29 December 2026 (technique, second version, with TALLY). This describes the repository at this date, not a claim that the cloud campaign has run. The experiment plan remains a draft, measured RQ0 results are pending, and the connected Azure subscription has not been confirmed as an isolated experiment subscription.
 
 ## Architecture diagram
 
@@ -35,7 +35,7 @@ flowchart TB
   subgraph OUTPUT[TBM destinations]
     RQ0[Results + Discussion + Conclusion<br/>lost sets, recovery windows + 95% CI,<br/>survivor sets and zero-window operations]
     HEADLINE[Table 3 + Conclusion<br/>alert rates, coverage and benign-copy cost;<br/>RQ3 currently has host-local compute timings]
-    SUPP[Supplement results<br/>per-cell states and windows,<br/>per-rule, shared-budget and confirmatory tables]
+    SUPP[Supplement results<br/>per-cell states and windows,<br/>premises with the verdict on H2,<br/>per-rule and shared-budget tables]
     SAMPLE[Supplement: final sample-size table<br/>after timing pilot and any dated amendment]
     ETHICS[Legal and ethics citation<br/>paper prerequisite / limitations]
     ARTIFACT[Artifact statement<br/>DOI + contents and reproduction]
@@ -105,9 +105,9 @@ flowchart LR
   subgraph CORE[Research and evaluation core]
     NORM[normalise.py + schema.py<br/>CloudEvent]
     GRAPH[graph.py<br/>RQ0 loss and witness arcs]
-    TEDD[tedd.py<br/>evidence-risk score]
+    TEDD[tedd.py<br/>reactive baseline:<br/>evidence-risk score]
     BASELINE[baseline_engine.py<br/>pinned alert rules]
-    VEPA[vepa.py<br/>budget and deadline planners]
+    VEPA[vepa.py<br/>reactive baseline:<br/>budget and deadline planners]
     ECAL[ecal.py<br/>surviving-evidence profile]
     EVAL[evaluate.py + stats.py<br/>RQ0–RQ3 tables and figures]
   end
@@ -164,16 +164,56 @@ flowchart LR
   API -. read-only identity check only .-> GUARD
 ```
 
-**Boundary to keep in mind:** the dashed app-to-collector link is only the AWS/Azure identity check. The app can create a session file, show a dry-run schedule, import and validate results, and run the analysis. The collector CLI performs marker writes and source observations when explicitly run with `--execute`. The researcher runs the scenario operation by hand. VEPA plans and simulates candidate copies in the evaluator; the current app does not execute VEPA copy plans against provider APIs.
+**Boundary to keep in mind:** the dashed app-to-collector link is only the AWS/Azure identity check. The app can create a session file, show a dry-run schedule, import and validate results, and run the analysis. The collector CLI performs marker writes and source observations when explicitly run with `--execute`. The researcher runs the scenario operation by hand. The app neither plans nor runs copies. The copy runner (`crosswitness.copier`) is a command-line tool of its own.
+
+## The technique, second version (28 and 29 December 2026)
+
+The first version waited for an alert: TEDD v1 ranked it, VEPA v1 planned copies against the time that was left. By documentation that time exists in only 12 of the 45 attack arms that lose evidence, and the pinned rules match one of them. The second version does not wait. The first one stays in the code as the reactive baseline.
+
+```mermaid
+flowchart LR
+  subgraph BEFORE[Before an attack: VEPA]
+    EFF[effects.json<br/>51 operations: what each can do,<br/>floor and dated source] --> AHEAD
+    DEP[deployments.json<br/>sources, delays, copy times, costs] --> AHEAD
+    POL[IAM policies or Azure roles<br/>optional: what this identity may run] --> AHEAD
+    AHEAD[ahead.py<br/>floors, copy plan, worst-case loss] --> COPIER[copier.py, images.py<br/>read-only copies on time;<br/>every pass checks the premises]
+    COPIER --> VAULT[(vault<br/>files, records, disk blocks,<br/>custody log)]
+  end
+  subgraph CHANGE[At a change to logging: TEDD]
+    CONF[configuration before and after,<br/>or CloudTrail records] --> COV[coverage.py<br/>exact comparison: what is no longer<br/>recorded, an example, who still records it]
+  end
+  subgraph AFTER[Afterwards: ECAL]
+    PR[probes.py<br/>probes at random times,<br/>bound on the blind time] --> REP[what survives,<br/>for how long the log was blind]
+    VAULT --> REP
+  end
+  subgraph GAP[What was read meanwhile: TALLY]
+    MET[provider's usage meter<br/>and listing of names and sizes,<br/>live or from the vault] --> TAL[tally.py<br/>missing records, upper bounds,<br/>files of a copy, single reads]
+  end
+  VAULT --> MET
+  PREM[premises.py<br/>are floor, delay and copy time kept<br/>in the RQ0 trials?] --> AHEAD
+```
+
+| Module | Role |
+|---|---|
+| `data/effects.json` | For 51 operations (the 40 of the catalogue and 11 more) and each source: *removes* or *hides* with the youngest age it can reach (the floor), *stops*, or *volatile*; each floor with its dated source. A missing operation can make a floor above zero wrong, never a floor of zero. |
+| `ahead.py` | Floors from a set of operations or from policies; the copy plan with the smallest worst case within a budget; what one common interval would give; what goes on being recorded after an attack. `python -m crosswitness.ahead aws`, `azure` or a JSON file. Calls no cloud API. |
+| `copier.py` | Runs a plan with read-only calls: logs (trail files, Event history, log groups, AWS Config; Activity Log, Log Analytics tables), what TALLY needs (Azure Storage metrics, blob listings), and through `images.py` disks, snapshots and backups. Reports a record that came later than planned, a copy that ended too late, a young record that vanished, and what no read-only call returns. `--check` compares the vault with the custody log, `--restore` writes a copied disk as one file. Dry run unless `--execute`. Tested on simulated sources, with botocore's Stubber and against Microsoft's storage emulator, **not yet run against a cloud account**. |
+| `images.py` | Disks, snapshots and backups block by block: every block once under its SHA-256, a record per image, all-zero blocks only noted. EBS direct APIs, with `ListChangedBlocks` against an earlier snapshot of the same volume; in Azure a read link of 15 minutes, whose address is neither printed nor stored. A partly copied snapshot goes on where it stopped. |
+| `coverage.py` | Which events a changed CloudTrail, diagnostic-setting or lifecycle configuration no longer covers, decided exactly. `follow()` keeps the state of every trail from CloudTrail records. |
+| `probes.py` | Times for probes from a secret seed, the bound on the blind time when all arrived, and the limits when some are missing. (`collect/probes.py` is something else: the collector's readers.) |
+| `tally.py` | What was read while the log was off, from Azure Storage metrics and blob listings (or the S3 usage report): records that the log lacks, bounds that hold for any reader (Theorem 4), copies found by a fingerprint in which the unknown header weight cancels, two copies in one session, single reads, and how often random picks would look like a copy. `python -m crosswitness.tally METRICS.json LISTING.json` or `… VAULT`. **Tested on recorded copies from an emulator, not yet on Azure's meter.** |
+| `premises.py` | From RQ0 trials: how often a floor, delay or copy time was not kept (H2), the computed against the measured loss (H1), the plan with measured floors, and how often the certificate held. Feeds the evaluation tables. |
+| `scripts/tally_benchmark.py`, `scripts/azure_meter_kit.py` | TALLY against the usual ways to read a meter, on 315 recorded copies and in real traffic (`docs/data/tally.md`); and the check on Azure of what TALLY assumes about the meter, still to be run. |
+| `scripts/technique_benchmark.py` | Old against new without a cloud account: arms, plans, simulated attacks on the theorems and on the runner, selector changes, real configuration changes. Writes `docs/data/technique-*.json` and the paper's numbers. |
 
 ## How the paper maps to the software
 
 | Paper question | Code path | What the path produces | Current boundary |
 |---|---|---|---|
 | **RQ0: what is lost, when recovery stops, and what survives?** | `collect/session.py`, `markers.py`, `probes.py`, `classify.py`, `record.py`; `graph.py`; `stats.py` | Ground-truth markers; provider-timed t0; observations at the runbook offsets; P4 evidence states; lost sets, recovery windows, survivor/witness relations, Wilson intervals and a measured evidence graph | Collection is operated through the CLI and runbooks, not a web campaign runner. The paper’s campaign and results are still pending. |
-| **RQ1: does TEDD separate attack from benign look-alikes?** | `tedd.py`, `baseline_engine.py`, `data/tedd_rules.json`, `data/baselines.json`, `evaluate.py` | TEDD scores from measured graph risk and look-alike discounts; pinned-rule alert rates; attack-versus-benign rankings, including held-out benign runs | A graph without measured RQ0 arcs is synthetic or incomplete; TEDD does not infer loss where the graph has no arc. |
-| **RQ2: how much evidence can be preserved under budget and deadlines?** | `vepa.py`, `ecal.py`, `evaluate.py`, `stats.py` | Greedy, EDF and exact dynamic-programming plans; simulated preservation outcomes; ECAL coverage, integrity, completeness, corroboration, time to preservation, cost, and optimality gaps | VEPA is currently a planner/simulator in evaluation. There is no provider-backed executor that applies its selected copy plan. |
-| **RQ3: what does each component cost?** | `evaluate.py`, `vepa.py`, `tedd.py`, `collect/probes.py`, `collect/record.py` | Wall-clock per-event compute timings for TEDD and VEPA planners, plus per-component aggregation of collector API calls, bytes transferred, vault storage and configured cost weights (`table_rq3_components`). | Measured campaign costs await isolated-account trials and pilot-determined cost weights. |
+| **RQ1: is the loss that TEDD computes the loss that occurs, does ECAL's certificate cover the blind time, and does TALLY recover what was read?** | `collect/logconfig.py`, `coverage.py`, `probes.py`, `tally.py`, `premises.py`, `evaluate.py`; for the baseline `tedd.py`, `baseline_engine.py`, `data/tedd_rules.json`, `data/baselines.json` | Computed against measured loss per trial; certificates against known blackouts; alert rates of the pinned rules and of the reactive baseline | The collector keeps the configuration at every pass of such a trial (`collect/logconfig.py`), and `table_computed_loss` compares the two; no trial has run yet. The reactive baseline does not infer loss where the graph has no measured arc. |
+| **RQ2: do VEPA's premises hold, and what does copying ahead keep that reacting does not?** | `ahead.py`, `copier.py`, `images.py`, `premises.py`, `ecal.py`, `evaluate.py`, `stats.py`; for the baseline `vepa.py` | Floors, delays and copy times against the trials; the plan with documented and with measured floors; worst case of VEPA, of one common interval and of reacting; ECAL profile | `copier.py` runs plans for every source of the reference deployments except the memory or the disk of a running machine, which no read-only call returns; nothing has run against a provider yet. |
+| **RQ3: what does each component cost?** | `evaluate.py`, `copier.py`, `vepa.py`, `tedd.py`, `collect/probes.py`, `collect/record.py` | Wall-clock per-event compute timings for TEDD and VEPA planners, plus per-component aggregation of collector API calls, bytes transferred, vault storage and configured cost weights (`table_rq3_components`). | Measured campaign costs await isolated-account trials and pilot-determined cost weights. |
 
 The paper’s experimental design calls for isolated AWS and Azure accounts, a frozen experiment plan, interleaved controls, and a custody head anchored outside the data being measured. A successful identity check only proves that the host’s configured reader/operator identity or Azure CLI subscription matches that session’s allowlist. It does not establish that the account is isolated, that the legal and ethics prerequisites are met, or that a campaign is ready to run.
 
@@ -187,7 +227,7 @@ The paper’s experimental design calls for isolated AWS and Azure accounts, a f
 |---|---|
 | `src/crosswitness/data/scenarios.json` and `catalogue.py` | Define attack, evasive, benign look-alike, and held-out scenarios; validate provider operations, scenario arms, evidence-at-risk hypotheses, and documented waits. These definitions are hypotheses and test cases, not observed outcomes. |
 | `src/crosswitness/data/doc_predictions.json` | Holds the documentation-based loss and recovery predictions frozen before measurement, for the RQ0 comparison. |
-| `src/crosswitness/data/tedd_rules.json` and `tedd.py` | Define the versioned TEDD signal set, applicability, discounts, floor, score, and explanation. A look-alike signal lowers risk; it does not declare an event benign. |
+| `src/crosswitness/data/tedd_rules.json` and `tedd.py` | The reactive baseline's detector: the versioned signal set, applicability, discounts, floor, score, and explanation. A look-alike signal lowers risk; it does not declare an event benign. |
 | `src/crosswitness/data/baselines.json` and `baselines.py` | Load and validate the shipped rules used as RQ1/RQ2 comparison arms. |
 | `schema.py` and `normalise.py` | Convert AWS CloudTrail and Azure Activity Log records into a shared, validated `CloudEvent`. The normalized event carries a hash reference to raw input rather than embedding raw records in analysis data. |
 | `catalogue.py` | Also provides provider and operation lookup helpers used by the normalizer, graph, TEDD, and evaluator so those parts use the same operation vocabulary. |
@@ -202,7 +242,8 @@ The paper’s experimental design calls for isolated AWS and Azure accounts, a f
 | `collect/probes.py` | Implements read-only adapters for the configured AWS/Azure evidence sources. Each returns found marker IDs, raw response data, API-call details, and inaccessible/error notes for classification and custody. |
 | `collect/classify.py` | Assigns P4 states to marker/source/offset observations. It uses control runs to distinguish operation effects from uncontrolled absences and records delayed or right-censored outcomes according to the protocol. |
 | `custody.py` | Hashes raw bytes and appends SHA-256-linked custody entries. Verification detects changed, reordered, inserted, or removed entries; an expected head detects truncation when that head is anchored separately. |
-| `collect/record.py` | Writes the per-trial plan, markers, t0, raw observations, and states; verifies custody; derives loss trials and witness arcs; exports `meta.json`, `graph.json`, `runs.jsonl`, `trials.jsonl`, and `states.jsonl`; writes custody head hashes to a separate anchor file outside the results directory; and bundles the result with custody logs. |
+| `collect/logconfig.py` | In trials whose operation changes a trail or a diagnostic setting, reads at every pass what is configured to be recorded, computes from the last reading before and the last one after the operation which kinds of markers each source loses (`coverage.py`), and puts that beside the measured states. |
+| `collect/record.py` | Writes the per-trial plan, markers, t0, raw observations with the time each took, configurations, and states; verifies custody; derives loss trials and witness arcs; exports `meta.json`, `graph.json`, `runs.jsonl`, `trials.jsonl`, `states.jsonl`, `computed_loss.jsonl` and `premises.jsonl`; writes custody head hashes to a separate anchor file outside the results directory; and bundles the result with custody logs. |
 | `collect/__init__.py` | Documents the collector protocol and the provider/account safety boundary. It makes explicit that the attack operation is manual, source probes use the reader, and execution requires explicit opt-in. |
 
 The collector’s workflow is: validate a session and identities, plan markers, run the researcher’s operation manually at the runbook time, find its provider-recorded t0, query each source at the specified offsets, classify states against controls, verify custody, then export. Provider records and raw query results stay in the local vault; the portable bundle contains the paper inputs and custody material needed by the analysis app.
@@ -213,7 +254,7 @@ The collector’s workflow is: validate a session and identities, plan markers, 
 |---|---|
 | `graph.py` | Aggregates RQ0 trials into per-operation/configuration/source loss arcs with estimated loss probability, Wilson interval, conservative shortest observed recovery window, median window, and measurement date. Witness arcs record sources that carry the same markers. `at_risk()` returns evidence sources and deadlines for TEDD/VEPA. |
 | `baseline_engine.py` | Applies pinned baseline alert rules to normalized events for comparison with TEDD. |
-| `vepa.py` | Checks read-only API declarations, candidate values/costs/durations/deadlines, and budget feasibility. Greedy and EDF are heuristics; `dp()` is the exact dynamic-programming comparator. `simulate()` records simulated copies and explicitly makes no cloud call. |
+| `vepa.py` | The reactive baseline's planner, and the read-only allow-list that all copies use. Checks read-only API declarations, candidate values/costs/durations/deadlines, and budget feasibility. Greedy and EDF are heuristics; `dp()` is the exact dynamic program, which the evaluation gives to every reacting defence (`evaluate.react`). `simulate()` records simulated copies and explicitly makes no cloud call. |
 | `ecal.py` | Scores the evidence that remains recoverable: coverage, integrity, completeness, independent corroboration, and time to first preservation. It scores evidence, not alerts. |
 | `stats.py` | Supplies Wilson and Newcombe intervals, bootstrap intervals, effect sizes, permutation/sign-flip tests, Holm correction, and Turnbull interval-censored recovery-window estimation. |
 | `evaluate.py` | Loads and validates result directories; evaluates RQ0 summaries, RQ1 alert rates/ranking, RQ2 VEPA/ECAL profiles and budget contrasts, and current RQ3 compute timings; writes tables, figures, and paper macros. It also supports clearly labelled synthetic data for software checks. |

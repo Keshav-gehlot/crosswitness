@@ -1,6 +1,6 @@
 # CROSSWITNESS
 
-CROSSWITNESS records how cloud control-plane changes affect forensic evidence, compares detection rules, and plans read-only preservation. It includes a browser app for datasets, evaluations, scenarios, campaign planning and audit history.
+CROSSWITNESS records how cloud control-plane changes affect forensic evidence, says what a change to logging stops recording, plans read-only copies so that the worst-case loss is known before an attack, and works out from the provider's usage meter what was read while a log was off. It includes a browser app for datasets, evaluations, scenarios, campaign planning and audit history.
 
 The app runs on Windows and Linux. Its layout works on phone screens, and the browser can install it as an app when served from HTTPS. It can check AWS and Azure identities with read-only calls from the server host. Marker writes and evidence-source observations remain in the collector CLI, documented in [`docs/COLLECTOR.md`](docs/COLLECTOR.md); the researcher runs each scenario operation manually. See the [architecture and module guide](docs/ARCHITECTURE.md) for the current implementation boundaries and paper mapping.
 
@@ -88,6 +88,33 @@ python scripts/backup_evidence.py runs vault cw-data infra/azure/terraform.tfsta
 Name only what exists. Keep the ZIP private: it holds account identifiers and, with the Terraform state, storage keys. The script reads every file back from the ZIP and compares its SHA-256; `--check ZIP` repeats that later. Stop the app first if `cw-data` holds its database.
 
 ## Command-line tools
+
+What could an attacker destroy, and how often must each source be copied? For the two reference deployments or a JSON file of your own (same form as `src/crosswitness/data/deployments.json`; add `"policies"` to compute floors for what one identity may run):
+
+```sh
+python -m crosswitness.ahead aws --budget 8
+```
+
+Make the copies of such a plan, read-only. Without `--execute` it only prints what it would do. It copies logs, meters and listings as they are, and disks, snapshots and backups block by block, each block once; it has not run against a cloud account yet. Keep its vault outside the monitored account:
+
+```sh
+python -m crosswitness.copier --example > copies.json
+python -m crosswitness.copier copies.json
+python -m crosswitness.copier copies.json --check                               # is the vault as the custody log has it?
+python -m crosswitness.copier copies.json --restore aws.ebs snap-1 disk.raw     # a copied disk or snapshot as one file
+```
+
+In Azure, reading a disk or snapshot opens a read link of 15 minutes; a running machine's disk has none, so copy a snapshot of it. AWS charges for the EBS direct API per request.
+
+What was read from an Azure storage account while its log was off? TALLY needs the account's metrics and a listing of each container, both read-only. It counts what the log lacks, bounds what was read, and names the files of a copy. It has been tested on recorded copies from an emulator, not on Azure's meter yet (`scripts/azure_meter_kit.py` is the check for that):
+
+```sh
+az monitor metrics list --resource <storage-account-id>/blobServices/default --metrics Transactions Egress \
+  --aggregation Total Minimum Maximum --interval PT1M --start-time <from> --end-time <to> \
+  --filter "ApiName eq 'GetBlob' and Authentication eq '*'" -o json > metrics.json
+az storage blob list --account-name <account> -c <container> --include m --num-results "*" --auth-mode login -o json > <container>.json
+python -m crosswitness.tally metrics.json <container>.json
+```
 
 Regenerate tables and figures from a results directory:
 
