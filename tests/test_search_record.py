@@ -124,10 +124,11 @@ def test_every_named_search_has_a_dated_record(texts):
 
 
 def test_paragraph_dates_parse_as_expected(texts):
-    # Four dated groups; the year range "(2021--2026)" is not a search date.
+    # Five dated groups; the year range "(2021--2026)" is not a search date.
     found = named_searches(novelty_paragraph(texts[0]))
     dates = sorted({(lo, hi) for _, lo, hi in found})
-    assert dates == [((12, 2), (12, 2)), ((12, 2), (12, 16)), ((12, 7), (12, 25)), ((12, 12), (12, 12))]
+    assert dates == [((12, 2), (12, 2)), ((12, 2), (12, 16)), ((12, 7), (12, 29)), ((12, 12), (12, 12)),
+                     ((12, 29), (12, 29))]
     names = {n for n, _, _ in found}
     assert {"OpenAlex", "Crossref", "IEEE Xplore", "ACM DL", "Google Scholar",
             "Digital Investigation", "forward citations", "vendor and practitioner sources"} <= names

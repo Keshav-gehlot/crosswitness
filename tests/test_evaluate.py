@@ -114,6 +114,24 @@ def test_continuous_replication_rows_and_shared_budget(synth):
     assert rows["continuous replication, every 300 s"]["coverage"] >= rows["continuous replication, every 3600 s"]["coverage"]
 
 
+def test_reacting_defences_get_the_exact_plan(monkeypatch):
+    """The paper gives every reacting defence the best copies that can still be made. The quick method keeps 12 of 18 here."""
+    from datetime import datetime, timedelta, timezone
+    import random
+    from crosswitness import vepa
+    t0 = datetime(2026, 12, 29, tzinfo=timezone.utc)
+    copy = lambda i, v, c, dl=9e9, d=1.0: vepa.Copy(id=f"c{i}", source=f"s{i}", api="s3:GetObject", value=v, cost=c, duration_s=d,
+                                                  deadline=t0 + timedelta(seconds=min(dl, 1e6)), markers=(f"m{i}",))
+    hard = [copy(0, 12, 6), copy(1, 9, 5), copy(2, 9, 5)]
+    monkeypatch.setattr(E, "_copies", lambda *a: hard)
+    assert vepa.greedy(hard, t0, 10).value == 12 and E.react(None, None, t0, 10, {}).value == 18
+    # with one cost and one duration for all, as in the analysis, both keep the same
+    rng = random.Random(29)
+    for _ in range(300):
+        cs = [copy(i, rng.randint(1, 20), 1, rng.uniform(30, 400), 30.0) for i in range(rng.randint(1, 8))]
+        assert vepa.greedy(cs, t0, 4).value == pytest.approx(vepa.dp(cs, t0, 4).value)
+
+
 def test_replication_copy_counts_only_before_deadline():
     from datetime import datetime, timedelta, timezone
     from crosswitness.evaluate import replicated
@@ -194,21 +212,21 @@ def test_effects_report_reach_and_power(synth):
         assert 0 <= e["informative_scenarios"] <= e["scenarios"]
 
 
-def test_confirmatory_contrast_is_single_and_honest(synth):
-    """RQ2's single pre-specified contrast: one row, one-sided, a shipped rule (never ANY), selection named,
+def test_signflip_contrast_is_single_and_honest(synth):
+    """The first version against one shipped rule, descriptive since 29 Dec 2026: one row, one-sided, a shipped rule (never ANY), selection named,
     and a verdict that refuses to decide when too few scenarios can differ."""
     import json
     from crosswitness import evaluate
     meta, g, runs = evaluate.load_results(synth)
     res = evaluate.evaluate(meta, g, runs)
-    (c,) = res["confirmatory"]
+    (c,) = res["signflip"]
     assert c["contrast"].split(" vs ")[1].removesuffix("+VEPA") not in ("ANY", "ANY-SUCCESS")
     assert c["baseline_selection"].startswith("exploratory")
     assert c["p_one_sided"] >= c["min_attainable_p"] - 1e-12
     if c["min_attainable_p"] > 0.05:
         assert c["verdict"].startswith("cannot be decided")
     pinned = dict(meta, confirmatory_baseline="SEN-01")
-    (c2,) = evaluate.evaluate(pinned, g, runs)["confirmatory"]
+    (c2,) = evaluate.evaluate(pinned, g, runs)["signflip"]
     assert c2["contrast"].endswith("SEN-01+VEPA") and c2["baseline_selection"] == "pre-specified on the pilot"
     with pytest.raises(evaluate.EvalError):
         evaluate.evaluate(dict(meta, confirmatory_baseline="ANY"), g, runs)

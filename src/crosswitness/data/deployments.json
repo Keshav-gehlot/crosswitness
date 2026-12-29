@@ -1,0 +1,31 @@
+{
+ "_note": "Two reference deployments for crosswitness.ahead: the single-account baselines of infra/aws and infra/azure (AWS also with AWS Config and AWS Backup, which scenarios V8 and V10 use). Every activity has rate 1, so loss is counted in time, and every copy costs one copy unit, as in the pre-registered budget. delay_s = 1200 for log sources is the allowance the classifier already uses (SETTLE_S: 3 to 20 minutes documented for Azure, 10.4 minutes the longest measured). It is 0 for disks, snapshots and backups: they count as readable at once. An EBS snapshot is readable only when it is complete, so the runner reports how long that took, and a deployment should use its own value. copy_s is an assumption: 30 s for new log records, 30 min for a disk, a snapshot or a backup. busy: Event history is read with LookupEvents, 50 events a call and 2 calls a second, so 10,000 events a day keep a copier busy for 0.12% of the time. api: the read-only call of a copy; a recovery point of AWS Backup is read through the EBS snapshot behind it, so other resource types are not covered. reader_repair_days: an attacker may also take away the reader's access, which destroys nothing; the plan keeps this much of every floor for the owner to give it back (an assumption).",
+ "deployments": {
+  "aws": {"operations": "all", "reader_repair_days": 7,
+   "activities": [
+    {"name": "management events", "sources": ["aws.trail_s3", "aws.cwlogs", "aws.event_history"]},
+    {"name": "object-level events", "sources": ["aws.trail_s3", "aws.cwlogs"]},
+    {"name": "volume snapshots", "sources": ["aws.ebs"]},
+    {"name": "configuration history", "sources": ["aws.config"]},
+    {"name": "backups", "sources": ["aws.backup"]}],
+   "sources": [
+    {"name": "aws.trail_s3", "api": "s3:GetObject", "delay_s": 1200, "copy_s": 30, "keeps_days": 90},
+    {"name": "aws.cwlogs", "api": "logs:FilterLogEvents", "delay_s": 1200, "copy_s": 30, "keeps_days": 90},
+    {"name": "aws.event_history", "api": "cloudtrail:LookupEvents", "delay_s": 1200, "copy_s": 30, "keeps_days": 90, "busy": 0.0012},
+    {"name": "aws.ebs", "api": "ebs:GetSnapshotBlock", "delay_s": 0, "copy_s": 1800},
+    {"name": "aws.config", "api": "config:GetResourceConfigHistory", "delay_s": 1200, "copy_s": 30},
+    {"name": "aws.backup", "api": "ebs:GetSnapshotBlock", "delay_s": 0, "copy_s": 1800}]},
+  "azure": {"operations": "all", "reader_repair_days": 7,
+   "activities": [
+    {"name": "control-plane operations", "sources": ["azure.workspace", "azure.storage_copy", "azure.activity_log"]},
+    {"name": "blob access", "sources": ["azure.workspace"]},
+    {"name": "disk contents", "sources": ["azure.disks"]},
+    {"name": "disk snapshots", "sources": ["azure.snapshots"]}],
+   "sources": [
+    {"name": "azure.workspace", "api": "Microsoft.OperationalInsights/workspaces/query/read", "delay_s": 1200, "copy_s": 30, "keeps_days": 90},
+    {"name": "azure.storage_copy", "api": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read", "delay_s": 1200, "copy_s": 30, "keeps_days": 90},
+    {"name": "azure.activity_log", "api": "Microsoft.Insights/eventtypes/values/read", "delay_s": 1200, "copy_s": 30, "keeps_days": 90},
+    {"name": "azure.disks", "api": "Microsoft.Compute/disks/beginGetAccess/action", "delay_s": 0, "copy_s": 1800},
+    {"name": "azure.snapshots", "api": "Microsoft.Compute/snapshots/beginGetAccess/action", "delay_s": 0, "copy_s": 1800}]}
+ }
+}

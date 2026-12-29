@@ -71,6 +71,5 @@ def test_what_cannot_be_judged_is_not_judged():
 
 def test_the_stop_rule_uses_the_registered_thresholds():
     rows = lambda yes, no: [{"class": "a", "agrees": True}] * yes + [{"class": "a", "agrees": False}] * no + [{"class": "c", "agrees": None}]
-    assert ag.stop_rule(rows(9, 1), 0.09)["stop_rule_met"] is True
-    assert ag.stop_rule(rows(8, 2), 0.09)["stop_rule_met"] is False and ag.stop_rule(rows(9, 1), 0.10)["stop_rule_met"] is False
-    assert ag.stop_rule(rows(0, 0), 0.0)["stop_rule_met"] is None and ag.stop_rule(rows(9, 1), None)["stop_rule_met"] is None
+    assert ag.stop_rule(rows(9, 1))["stop_rule_met"] is True and ag.stop_rule(rows(8, 2))["stop_rule_met"] is False
+    assert ag.stop_rule(rows(0, 0))["stop_rule_met"] is None

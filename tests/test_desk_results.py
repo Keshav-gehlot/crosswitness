@@ -69,10 +69,11 @@ def test_abstract_numbers_match_the_generated_ones():
     tex = (ROOT / "docs/paper/crosswitness.tex").read_text(encoding="utf-8")
     a = " ".join(re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", tex, re.S).group(1).split())
     m = dict(re.findall(r"\\newcommand\{\\(DK\w+)\}\{([^\n]*)\}", desk.TEX.read_text(encoding="utf-8")))
-    assert f"{m['DKZero']} of the {m['DKLossy']} attack arms" in a
-    assert f"{m['DKTimed']} leave a window and {m['DKSilent']} are undocumented" in a
-    assert f"match {m['DKZeroMatched']} of the {m['DKZero']} arms" in a and "only one of the 12" in a and m["DKTimedMatched"] == "1"
-    assert m["DKGreedyGap"].rstrip("\\%") + " percent" in a
+    assert f"only {m['DKTimed']} of the {m['DKLossy']} attack arms that lose evidence leave a read-only defender time" in a
+    assert "the pinned vendor rules match one" in tex and m["DKTimedMatched"] == "1"
+    t = dict(re.findall(r"\\newcommand\{\\(TY\w+)\}\{([^\n]*)\}", (ROOT / "docs/paper/generated/tally.tex").read_text(encoding="utf-8").replace("{,}", ",")))
+    assert (f"On {t['TYRuns']} copies made with real tools from an emulated account of {t['TYListing']} files, it named the files in {t['TYTallyRight']} "
+            f"and never wrong ones; choosing the folder by volume was wrong in {t['TYVolumeWrong']}.") in a and t["TYTallyWrong"] == "0"
 
 
 def test_paper_counts_match_the_catalogue():
@@ -82,7 +83,8 @@ def test_paper_counts_match_the_catalogue():
     held = sum(bool(getattr(s, "held_out", False)) for s in cat)
     looks = sum(s.kind != "attack" for s in cat) - held
     assert (attacks, looks, held) == (19, 16, 3)
-    assert "19 attack scenarios, 16 benign look-alikes and three held-out" in (ROOT / "docs/paper/crosswitness.tex").read_text(encoding="utf-8")
+    tex = (ROOT / "docs/paper/crosswitness.tex").read_text(encoding="utf-8")
+    assert "19 attack scenarios and 19 benign ones" in tex and "sixteen benign look-alikes (B1--B12, B16--B19) and three held-out benign scenarios" in tex
 
 
 def test_replay_file_holds_no_raw_records():

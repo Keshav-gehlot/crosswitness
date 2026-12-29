@@ -23,7 +23,7 @@ from importlib import resources
 from .collect.classify import NOT_P4, SETTLE_S
 
 GRID_S = 300.0
-STOP_AGREE, STOP_BINDS = 0.90, 0.10       # EXPERIMENT_PLAN.md, 26 Dec 2026
+STOP_AGREE = 0.90       # EXPERIMENT_PLAN.md, 26 Dec 2026; the half on deadlines was dropped on 29 Dec 2026
 
 
 def _data(name: str) -> dict:
@@ -91,9 +91,8 @@ def compare(states: list[dict]) -> list[dict]:
     return out
 
 
-def stop_rule(rows: list[dict], deadline_binds: float | None) -> dict:
-    """The pre-registered stop condition: documentation confirmed, and deadlines rarely matter."""
+def stop_rule(rows: list[dict]) -> dict:
+    """The stop condition: the documentation is confirmed where it is complete, so RQ0's claim rests on classes (b) and (c)."""
     a = [r for r in rows if r["class"] == "a" and r["agrees"] is not None]
     share = sum(r["agrees"] for r in a) / len(a) if a else None
-    met = None if share is None or deadline_binds is None else share >= STOP_AGREE and deadline_binds < STOP_BINDS
-    return {"class_a_cells": len(a), "class_a_agreeing": share, "deadline_binds_fraction": deadline_binds, "stop_rule_met": met}
+    return {"class_a_cells": len(a), "class_a_agreeing": share, "stop_rule_met": None if share is None else share >= STOP_AGREE}

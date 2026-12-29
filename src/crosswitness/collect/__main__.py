@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ..normalise import azure_operations, from_azure_operation, from_cloudtrail
-from . import record
+from . import logconfig, record
 from .classify import came_back, summarise
 from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
                       write_marker)
@@ -231,18 +231,28 @@ def cmd_observe(a):
     if not a.execute:
         for src in s.sources:
             print(f"dry run: {src.name} ({src.probe}) for cw-{s.trial}-* between {start:%Y-%m-%d %H:%M} and now")
+        if logconfig.changes_logging(s):
+            print("dry run: the logging configuration, for TEDD")
         return
     clients = reader_clients(s) if s.aws else None
     if s.azure:
         check_azure_subscription(_az, s.azure["subscription_ids"])
     failed = []
+    if logconfig.changes_logging(s):
+        try:
+            record.save_configuration(s, off, logconfig.read(s, clients, _az), actor="reader", mode="live", observed_at=now)
+            print(f"logging configuration {a.offset}: kept")
+        except CollectError as e:
+            print(f"logging configuration {a.offset}: NOT READ; {e}")
+            failed.append("the logging configuration")
     for src in s.sources:
         params = dict(src.params)
         if src.probe == "azure_activity_log" and "resource_group" not in params:
             params["resource_group"] = s.azure["marker_resource_id"].rstrip("/").split("/")[-1]
         src2 = dataclasses.replace(src, params=params)
+        began = time.monotonic()
         res = run_probe(src2, s.trial, start, now, aws_clients=clients, az=_az)
-        obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now)
+        obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now, took_s=time.monotonic() - began)
         print(f"{src.name} {a.offset}: {len(obs['found'])} markers" + (" INACCESSIBLE" if res.inaccessible else "")
               + (" NOT READ" if res.failed else "") + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
         if res.failed:

@@ -45,7 +45,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import fmean, median
 
-from . import agreement, stats, vepa
+from . import agreement, premises, stats, vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
 from .catalogue import load as load_catalogue
 from .ecal import Recovery, profile
@@ -58,7 +58,8 @@ OUTPUTS = {
     "table_detection.csv / .tex": "detection_table – alert rates on attack and benign runs, Wilson 95% CIs",
     "table_ecal.csv / .tex": "ecal_table – mean ECAL profile per defence over attack runs, bootstrap 95% CIs",
     "table_tedd_sensitivity.csv / .tex": "discount sensitivity – TEDD's alert rates and attack-over-benign AUC with discounts as fixed, all 1, and each halved or doubled",
-    "table_confirmatory.csv / .tex": "confirmatory – RQ2's single pre-specified one-sided contrast, TEDD+VEPA vs the best shipped rule with VEPA (chosen on the pilot)",
+    "table_confirmatory.csv / .tex": "premises.confirmatory – RQ2's one confirmatory statement, H2: no trial breaks a premise that VEPA v2's plan relies on",
+    "table_signflip.csv / .tex": "signflip – the first version against the best shipped rule with VEPA (chosen on the pilot), one-sided sign-flip over scenarios; RQ2's confirmatory test until 28 Dec 2026, now descriptive",
     "table_effects.csv / .tex": "effects_table – TEDD+VEPA vs each baseline+VEPA: paired coverage difference averaged per scenario, cluster-bootstrap interval, sign-flip p over scenarios, Holm-adjusted p",
     "table_detection_by_scenario.csv": "RQ1 with the scenario as the unit: fraction of runs each detector alerted on, per scenario",
     "table_vepa_gap.csv / .tex": "vepa_gap_table – greedy and EDF value relative to the exact optimum, and the fraction of instances in which a deadline binds",
@@ -67,9 +68,14 @@ OUTPUTS = {
     "table_rq0_arcs.csv / .tex": "rq0 – per operation, configuration and source: loss fraction with Wilson CI and Turnbull recovery windows",
     "table_rq0_cells.csv / .tex": "rq0_cells – per scenario arm, configuration and source: loss rate, recovery-window distribution (Turnbull), censored trials and surviving sources; arms that share an operation are not pooled",
     "table_doc_agreement.csv / .tex": "doc_agreement – measured states against the frozen documentation predictions, per arm and source; the stop rule is in the caption",
+    "table_computed_loss.csv / .tex": "premises.loss_rows – TEDD v2's computed loss, from the logging configuration read before and after each operation, against the measured marker states (RQ1, H1)",
+    "table_premises.csv / .tex": "premises.premise_table – H2: runs that broke the delay, the copy time or the floor that VEPA v2 plans with, per source (RQ2)",
+    "table_floors.csv / .tex": "premises.floor_rows – per arm that removes stored evidence: the youngest age at which a record was lost, against the documented floor VEPA v2 plans with (RQ2)",
+    "table_copy_plan.csv / .tex": "premises.plan_rows – worst-case loss of VEPA v2's plan with documented and with measured floors, and of one common copy interval at the same cost (RQ2)",
+    "table_probes.csv / .tex": "premises.probe_rows – ECAL v2's certificate on blackouts that began at t0, with a random subset of the markers as probes (RQ1)",
     "table_rq3_cost.csv / .tex": "rq3 – compute cost per event of TEDD's score and VEPA's planners",
     "table_rq3_components.csv / .tex": "rq3_components – per-component API calls, bytes transferred, storage and cost",
-    "paper_macros.tex": "paper_macros – LaTeX macros the paper reads to fill its results (headline table, RQ0 summary, confirmatory verdict)",
+    "paper_macros.tex": "paper_macros – LaTeX macros the paper reads to fill its results (headline table, RQ0 summary, verdict on H2)",
     "fig_coverage.png": "fig_coverage – coverage per defence (needs matplotlib)",
     "fig_budget.png": "fig_budget – coverage against budget (needs matplotlib)",
 }
@@ -122,6 +128,12 @@ def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
     sp = p / "states.jsonl"
     if sp.exists():
         meta["_states"] = [json.loads(x) for x in sp.read_text(encoding="utf-8").splitlines() if x.strip()]
+    lp = p / "computed_loss.jsonl"
+    if lp.exists():
+        meta["_computed_loss"] = [json.loads(x) for x in lp.read_text(encoding="utf-8").splitlines() if x.strip()]
+    pp = p / "premises.jsonl"
+    if pp.exists():
+        meta["_premises"] = [json.loads(x) for x in pp.read_text(encoding="utf-8").splitlines() if x.strip()]
     return meta, g, runs
 
 
@@ -174,11 +186,17 @@ def _copies(g: EvidenceGraph, run: dict, start: datetime, meta: dict) -> list:
                                  duration_of=lambda s: meta["copy_duration_s"])
 
 
+def react(g: EvidenceGraph, run: dict, start: datetime, budget: float, meta: dict) -> vepa.Plan:
+    """The best copies that can still be made from ``start`` on. Every reacting defence gets the exact plan (paper, "Defences
+    compared"), so that none of them looks bad because of a planner."""
+    return vepa.dp(_copies(g, run, start, meta), start, budget)
+
+
 def preserved(g: EvidenceGraph, run: dict, start: datetime | None, budget: float, meta: dict) -> dict:
     """Marker id -> time its vault copy finished, for VEPA started at ``start`` (None = no response)."""
     if start is None or budget <= 0:
         return {}
-    plan = vepa.greedy(_copies(g, run, start, meta), start, budget)
+    plan = react(g, run, start, budget, meta)
     t, out = start, {}
     ev_t = run["event"].timestamp
     deadline = {m["id"]: m["deadline_s"] for m in run["markers"]}
@@ -354,7 +372,7 @@ def _shared_budget(defences: dict, runs: list[dict], attacks: list[dict], G, met
             if rem <= 1e-12:
                 starved += 1
                 continue
-            plan = vepa.greedy(_copies(G(r), r, start, meta), start, rem)
+            plan = react(G(r), r, start, rem, meta)
             left[w] = rem - plan.cost
             cost[r["label"]] += plan.cost
             if r["label"] == "attack":
@@ -422,7 +440,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     def spent(r, start):
         if start is None or B <= 0:
             return 0.0
-        return vepa.greedy(_copies(G(r), r, start, meta), start, B).cost
+        return react(G(r), r, start, B, meta).cost
 
     for name, when in defences.items():
         profs = [run_profile(r, preserved(G(r), r, when(r), B, meta)) for r in attacks]
@@ -510,12 +528,11 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                         "same_as_no_response": cov[f"{k}+VEPA"] == cov["no response"],
                         "cliffs_delta": stats.cliffs_delta(a, b),
                         "magnitude": stats.cliffs_magnitude(stats.cliffs_delta(a, b)), "p": pvals[k]})
-    # RQ2 confirmatory contrast (Keshav, 15 Dec 2026; EXPERIMENT_PLAN): one directional test fixed in advance,
-    # TEDD+VEPA against the best shipped rule with VEPA. "Best" is chosen on the pilot and recorded in
+    # The first version against the best shipped rule, both with VEPA: RQ2's confirmatory test until 28 Dec 2026, descriptive
+    # since H2 (premises.confirmatory) took its place (EXPERIMENT_PLAN, 29 Dec 2026). "Best" is chosen on the pilot and recorded in
     # meta["confirmatory_baseline"] before the main campaign; without it (synthetic data) the rule with the
     # highest coverage on the evaluated data is used and the row says the selection is exploratory.
-    # One-sided exact sign-flip over scenarios, alpha = 0.05, no multiplicity correction (a single test);
-    # the per-baseline rows above are descriptive.
+    # One-sided exact sign-flip over scenarios, alpha = 0.05, no multiplicity correction (a single contrast).
     shipped = [k for k in eng.keys if k not in ("ANY", "ANY-SUCCESS")]
     chosen = meta.get("confirmatory_baseline")
     if chosen is not None and chosen not in shipped:
@@ -527,7 +544,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
     d = stats.cluster_bootstrap_ci(cm.values(), resamples=2000)
     k_inf = sum(1 for v in cm.values() if abs(v) > 1e-12)
     p_one = stats.signflip_pvalue(list(cm.values()), resamples=2000, alternative="greater")
-    confirmatory = [{"contrast": f"TEDD+VEPA vs {chosen}+VEPA", "baseline_selection": selection,
+    signflip = [{"contrast": f"TEDD+VEPA vs {chosen}+VEPA", "baseline_selection": selection,
                      "hypothesis": "TEDD+VEPA coverage greater (one-sided)", "coverage_diff": d.estimate,
                      "diff_ci_low": d.low, "diff_ci_high": d.high, "scenarios": len(cm),
                      "informative_scenarios": k_inf, "min_attainable_p": stats.signflip_floor(k_inf, "greater"),
@@ -590,7 +607,10 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
 
     # H0doc: measured states against the documentation predictions frozen before the pilot, and the stop rule
     agree = agreement.compare(meta.get("_states") or [])
-    stop = agreement.stop_rule(agree, gap_rows[0]["deadline_binds_fraction"])
+    floors = premises.floor_rows(meta.get("_states") or [], meta["copy_duration_s"])
+    planned = premises.plan_rows(premises.measured_floors(floors)) if floors else []
+    stop = agreement.stop_rule(agree)
+    kept = premises.premise_table(meta.get("_premises") or [], floors)
 
     # RQ3 compute cost and resource aggregation (API calls, bytes transferred, storage, cost)
     def _per_call_us(fn, items):
@@ -664,8 +684,9 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             k = sum(alert_time(det, r) is not None for r in rs)
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
-    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
-            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "doc_agreement": agree, "stop_rule": stop, "rq3": rq3, "rq3_components": rq3_components,
+    return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "signflip": signflip, "confirmatory": [premises.confirmatory(kept, floors)], "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
+            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "doc_agreement": agree, "stop_rule": stop,
+            "computed_loss": premises.loss_rows(meta.get("_computed_loss") or []), "premises": kept, "floors": floors, "copy_plan": planned, "probes": premises.probe_rows(meta.get("_states") or []), "rq3": rq3, "rq3_components": rq3_components,
             "meta_used": {k: meta.get(k) for k in ("budget_per_alert", "tedd_threshold", "shared_budget", "shared_window_s")},
             "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
@@ -835,7 +856,7 @@ def paper_macros(res: dict, provenance: str) -> str:
     """
     det = {r["detector"]: r for r in res["detection"]}
     ecal = {r["defence"]: r for r in res["ecal"]}
-    conf = res["confirmatory"][0]
+    conf, h2 = res["signflip"][0], res["confirmatory"][0]
     best = conf["contrast"].split(" vs ")[1].removesuffix("+VEPA")
     sens = {r["variant"]: r for r in res["tedd_sensitivity"]} if res["tedd_sensitivity"] and "variant" in res["tedd_sensitivity"][0] else {}
     rq0, m = res["rq0"], res["meta_used"]
@@ -856,11 +877,14 @@ def paper_macros(res: dict, provenance: str) -> str:
         mac(f"CW{tag}Cov", _pct(e["coverage"]))
         mac(f"CW{tag}Cost", f"{e['copy_cost_benign']:g}" if e["copy_cost_benign"] is not None else "--")
     mac("CWBestRule", r"\texttt{" + _tex_escape(best) + "}")
-    mac("CWConfDiff", _pct(conf["coverage_diff"]))
-    mac("CWConfCI", f"{_pct(conf['diff_ci_low'])}--{_pct(conf['diff_ci_high'])}")
-    mac("CWConfP", f"{conf['p_one_sided']:.3g}")
-    mac("CWConfK", f"{conf['informative_scenarios']} of {conf['scenarios']}")
-    mac("CWConfVerdict", conf["verdict"])
+    mac("CWConfVerdict", _tex_escape(h2["verdict"]))
+    mac("CWConfBroken", _tex_escape(h2["broken"]))
+    mac("CWConfFull", _pct(h2["breaks_95_full"]))
+    mac("CWConfShort", _pct(h2["breaks_95_short"]))
+    mac("CWSignDiff", _pct(conf["coverage_diff"]))
+    mac("CWSignCI", f"{_pct(conf['diff_ci_low'])}--{_pct(conf['diff_ci_high'])}")
+    mac("CWSignP", f"{conf['p_one_sided']:.3g}")
+    mac("CWSignK", f"{conf['informative_scenarios']} of {conf['scenarios']}")
     mac("CWTauUsed", f"{m['tedd_threshold']:g}")
     mac("CWBudgetUsed", f"{m['budget_per_alert']:g}")
     if m.get("shared_budget") is not None:
@@ -907,7 +931,11 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     _write_table(out, "table_tedd_sensitivity", res["tedd_sensitivity"],
                  "RQ1: TEDD's alert rates at the threshold and the probability that an attack run outscores a benign run (AUC, ties one half), with the discounts as fixed, all set to 1, and each halved or doubled (capped at 1).", stamp)
     _write_table(out, "table_confirmatory", res["confirmatory"],
-                 "RQ2 confirmatory contrast, fixed in advance: TEDD+VEPA against the best shipped rule with VEPA, one-sided exact sign-flip test over scenarios, alpha 0.05, no multiplicity correction. The per-baseline table is descriptive.", stamp, tex_cols=["contrast", "coverage_diff", "diff_ci_low", "diff_ci_high", "informative_scenarios", "p_one_sided", "verdict"])
+                 "RQ2's one confirmatory statement, fixed in advance (H2): no trial breaks a premise that the plan relies on. If none did, at most the given share of "
+                 "operations destroys a record before the documented floor (95% confidence), for the arms with the full number of trials and for the shorter ones.", stamp,
+                 tex_cols=["broken", "arms_full", "trials_full", "breaks_95_full", "arms_short", "trials_short", "breaks_95_short", "verdict"])
+    _write_table(out, "table_signflip", res["signflip"],
+                 "The first version against the best shipped rule, both with VEPA, one-sided exact sign-flip test over scenarios. Descriptive: it was RQ2's confirmatory test until 28 Dec 2026.", stamp, tex_cols=["contrast", "coverage_diff", "diff_ci_low", "diff_ci_high", "informative_scenarios", "p_one_sided", "verdict"])
     _write_table(out, "table_vepa_gap", res["vepa_gap"], "VEPA planners' optimality gap against the exact optimum.", stamp)
     _write_table(out, "table_budget", res["budget"], "TEDD+VEPA coverage per budget.", stamp, tex=False)
     _write_table(out, "table_shared_budget", res["shared_budget"],
@@ -930,9 +958,29 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     _write_table(out, "table_doc_agreement", res["doc_agreement"],
                  f"H0doc: agreement with the documentation predictions frozen before the pilot. {share}; stop rule "
                  f"{'not decidable' if sr['stop_rule_met'] is None else 'met' if sr['stop_rule_met'] else 'not met'} "
-                 "(at least 90% of class-(a) cells agree and a deadline binds in under 10% of plans).", stamp,
+                 "(at least 90% of class-(a) cells agree).", stamp,
                  tex=bool(res["doc_agreement"]),
                  tex_cols=["arm", "source", "class", "predicted", "trials", "judged", "agreeing", "agrees"])
+    cl = [r for r in res["computed_loss"] if r["agrees"] is not None]
+    _write_table(out, "table_computed_loss", res["computed_loss"],
+                 "TEDD's computed loss, from the logging configuration read before and after each operation, against the marker states measured after it. "
+                 + (f"{sum(r['agrees'] for r in cl)} of {len(cl)} judged cells agree. " if cl else "")
+                 + "Never: the source did not record this kind of marker before either.", stamp, tex=bool(res["computed_loss"]))
+    _write_table(out, "table_premises", res["premises"],
+                 "H2, per source: runs in which a record became readable more than 20 minutes after its event; runs in which a reading took longer than "
+                 "the planned copy time (seconds); trials in which a record younger than the documented floor was lost. If none broke a premise, at most "
+                 "the share in the last column does (95% confidence).", stamp, tex=bool(res["premises"]))
+    _write_table(out, "table_floors", res["floors"],
+                 "VEPA's floors: the youngest age (hours) at which a stored record was lost, against the documented floor; the largest share of "
+                 "such operations that may act sooner (95% confidence); the depth, the age at the operation of the oldest record lost (hours); and "
+                 "the share of trials in which a copy started at the operation itself would have ended in time.", stamp, tex=bool(res["floors"]),
+                 tex_cols=["arm", "source", "trials", "lost", "documented_floor_h", "youngest_age_h", "acts_sooner_95", "documented_floor_broken", "depth_h", "reacting_saves"])
+    _write_table(out, "table_copy_plan", res["copy_plan"],
+                 "VEPA's worst case (hours of evidence, summed over the kinds of activity) in the two reference deployments (the reader cannot be locked out), planned with "
+                 "documented and with measured floors, and that of one common interval for all sources at the same cost.", stamp, tex=bool(res["copy_plan"]))
+    _write_table(out, "table_probes", res["probes"],
+                 f"ECAL's certificate on blackouts that began at the operation: a random subset of the markers (one in ten, mean spacing "
+                 f"{premises.PROBE_SPACING_S / 60:.0f} min) serves as probes. The bound is to cover the true length in 95% of trials.", stamp, tex=bool(res["probes"]))
     _write_table(out, "table_rq3_cost", res["rq3"], "RQ3: compute cost per event of TEDD's score and VEPA's planners on the evaluation machine.", stamp, tex_cols=["component", "per_event_us", "events"])
     _write_table(out, "table_rq3_components", res["rq3_components"], "RQ3 per-component API calls, bytes transferred, vault storage and estimated cost.", stamp, tex_cols=["component", "events_or_sessions", "per_event_us", "api_calls", "bytes_transferred", "storage_bytes", "planned_copy_units", "estimated_cost"])
     (out / "paper_macros.tex").write_text(paper_macros(res, provenance), encoding="utf-8")

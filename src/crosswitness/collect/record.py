@@ -7,6 +7,7 @@ Vault layout (raw data never goes into git):
     <vault>/<trial>/markers.jsonl                 every marker write and its outcome
     <vault>/<trial>/t0.json                       the operation's own provider record and normalised event
     <vault>/<trial>/raw/<source>/<offset>.json    every probe response, as read
+    <vault>/<trial>/configuration/<offset>.json   the logging configuration at each pass, in trials that change it
     <vault>/<trial>/observations.jsonl            one line per (source, offset): found ids, inaccessible, notes
     <vault>/<trial>/windows.json                  S7 only: windows from its 30-s listings, finer than the timing points
     <vault>/<trial>/states.jsonl                  P4 states written by ``classify``
@@ -29,6 +30,7 @@ from ..custody import CustodyLog, sha256_bytes, verify
 from ..graph import Trial, WitnessArc, dump, from_trials
 from ..synthetic import SYNTHETIC_STAMP
 from ..tedd import load_rules
+from . import logconfig
 from .classify import NOT_P4, SETTLE_S, MarkerState, came_back, classify
 from .markers import MarkerRecord
 from .session import CollectError, Session, format_offset
@@ -96,7 +98,7 @@ def load_event(session: Session) -> dict:
 
 
 def save_observation(session: Session, source: str, offset, result, *, actor: str, mode: str,
-                     observed_at: datetime | None = None) -> dict:
+                     observed_at: datetime | None = None, took_s: float | None = None) -> dict:
     if mode not in MODES:
         raise CollectError(f"mode must be one of {MODES}")
     off = format_offset(offset)
@@ -107,7 +109,7 @@ def save_observation(session: Session, source: str, offset, result, *, actor: st
            "observed_at": (observed_at or datetime.now(timezone.utc)).isoformat(),
            "found": sorted(result.found), "inaccessible": result.inaccessible, "failed": bool(result.failed),
            "notes": result.notes,
-           "raw_sha256": sha256_bytes(raw), "mode": mode,
+           "raw_sha256": sha256_bytes(raw), "mode": mode, "took_s": None if took_s is None else round(took_s, 3),
            "api_calls": len(result.calls), "calls": list(result.calls),
            "bytes_transferred": int(result.bytes_transferred or len(raw)), "storage_bytes": len(raw)}
     _write(session, "observations.jsonl", (json.dumps(obs, sort_keys=True) + "\n").encode(), actor=actor,
@@ -120,6 +122,17 @@ def load_observations(session: Session) -> list[dict]:
     if not p.exists():
         return []
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def save_configuration(session: Session, offset, state: dict, *, actor: str, mode: str, observed_at: datetime | None = None) -> None:
+    off = format_offset(offset)
+    data = json.dumps({"offset": off, "offset_s": offset.total_seconds(), "mode": mode, "state": state,
+                       "observed_at": (observed_at or datetime.now(timezone.utc)).isoformat()}, sort_keys=True).encode()
+    _write(session, f"configuration/{off}.json", data, actor=actor, action="configuration", source="logging configuration", details={"offset": off})
+
+
+def load_configurations(session: Session) -> list[dict]:
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((session.trial_dir / "configuration").glob("*.json"))]
 
 
 def save_windows(session: Session, windows: dict, actor: str) -> None:
@@ -176,6 +189,26 @@ def witness_arcs(sessions, measured_on: str) -> list[WitnessArc]:
                     (held if rec[s] <= rec[w] else broken).add((s, w))
     arcs = held - broken
     return [WitnessArc(s, w, measured_on) for s, w in sorted(arcs)]
+
+
+def premise_readings(session: Session, obs: list[dict], states=()) -> list[dict]:
+    """What a run says about two premises of VEPA's bound, per source: how long its longest reading took, and how many records
+    became readable later than SETTLE_S after their event (some reading after that time lacked a marker that a later one had).
+    In a trial, sources that lost evidence are left out: there a late record can be the operation's doing."""
+    markers = {m.id: datetime.fromisoformat(m.written_at) for m in load_markers(session) if m.ok and m.kind != "resource"}
+    hurt, out = {st.source for st in states if st.lost}, []
+    for s in session.evidence_sources():
+        reads = sorted(((datetime.fromisoformat(o["observed_at"]), set(o["found"])) for o in obs if o["source"] == s.name and not o.get("failed")), key=lambda x: x[0])
+        took = [o["took_s"] for o in obs if o["source"] == s.name and o.get("took_s") is not None and not o.get("failed")]
+        came = late = 0
+        for m, at in markers.items() if s.name not in hurt else ():
+            first = next((t for t, found in reads if m in found), None)
+            if first is not None:
+                came += 1
+                late += any((t - at).total_seconds() > SETTLE_S and t < first for t, _ in reads)
+        out.append({"trial_id": session.trial, "kind": session.kind, "scenario": session.scenario, "arm": session.arm, "source": s.name,
+                    "readings": len(took), "longest_s": max(took, default=None), "records": came, "late": late})
+    return out
 
 
 def _session_rq3(session: Session, obs: list[dict]) -> dict:
@@ -248,8 +281,9 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         if not check.ok:
             raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
         custody_heads[s.trial] = check.head
-    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "excluded_in_flight": 0, "excluded_missed": 0, "trials_without_markers": []}
-    back_rows = []
+    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "excluded_in_flight": 0, "excluded_missed": 0, "trials_without_markers": [],
+              "trials_without_configuration": []}
+    back_rows, loss_rows, premise_rows = [], [], []
     for s in sessions:
         obs = load_observations(s)
         s_rq3 = _session_rq3(s, obs)
@@ -258,6 +292,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
             rq3_totals[k] += s_rq3[k]
         modes |= {o["mode"] for o in obs}          # controls too: they decide whether an absence counts
         if s.kind != "trial":
+            premise_rows += premise_readings(s, obs)
             continue
         at_end = {o["source"] for o in obs if o["offset_s"] == s.classify_at.total_seconds() and not o.get("failed")}
         unread = [x.name for x in s.sources if x.name not in at_end]
@@ -265,6 +300,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
             raise CollectError(f"{s.trial}: horizon {format_offset(s.classify_at)} not observed yet for {', '.join(unread)} "
                                "(no reading, or it failed): run that pass again")
         states = classify_session(s, sessions)
+        premise_rows += premise_readings(s, obs, states)
         observed_on = max((o["observed_at"] for o in obs), default=None)
         states_rows.extend({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm,
                             "operation": s.operation, "config": s.config,
@@ -272,6 +308,13 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         if s.classify_at < s.horizon:
             back_rows += [{"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm, **x}
                           for x in came_back(states, obs, s.classify_at.total_seconds())]
+        if logconfig.changes_logging(s):
+            readings = load_configurations(s)
+            modes |= {r["mode"] for r in readings}
+            if (tedd := logconfig.computed(s, readings)) is None:
+                report["trials_without_configuration"].append(s.trial)
+            else:
+                loss_rows += logconfig.against(s, tedd, states)
         sig = s_signals(s, rules)
         measured_on = max((o["observed_at"][:10] for o in obs), default="")
         by_source = {}
@@ -333,7 +376,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     rq3_totals["storage_bytes"] += custody_bytes
     meta = {"provenance": provenance, "note": note, "custody_heads": custody_heads,
             "rq3_collection": rq3_totals,
-            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "excluded_in_flight", "excluded_missed", "trials_without_markers")},
+            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "excluded_in_flight", "excluded_missed", "trials_without_markers", "trials_without_configuration")},
             **{k: analysis[k] for k in need}}
     if "cost_weights" in analysis:
         meta["cost_weights"] = analysis["cost_weights"]
@@ -344,6 +387,8 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     (out / "trials.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in trial_rows), encoding="utf-8")
     (out / "states.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in states_rows), encoding="utf-8")
     (out / "came_back.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in back_rows), encoding="utf-8")
+    (out / "premises.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in premise_rows), encoding="utf-8")
+    (out / "computed_loss.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in loss_rows), encoding="utf-8")
     anchor.parent.mkdir(parents=True, exist_ok=True)
     anchor.write_text(json.dumps({"custody_heads": custody_heads}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["custody_anchor"] = str(anchor)
@@ -362,7 +407,7 @@ def bundle(results_dir, archive_path=None) -> Path:
         raise CollectError("the archive must be outside the results directory")
     if destination.exists():
         raise CollectError(f"archive already exists: {destination}")
-    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl", "came_back.jsonl")]
+    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl", "came_back.jsonl", "computed_loss.jsonl", "premises.jsonl")]
     members.extend(sorted((root / "custody").glob("*.jsonl")) if (root / "custody").is_dir() else [])
     missing = [p.name for p in members[:3] if not p.is_file()]
     if missing:

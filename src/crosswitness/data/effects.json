@@ -1,0 +1,168 @@
+{
+ "_note": "What each catalogue operation, and eleven more ('catalogue': false), can do to stored or future evidence when the attacker chooses its parameters, read from documentation on 28 Dec 2026. 'stops': later events are not recorded in the source. 'removes' and 'hides': stored records become unreadable for a reader; 'floor_hours' is the least notice or the youngest age the provider guarantees, 0 where none is stated. 'volatile': state that no read-only API can copy. 'arms' says the same for each attack arm that loses evidence, as scripted but with the parameters that are worst for the defender. An operation that is missing here can make a floor above zero wrong, never a floor of zero. Not measured: RQ0 tests these floors, and a measured floor replaces the documented one.",
+ "read_on": "2026-12-28",
+ "untouchable": {
+  "aws.event_history": {"keeps_hours": 2160, "text": "management events of the past 90 days; changes to trails or event data stores do not affect it", "ref": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html"},
+  "azure.activity_log": {"keeps_hours": 2160, "text": "kept 90 days; entries cannot be changed or deleted by customers", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log"},
+  "azure.resource_changes": {"keeps_hours": 336, "text": "Azure Resource Graph keeps change records for 14 days", "ref": "https://learn.microsoft.com/en-us/azure/governance/resource-graph/changes/resource-graph-changes"}
+ },
+ "operations": {
+  "cloudtrail.amazonaws.com:PutEventSelectors": {"permission": "cloudtrail:PutEventSelectors", "effects": [
+    {"source": "aws.trail_s3", "effect": "stops", "text": "events outside the new selectors are no longer recorded"},
+    {"source": "aws.cwlogs", "effect": "stops", "text": "events outside the new selectors are no longer recorded"}]},
+  "cloudtrail.amazonaws.com:StopLogging": {"permission": "cloudtrail:StopLogging", "effects": [
+    {"source": "aws.trail_s3", "effect": "stops", "text": "nothing is recorded until logging starts again"},
+    {"source": "aws.cwlogs", "effect": "stops", "text": "nothing is recorded until logging starts again"}]},
+  "cloudtrail.amazonaws.com:DeleteTrail": {"permission": "cloudtrail:DeleteTrail", "effects": [
+    {"source": "aws.trail_s3", "effect": "stops", "text": "nothing is delivered any more; delivered files stay"},
+    {"source": "aws.cwlogs", "effect": "stops", "text": "nothing is delivered any more; delivered files stay"}]},
+  "cloudtrail.amazonaws.com:UpdateTrail": {"permission": "cloudtrail:UpdateTrail", "effects": [
+    {"source": "aws.trail_s3", "effect": "stops", "text": "later files go to another bucket or log group, or are encrypted under another key"},
+    {"source": "aws.cwlogs", "effect": "stops", "text": "later files go to another bucket or log group, or are encrypted under another key"}]},
+  "cloudtrail.amazonaws.com:StopEventDataStoreIngestion": {"permission": "cloudtrail:StopEventDataStoreIngestion", "effects": [
+    {"source": "aws.lake", "effect": "stops", "text": "live events are no longer ingested"}]},
+  "cloudtrail.amazonaws.com:DisableFederation": {"permission": "cloudtrail:DisableFederation", "effects": []},
+  "cloudtrail.amazonaws.com:UpdateEventDataStore": {"permission": "cloudtrail:UpdateEventDataStore", "effects": [
+    {"source": "aws.lake", "effect": "stops", "text": "narrower selectors"},
+    {"source": "aws.lake", "effect": "removes", "floor_hours": 168, "basis": "smallest value", "text": "RetentionPeriod: at least 7 days", "ref": "botocore 1.45.8 service model, CloudTrail UpdateEventDataStore"}]},
+  "cloudtrail.amazonaws.com:DeleteEventDataStore": {"permission": "cloudtrail:DeleteEventDataStore", "effects": [
+    {"source": "aws.lake", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the store waits 7 days for deletion, but only an owner can restore it; a reader cannot query it", "ref": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/lake-cli-delete-eds.html"}]},
+  "cloudtrail.amazonaws.com:DeleteResourcePolicy": {"permission": "cloudtrail:DeleteResourcePolicy", "effects": [
+    {"source": "aws.lake", "effect": "stops", "text": "partner and cross-account events are refused"}]},
+  "cloudtrail.amazonaws.com:PutResourcePolicy": {"permission": "cloudtrail:PutResourcePolicy", "effects": [
+    {"source": "aws.lake", "effect": "stops", "text": "partner and cross-account events are refused"}]},
+  "logs.amazonaws.com:PutRetentionPolicy": {"permission": "logs:PutRetentionPolicy", "effects": [
+    {"source": "aws.cwlogs", "effect": "removes", "floor_hours": 24, "basis": "smallest value", "text": "retentionInDays: smallest possible value 1", "ref": "botocore 1.45.8 service model, CloudWatch Logs PutRetentionPolicy"}]},
+  "logs.amazonaws.com:DeleteLogGroup": {"permission": "logs:DeleteLogGroup", "effects": [
+    {"source": "aws.cwlogs", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "permanently deletes all the archived log events", "ref": "botocore 1.45.8 service model, CloudWatch Logs DeleteLogGroup"}]},
+  "logs.amazonaws.com:PutAccountPolicy": {"permission": "logs:PutAccountPolicy", "effects": [
+    {"source": "aws.cwlogs", "effect": "removes", "floor_hours": 720, "basis": "smallest value", "text": "account-level retention policies require at least 30 days, and take effect after 24 hours", "ref": "botocore 1.45.8 service model, CloudWatch Logs PutAccountPolicy"}]},
+  "logs.amazonaws.com:DeleteAccountPolicy": {"permission": "logs:DeleteAccountPolicy", "effects": [
+    {"source": "aws.cwlogs", "effect": "removes", "floor_hours": 24, "basis": "smallest value", "text": "log groups fall back to their own retention, which is at least 1 day", "ref": "botocore 1.45.8 service model, CloudWatch Logs DeleteAccountPolicy, PutRetentionPolicy"}]},
+  "s3.amazonaws.com:PutBucketLifecycle": {"permission": "s3:PutLifecycleConfiguration", "effects": [
+    {"source": "aws.trail_s3", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "a rule with a date in the past makes every matching object eligible at once; no time is given for the removal", "ref": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html"}]},
+  "s3.amazonaws.com:PutBucketLifecycleConfiguration": {"permission": "s3:PutLifecycleConfiguration", "effects": [
+    {"source": "aws.trail_s3", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "a rule with a date in the past makes every matching object eligible at once; no time is given for the removal", "ref": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html"}]},
+  "s3.amazonaws.com:DeleteBucket": {"permission": "s3:DeleteBucket", "effects": [
+    {"source": "aws.trail_s3", "effect": "stops", "text": "S3 deletes only an empty bucket; later deliveries have no destination"}]},
+  "s3.amazonaws.com:DeleteObject": {"permission": "s3:DeleteObject", "effects": [
+    {"source": "aws.trail_s3", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "object versions are deleted permanently", "ref": "botocore 1.45.8 service model, S3 DeleteObject"}]},
+  "s3.amazonaws.com:DeleteObjects": {"permission": "s3:DeleteObject", "effects": [
+    {"source": "aws.trail_s3", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "object versions are deleted permanently", "ref": "botocore 1.45.8 service model, S3 DeleteObjects"}]},
+  "s3.amazonaws.com:PutObject": {"permission": "s3:PutObject", "effects": [
+    {"source": "aws.trail_s3", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "without versioning, an overwritten object is gone", "ref": "botocore 1.45.8 service model, S3 PutObject"}]},
+  "kms.amazonaws.com:PutKeyPolicy": {"permission": "kms:PutKeyPolicy", "effects": [
+    {"source": "aws.trail_s3", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "without decrypt rights the files are unreadable", "ref": "docs/paper/literature/reading-notes-2026-12-10.md"}]},
+  "kms.amazonaws.com:DisableKey": {"permission": "kms:DisableKey", "effects": [
+    {"source": "aws.trail_s3", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "files under a disabled key are unreadable", "ref": "docs/paper/literature/reading-notes-2026-12-10.md"}]},
+  "kms.amazonaws.com:ScheduleKeyDeletion": {"permission": "kms:ScheduleKeyDeletion", "effects": [
+    {"source": "aws.trail_s3", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "a key that is pending deletion cannot be used", "ref": "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html"}]},
+  "ec2.amazonaws.com:DeleteSnapshot": {"permission": "ec2:DeleteSnapshot", "effects": [
+    {"source": "aws.ebs", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "unreadable at once, also when the Recycle Bin keeps it for an owner", "ref": "https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin-concepts.html"}]},
+  "ec2.amazonaws.com:TerminateInstances": {"permission": "ec2:TerminateInstances", "effects": [
+    {"source": "aws.memory", "effect": "volatile", "text": "memory and instance store are lost; no read-only API copies them"}]},
+  "ec2.amazonaws.com:StopInstances": {"permission": "ec2:StopInstances", "effects": [
+    {"source": "aws.memory", "effect": "volatile", "text": "memory and instance store are lost; no read-only API copies them"}]},
+  "rbin.amazonaws.com:UnlockRule": {"permission": "rbin:UnlockRule", "effects": []},
+  "rbin.amazonaws.com:DeleteRule": {"permission": "rbin:DeleteRule", "effects": []},
+  "rbin.amazonaws.com:UpdateRule": {"permission": "rbin:UpdateRule", "effects": []},
+  "backup.amazonaws.com:UpdateRecoveryPointLifecycle": {"permission": "backup:UpdateRecoveryPointLifecycle", "effects": [
+    {"source": "aws.backup", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "no smallest DeleteAfterDays is stated; deletions start within 8 hours after expiry", "ref": "botocore 1.45.8 service model, Backup Lifecycle; https://docs.aws.amazon.com/aws-backup/latest/devguide/deleting-backups.html"}]},
+  "config.amazonaws.com:PutRetentionConfiguration": {"permission": "config:PutRetentionConfiguration", "effects": [
+    {"source": "aws.config", "effect": "removes", "floor_hours": 720, "basis": "smallest value", "text": "RetentionPeriodInDays: at least 30", "ref": "botocore 1.45.8 service model, Config PutRetentionConfiguration"}]},
+  "Microsoft.Insights/diagnosticSettings/delete": {"permission": "Microsoft.Insights/diagnosticSettings/delete", "effects": [
+    {"source": "azure.workspace", "effect": "stops", "text": "nothing more is exported"},
+    {"source": "azure.storage_copy", "effect": "stops", "text": "nothing more is exported"}]},
+  "Microsoft.OperationalInsights/workspaces/write": {"permission": "Microsoft.OperationalInsights/workspaces/write", "effects": [
+    {"source": "azure.workspace", "effect": "removes", "floor_hours": 720, "basis": "smallest value", "text": "the workspace default can be set to 30 days at the least", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure"}]},
+  "Microsoft.OperationalInsights/workspaces/tables/write": {"permission": "Microsoft.OperationalInsights/workspaces/tables/write", "effects": [
+    {"source": "azure.workspace", "effect": "removes", "floor_hours": 96, "basis": "smallest value", "text": "table retention: at least 4 days (the stated 30-day wait before removal is not counted, because the page does not say that data stays readable meanwhile)", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure"}]},
+  "Microsoft.OperationalInsights/workspaces/purge/action": {"permission": "Microsoft.OperationalInsights/workspaces/purge/action", "effects": [
+    {"source": "azure.workspace", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "most purges complete much quicker than the 30-day commitment", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/personal-data-mgmt"}]},
+  "Microsoft.Storage/storageAccounts/managementPolicies/write": {"permission": "Microsoft.Storage/storageAccounts/managementPolicies/write", "effects": [
+    {"source": "azure.storage_copy", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "the age in a delete rule may be 0 days; the first run can take up to 24 hours to start, no minimum is given", "ref": "https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/storageaccounts/managementpolicies; https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"},
+    {"source": "azure.blobs", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "the age in a delete rule may be 0 days; the first run can take up to 24 hours to start, no minimum is given", "ref": "https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/storageaccounts/managementpolicies; https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"}]},
+  "Microsoft.Compute/snapshots/delete": {"permission": "Microsoft.Compute/snapshots/delete", "effects": [
+    {"source": "azure.snapshots", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "no product page states a window", "ref": "docs/DOC_PREDICTIONS.md, S7"}]},
+  "Microsoft.Compute/disks/delete": {"permission": "Microsoft.Compute/disks/delete", "effects": [
+    {"source": "azure.disks", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "no product page states a window", "ref": "docs/DOC_PREDICTIONS.md, S7"}]},
+  "Microsoft.Compute/virtualMachines/deallocate/action": {"permission": "Microsoft.Compute/virtualMachines/deallocate/action", "effects": [
+    {"source": "azure.memory", "effect": "volatile", "text": "memory and the temporary disk are lost; no read-only API copies them"}]},
+  "Microsoft.Compute/virtualMachines/delete": {"permission": "Microsoft.Compute/virtualMachines/delete", "effects": [
+    {"source": "azure.memory", "effect": "volatile", "text": "memory and the temporary disk are lost; no read-only API copies them"}]},
+  "logs.amazonaws.com:DeleteLogStream": {"permission": "logs:DeleteLogStream", "catalogue": false, "effects": [
+    {"source": "aws.cwlogs", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "permanently deletes all the archived log events of the stream", "ref": "botocore 1.45.8 service model, CloudWatch Logs DeleteLogStream"}]},
+  "s3.amazonaws.com:PutBucketPolicy": {"permission": "s3:PutBucketPolicy", "catalogue": false, "effects": [
+    {"source": "aws.trail_s3", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "a policy can deny the reader every read", "ref": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-policies.html"},
+    {"source": "aws.trail_s3", "effect": "stops", "text": "a policy can deny CloudTrail the delivery"}]},
+  "backup.amazonaws.com:DeleteRecoveryPoint": {"permission": "backup:DeleteRecoveryPoint", "catalogue": false, "effects": [
+    {"source": "aws.backup", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "deletes the recovery point", "ref": "botocore 1.45.8 service model, Backup DeleteRecoveryPoint"}]},
+  "config.amazonaws.com:StopConfigurationRecorder": {"permission": "config:StopConfigurationRecorder", "catalogue": false, "effects": [
+    {"source": "aws.config", "effect": "stops", "text": "configuration changes are no longer recorded"}]},
+  "config.amazonaws.com:DeleteConfigurationRecorder": {"permission": "config:DeleteConfigurationRecorder", "catalogue": false, "effects": [
+    {"source": "aws.config", "effect": "stops", "text": "configuration changes are no longer recorded; what was recorded stays readable (botocore 1.45.8 service model, Config DeleteConfigurationRecorder)"}]},
+  "config.amazonaws.com:PutConfigurationRecorder": {"permission": "config:PutConfigurationRecorder", "catalogue": false, "effects": [
+    {"source": "aws.config", "effect": "stops", "text": "the recorder can be narrowed to other resource types"}]},
+  "Microsoft.Insights/diagnosticSettings/write": {"permission": "Microsoft.Insights/diagnosticSettings/write", "catalogue": false, "effects": [
+    {"source": "azure.workspace", "effect": "stops", "text": "a setting can be narrowed or redirected"},
+    {"source": "azure.storage_copy", "effect": "stops", "text": "a setting can be narrowed or redirected"}]},
+  "Microsoft.OperationalInsights/workspaces/delete": {"permission": "Microsoft.OperationalInsights/workspaces/delete", "catalogue": false, "effects": [
+    {"source": "azure.workspace", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "inaccessible at deletion; an owner can recover it for 14 days", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/delete-workspace"}]},
+  "Microsoft.OperationalInsights/workspaces/tables/deleteData/action": {"permission": "Microsoft.OperationalInsights/workspaces/tables/deleteData/action", "catalogue": false, "effects": [
+    {"source": "azure.workspace", "effect": "removes", "floor_hours": 0, "basis": "none stated", "text": "matching rows are marked as deleted, which is final", "ref": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/delete-log-data"}]},
+  "Microsoft.Storage/storageAccounts/delete": {"permission": "Microsoft.Storage/storageAccounts/delete", "catalogue": false, "effects": [
+    {"source": "azure.storage_copy", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the account's blobs go with it; an owner can recover some accounts for 14 days", "ref": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-recover"},
+    {"source": "azure.blobs", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the account's blobs go with it; an owner can recover some accounts for 14 days", "ref": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-recover"},
+    {"source": "azure.meter", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the metrics of a deleted resource can no longer be queried", "ref": "https://learn.microsoft.com/en-us/answers/questions/373415/azure-metrics-for-the-deleted-resources"}]},
+  "Microsoft.Storage/storageAccounts/blobServices/containers/delete": {"permission": "Microsoft.Storage/storageAccounts/blobServices/containers/delete", "catalogue": false, "effects": [
+    {"source": "azure.storage_copy", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the container's blobs go with it; with container soft delete an owner can restore them", "ref": "https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-container-overview"},
+    {"source": "azure.blobs", "effect": "hides", "floor_hours": 0, "basis": "none stated", "text": "the container's blobs go with it; with container soft delete an owner can restore them", "ref": "https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-container-overview"}]}
+ },
+ "arms": {
+  "S1 A": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S1 B": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S1 C": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S1 D": {"effect": "stops", "source": "aws.trail_s3", "kept_in": null},
+  "S2 A": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S2 B": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S2 C": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "S3 A": {"effect": "stops", "source": "azure.workspace", "kept_in": "azure.activity_log"},
+  "S3 B": {"effect": "stops", "source": "azure.workspace", "kept_in": null},
+  "S3 C": {"effect": "stops", "source": "azure.workspace", "kept_in": "azure.activity_log"},
+  "S4 A": {"effect": "removes", "source": "aws.cwlogs", "floor_hours": 24},
+  "S4 B": {"effect": "removes", "source": "aws.cwlogs", "floor_hours": 0},
+  "S4 C": {"effect": "removes", "source": "aws.trail_s3", "floor_hours": 0},
+  "S5 A": {"effect": "removes", "source": "azure.workspace", "floor_hours": 720},
+  "S5 B": {"effect": "removes", "source": "azure.workspace", "floor_hours": 96},
+  "S5 C": {"effect": "removes", "source": "azure.blobs", "floor_hours": 0},
+  "S5 E": {"effect": "removes", "source": "azure.workspace", "floor_hours": 720},
+  "S6 A": {"effect": "removes", "source": "aws.ebs", "floor_hours": 0},
+  "S6 B": {"effect": "removes", "source": "aws.ebs", "floor_hours": 0},
+  "S7 A": {"effect": "removes", "source": "azure.snapshots", "floor_hours": 0},
+  "S7 B": {"effect": "removes", "source": "azure.disks", "floor_hours": 0},
+  "S7 C": {"effect": "removes", "source": "azure.disks", "floor_hours": 0},
+  "S7 D": {"effect": "removes", "source": "azure.snapshots", "floor_hours": 0},
+  "S8 A": {"effect": "volatile", "source": "aws.memory"},
+  "S8 B": {"effect": "volatile", "source": "aws.memory"},
+  "S8 C": {"effect": "volatile", "source": "azure.memory"},
+  "S8 D": {"effect": "volatile", "source": "azure.memory"},
+  "V1 A": {"effect": "stops", "source": "aws.lake", "kept_in": "aws.event_history"},
+  "V2 A": {"effect": "removes", "source": "aws.lake", "floor_hours": 0},
+  "V3 A": {"effect": "stops", "source": "aws.lake", "kept_in": "aws.event_history"},
+  "V3 B": {"effect": "removes", "source": "aws.lake", "floor_hours": 168},
+  "V4 A": {"effect": "removes", "source": "aws.trail_s3", "floor_hours": 0},
+  "V4 B": {"effect": "removes", "source": "aws.trail_s3", "floor_hours": 0},
+  "V4 C": {"effect": "stops", "source": "aws.trail_s3", "kept_in": "aws.event_history"},
+  "V4 D": {"effect": "removes", "source": "aws.trail_s3", "floor_hours": 0},
+  "V5 B": {"effect": "removes", "source": "aws.trail_s3", "floor_hours": 0},
+  "V6 A": {"effect": "stops", "source": "aws.lake", "kept_in": null},
+  "V6 B": {"effect": "stops", "source": "aws.lake", "kept_in": null},
+  "V7 A": {"effect": "removes", "source": "aws.cwlogs", "floor_hours": 720},
+  "V7 B": {"effect": "removes", "source": "aws.cwlogs", "floor_hours": 24},
+  "V8 A": {"effect": "removes", "source": "aws.backup", "floor_hours": 0},
+  "V9 A": {"effect": "removes", "source": "azure.workspace", "floor_hours": 0},
+  "V10 A": {"effect": "removes", "source": "aws.config", "floor_hours": 720},
+  "V11 A": {"effect": "removes", "source": "aws.ebs", "floor_hours": 168},
+  "V11 B": {"effect": "removes", "source": "aws.ebs", "floor_hours": 168}
+ }
+}
