@@ -178,14 +178,14 @@ def test_check_vault_finds_changes(tmp_path):
     vault = tmp_path / "vault"
     bundle, manifest = vault / "log" / "pass-000001.jsonl", vault / "log" / "pass-000001.json"
     good = bundle.read_text(encoding="utf-8")
-    bundle.write_text(good.replace("body of a", "body of A"), encoding="utf-8")
+    bundle.write_text(good.replace("body of a", "body of A"), encoding="utf-8", newline="\n")
     assert check_vault(vault) == ["log/pass-000001.json: a is missing or changed"]
-    bundle.write_text(good, encoding="utf-8")
+    bundle.write_text(good, encoding="utf-8", newline="\n")
     text = manifest.read_text(encoding="utf-8")
-    manifest.write_text(text.replace('"complete": true', '"complete": false'), encoding="utf-8")
+    manifest.write_text(text.replace('"complete": true', '"complete": false'), encoding="utf-8", newline="\n")
     assert check_vault(vault) == ["log/pass-000001.json: missing or changed"]
-    manifest.write_text(text, encoding="utf-8")
-    (vault / "log" / "pass-000002.json").write_text(text, encoding="utf-8")
+    manifest.write_text(text, encoding="utf-8", newline="\n")
+    (vault / "log" / "pass-000002.json").write_text(text, encoding="utf-8", newline="\n")
     assert check_vault(vault) == ["log/pass-000002.json: not in the custody log"]
 
 

@@ -47,7 +47,7 @@ from array import array
 from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from itertools import accumulate
 from pathlib import Path
 
@@ -547,7 +547,7 @@ def from_vault(vault, at: float | None = None) -> tuple[dict[str, dict[int, Read
 # --- command line ----------------------------------------------------------------------------------------------------
 
 def report(minutes: Mapping[int, Reading], listing: Listing, rng: random.Random, logged: Mapping[int, int] | None = None) -> str:
-    clock = lambda t: datetime.fromtimestamp(t * 60).astimezone().strftime("%d %b %H:%M")
+    clock = lambda t: datetime.fromtimestamp(t * 60, timezone.utc).astimezone().strftime("%d %b %H:%M")
     all_, sizes, n = together(minutes.values()), [b.size for b in listing.blobs], len(listing.blobs)
     b = bound(all_, sizes)
     out = []
