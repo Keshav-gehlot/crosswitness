@@ -80,6 +80,15 @@ Notes on the table:
   subscription. The adversary in RQ0 is given the least set above, so a scenario never succeeds
   through a permission the table does not name.
 
+**Eleven more operations for the copy plans (28 Dec 2026).** A copy plan must hold against what an
+attacker *could* run, not only against what the catalogue tests. The floors of VEPA's second version
+therefore also count eleven operations that no scenario measures (`data/effects.json`, marked
+`"catalogue": false`): AWS Backup `DeleteRecoveryPoint`; AWS Config `StopConfigurationRecorder`,
+`DeleteConfigurationRecorder` and `PutConfigurationRecorder`; CloudWatch Logs `DeleteLogStream`; S3
+`PutBucketPolicy`; and in Azure `diagnosticSettings/write`, `storageAccounts/delete`,
+`blobServices/containers/delete`, `workspaces/delete` and `workspaces/tables/deleteData/action`. Their
+effects are read from documentation. In RQ0 the adversary does not hold them.
+
 ### What the adversary cannot do (by assumption)
 - Edit or delete records already delivered to a stream it has no rights on (A1).
 - Change provider timestamps (A2).
@@ -91,7 +100,9 @@ Notes on the table:
 
 - **Identity.** A read-only identity in the monitored account: in AWS the `ReadOnlyAccess` managed
   policy plus `kms:Decrypt` on the trail's key (needed to read KMS-encrypted log files); in Azure
-  `Reader`, `Log Analytics Reader` and `Storage Blob Data Reader`. It is assumed from the vault side
+  `Reader`, `Log Analytics Reader` and `Storage Blob Data Reader`. To copy disks and snapshots it also
+  holds the EBS direct APIs that read blocks, and in Azure a custom role with `beginGetAccess` on disks
+  and snapshots. It is assumed from the vault side
   (an IAM role trusted by a vault-account principal; an Entra identity in the vault tenant).
   `infra/aws` and `infra/azure` create exactly these grants.
 - **Vault.** Write access exists only in the vault. VEPA copies with read APIs from the monitored
@@ -99,6 +110,9 @@ Notes on the table:
   into the custody log, whose head hash is anchored in the vault.
 - **Never.** The defender never writes to, reconfigures or deletes monitored resources, and never
   restores what the adversary changed. Restoring is the owner's decision after the investigation.
+  One read touches state: in Azure, reading a disk or snapshot opens a read link. It changes no data, but
+  while it is open the resource cannot be attached to a machine and may refuse to be deleted, so the
+  copier's links last 15 minutes.
 
 ### Dependence on organisation roles
 In an AWS Organization, the defender may read organisation trails and event data stores through a
@@ -125,7 +139,9 @@ example a role in the management account or a copy of the organisation trail's b
 ### What happens when an assumption fails
 - **A1 fails:** every stream the defender sees can be disabled. CROSSWITNESS can still measure what
   was lost (from the vault's earlier copies and the provider's own Event history or Activity Log), but
-  it can no longer *detect* the impairing operation in time to preserve evidence.
+  it can no longer *detect* the impairing operation in time to preserve evidence. Since the second version
+  of the technique (28 Dec 2026) preservation does not need that: copies are made ahead of any alert, and
+  probes show that a log is blind. What A1 still gives is the name of the operation behind a loss.
 - **A2 fails:** windows and orderings carry an extra error of the clock skew; RQ0 records both provider
   time and the measurement host's NTP-synchronised time so skew can be estimated.
 - **A3 fails:** preserved copies can be deleted too. The anchored custody head shows that they were
@@ -149,23 +165,48 @@ example a role in the management account or a copy of the organisation trail's b
 
 ## 6. The adaptive adversary
 
-An adversary that knows CROSSWITNESS and the published recovery windows can:
-1. **Act just after a window closes** – e.g. wait for retention expiry rather than shortening it. The
-   windows bound what is recoverable; they do not protect evidence the defender never reads. Defence:
-   VEPA's baseline copies on a schedule, independent of alerts.
-2. **Imitate look-alike signals** – run the change from the infrastructure-as-code pipeline role with a
-   change record, or create a replacement sink before removing the old one. TEDD's discounts never
-   reach zero (ρ ≥ 0.05) and the weak signals (actor, change record) discount least, so imitation
-   lowers rank but cannot clear an event; and a replacement sink that *really* matches in coverage,
-   retention and access loses no evidence.
-3. **Split one effect across operations** below each rule's threshold, or across accounts. Joint
-   effects are measured as their own scenarios (V2's three-step order), not assumed from parts.
-4. **Target the defender's read path** – remove the reader role, change the trail's KMS key policy so
-   the reader cannot decrypt (V4), or deregister a delegated administrator (§3). These turn evidence
-   *inaccessible*; RQ0 records that state separately, and the reader identity's own changes are
-   themselves catalogue-relevant operations to watch.
-5. **Flood benign-looking changes** so preservation budget is spent on look-alikes. The evaluation
-   reports copy cost spent on benign changes per defence for this reason.
+The adversary knows CROSSWITNESS, its plan and every measured value, sees every copy and every probe, and
+can wait. The second version of the technique (28 Dec 2026) is built against this adversary; the reactive
+baseline is not. An adversary can:
+1. **Choose the worst moment** – strike just before a copy ends, or act when evidence is just young
+   enough. The bound of Theorem 1 holds for every moment, so waiting gains nothing beyond it, and equal
+   intervals leave no longer gap to wait for (Theorem 2). An operation that destroys only old evidence
+   gains nothing where copies are made within the floor.
+2. **Imitate a routine change** – run the change from the pipeline's role with a change record, or create
+   a replacement sink first. TEDD compares what is recorded before and after, so imitation changes nothing;
+   a replacement that *really* records the same events loses no evidence and is reported as such. (The
+   reactive baseline only discounts such signs, never to zero: ρ ≥ 0.05.)
+3. **Split one effect across operations.** The bound holds for any set and order of operations, and the
+   comparison is made against the configuration that was in force before the first change. Joint effects are
+   measured as their own scenarios (V2's three-step order).
+4. **Target the defender's read path** – remove the reader role, narrow the trail's key policy (V4), deny
+   the reader in the bucket policy, or deregister a delegated administrator (§3). This destroys nothing. A
+   copy plan keeps a margin R in every floor for the owner to restore access (7 days in the reference
+   deployments); without a floor, evidence of the time after the last copy stays unreadable until then. A
+   failed pass is reported at once.
+5. **Raise false alarms, or cause none.** Copies do not wait for alerts, so alarms cannot drain them.
+6. **Stop the log between two checks.** Heartbeats at known times never notice this. Probes at random
+   times do, up to a stated error (Theorem 3).
+7. **Let the probes pass and drop everything else** – a filter that keeps the probe's kind of event. That
+   is a change of configuration, which TEDD finds.
+8. **Read data while the log is off** (29 Dec 2026). The provider's meter still counts and weighs every
+   response. TALLY's count of missing records and its upper bounds hold for any reader (Theorem 4): more or
+   odd reads only raise them.
+
+**What it can still do.**
+- Hide *names* from TALLY: read odd ranges, mix in other reads, use an unknown client, or read in minutes
+  that are busy with the same kind of credential. TALLY then finds no copy. It can also forge the reading of
+  another copy by padding its own reads. A name is therefore an explanation, not a proof; counts and bounds
+  stay. In the paper's tests a name was never wrong for readers who did not try to forge one.
+- Delete the storage account, which hides its metrics, or the blobs, which changes the listing. VEPA copies
+  both ahead for this reason.
+- Use an operation that is missing from `data/effects.json`. That can break a floor above zero, not a
+  floor of zero. RQ0 and the runner's own check (a young record that vanished) are there to notice it.
+- Flood a source until a copy no longer ends in time. The runner reports a late copy, but the bound no
+  longer holds while the flood lasts.
+- Destroy evidence of the time between the last copy and the attack, up to the stated bound.
+- Destroy what is never copied: memory, temporary disks, and events that no source records.
+- Attack the vault or the runner. A3 excludes the vault; run the runner outside the monitored account.
 
 ## 7. Ethics boundary
 

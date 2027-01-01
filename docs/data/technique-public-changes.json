@@ -1,0 +1,128 @@
+{
+ "_note": "Written by scripts/technique_benchmark.py public. What each change did to CloudTrail evidence, by comparing configurations. Names of trails and buckets are left out; no raw record is stored.",
+ "changes": [
+  {
+   "dataset": "splunk",
+   "time": "2022-07-13T21:58:14Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "Stratus Red Team",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "none",
+   "detail": "prefix '*', taken literally"
+  },
+  {
+   "dataset": "splunk",
+   "time": "2022-07-13T21:58:27Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "Stratus Red Team",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "none",
+   "detail": "prefix '*', taken literally"
+  },
+  {
+   "dataset": "splunk",
+   "time": "2022-07-18T16:23:42Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "other",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "removes CloudTrail files",
+   "detail": "no filter: every object"
+  },
+  {
+   "dataset": "splunk",
+   "time": "2022-07-19T08:42:26Z",
+   "operation": "UpdateTrail",
+   "tool": "other",
+   "rules": [
+    "ELA-03",
+    "GD-01",
+    "SEN-01",
+    "SIG-01"
+   ],
+   "before": "known",
+   "effect": "none",
+   "detail": "Nothing is lost: every event recorded before the change is still recorded."
+  },
+  {
+   "dataset": "splunk",
+   "time": "2022-07-19T13:34:51Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "other",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "removes CloudTrail files",
+   "detail": "no filter: every object"
+  },
+  {
+   "dataset": "splunk",
+   "time": "2022-07-20T10:52:35Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "other",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "removes CloudTrail files",
+   "detail": "no filter: every object"
+  },
+  {
+   "dataset": "invictus",
+   "time": "2023-07-10T12:00:08Z",
+   "operation": "PutEventSelectors",
+   "tool": "Stratus Red Team",
+   "rules": [
+    "ELA-04"
+   ],
+   "before": "known",
+   "effect": "stops management reads, management writes",
+   "detail": "management reads: all lost in the trail; still in Event history (for example eventCategory=Management, readOnly=true, region=us-east-1); management writes: all lost in the trail; still in Event history (for example eventCategory=Management, readOnly=false, region=us-east-1)."
+  },
+  {
+   "dataset": "invictus",
+   "time": "2023-07-10T12:00:35Z",
+   "operation": "PutBucketLifecycle",
+   "tool": "Stratus Red Team",
+   "rules": [
+    "ELA-08"
+   ],
+   "before": "any",
+   "effect": "none",
+   "detail": "prefix '*', taken literally"
+  },
+  {
+   "dataset": "invictus",
+   "time": "2023-07-10T12:07:49Z",
+   "operation": "PutEventSelectors",
+   "tool": "Stratus Red Team",
+   "rules": [],
+   "before": "known",
+   "effect": "none",
+   "detail": "Nothing is lost: every event recorded before the change is still recorded."
+  },
+  {
+   "dataset": "stratus",
+   "time": "2024-07-31T12:50:02Z",
+   "operation": "PutEventSelectors",
+   "tool": "Stratus Red Team",
+   "rules": [
+    "ELA-04"
+   ],
+   "before": "default assumed",
+   "effect": "stops management reads, management writes",
+   "detail": "management reads: all lost in the trail; still in Event history (for example eventCategory=Management, readOnly=true, region=cn-northsouth-2r); management writes: all lost in the trail; still in Event history (for example eventCategory=Management, readOnly=false, region=cn-northsouth-2r)."
+  }
+ ],
+ "alerted": 9,
+ "alerted_without_effect": 4
+}

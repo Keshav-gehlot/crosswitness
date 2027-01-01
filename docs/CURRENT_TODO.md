@@ -1,6 +1,6 @@
 # CROSSWITNESS current status and TODO
 
-**Status snapshot:** 27 December 2026 (after a check of the whole project; the cloud and Azure lines are as of 16 December unless dated). This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
+**Status snapshot:** 29 December 2026 (after the second version of the technique and TALLY; the cloud and Azure lines are as of 16 December unless dated). This list is based on the current repository, its paper/checklist records, and the Azure setup inventory dated 15 December. Older queue notes may be stale; verify current source before changing a status. A “done” software item is not evidence that a cloud experiment or institutional approval is done.
 
 ## Done or implemented
 
@@ -11,14 +11,19 @@
 - [x] FastAPI app, SQLAlchemy persistence, SQLite local mode, PostgreSQL Docker mode, dataset import, evaluations, sessions/plans, and hash-chain audit views exist.
 - [x] Shared AWS/Azure event schema and normalizer, scenario catalogue, evidence hypotheses, benign look-alikes, pinned detector rules, and documentation predictions exist.
 - [x] RQ0 collector stages, read-only probe adapters, marker setup, classification, custody records and result-bundle export exist, with execution guarded by explicit opt-in.
-- [x] TEDD, baseline engine, evidence graph, VEPA planning/simulation, ECAL, statistical utilities and evaluation/reporting code exist.
+- [x] Technique, second version (28 Dec 2026): copy plans with a proven worst case (`ahead.py`), a runner that checks its own premises (`copier.py`: logs, meters and listings as they are, disks, snapshots and backups block by block with `images.py`; not run against a cloud account yet), exact comparison of logging configurations (`coverage.py`), certificate of blind time (`probes.py`), premise tables for the campaign (`premises.py`).
+- [x] TALLY (29 Dec 2026): what was read while the log was off, from the provider's meter (`tally.py`, readers for meter and listing in `copier.py`), tested on 315 recorded copies from an emulator and in real traffic (`docs/data/tally.md`).
+- [ ] TALLY's premises on Azure's own meter: `scripts/azure_meter_kit.py`, about an hour in the isolated test subscription, on two days, nothing is deleted (AUTOPILOT 105, needs Keshav's sign-in).
+- [x] The first version (TEDD score, VEPA after an alert) as the reactive baseline, with baseline engine, evidence graph, ECAL profile, statistics and evaluation/reporting code.
+- [x] 29 Dec 2026: the runner transfers disks, snapshots and backups (AUTOPILOT 101), each block once, restored bit for bit in the tests. The collector keeps the logging configuration and the copy times of every trial that changes a trail or a diagnostic setting, and the evaluation compares the loss that TEDD computes from it with the measured one (AUTOPILOT 102; `table_computed_loss`, `table_premises`).
+- [ ] One read-only pass of the runner over the Azure test subscription (AUTOPILOT 107, needs Keshav's sign-in).
 - [x] Synthetic dataset generation is available for software/layout checks and must remain labelled synthetic.
 - [x] AWS and Azure Terraform definitions and scenario runbooks are present.
 - [x] RQ0 recovery-window interval endpoints flow from `collect/classify.py` through `collect/record.py` and `Trial` records into `graph.from_trials()` and `stats.turnbull()`.
 - [x] Positive read-only window scenarios added (AUTOPILOT task 87): V8 (`backup:UpdateRecoveryPointLifecycle`), V9 (`Microsoft.OperationalInsights/workspaces/purge/action`), and V10 (`config:PutRetentionConfiguration`) with look-alikes B16–B18, runbooks, probes, documentation predictions, and regenerated campaign plan (82 cells, 3,438 runs, 9,449 trial-days as counted since 26 Dec 2026).
 - [x] RQ3 collection and aggregation implemented for collector API calls, bytes transferred, vault storage, and configured cost weights (`table_rq3_components`).
 - [x] Architecture guide and T3 Code handoff were added. Novelty language was narrowed; the current paper makes no “first” claim.
-- [x] Bibliography has 32 entries. GHOST, QUEST, Aboalenen et al. 2025 and Sanda et al. 2026 are represented from abstracts only.
+- [x] Bibliography has 26 entries, 23 of them in the condensed version (29 Dec 2026, back at Keshav's limit of about 26). GHOST and QUEST are represented from abstracts only.
 - [x] OMNILOG (2023), HyperAudit (2026) and Paccagnella et al. (CCS 2020) read in full on 18 Dec 2026 and cited as adjacent prior work.
 
 ### Azure setup evidence collected
@@ -52,7 +57,7 @@
 
 ### P1: finish and freeze the study design
 
-- [ ] Complete the author-owned fields in [EXPERIMENT_PLAN.md](paper/EXPERIMENT_PLAN.md) and confirm what its 26 and 27 Dec sections mark as proposed (the counting rule, `prediction_cells.json`, S7's surviving copy, the order of the S3 runs, one AWS Region or two); then record the freeze date, commit and spend cap before the first trial. (The stop-condition thresholds were decided on 26 Dec 2026.)
+- [ ] Complete the author-owned fields in [EXPERIMENT_PLAN.md](paper/EXPERIMENT_PLAN.md) and confirm what its 26 and 27 Dec sections mark as proposed (the counting rule, `prediction_cells.json`, S7's surviving copy, the order of the S3 runs, one AWS Region or two); then record the freeze date, commit and spend cap before the first trial. (The stop-condition thresholds were decided on 26 Dec 2026; H1, H1c, H1t, H2, the confirmatory test on the premises and the end of the deadline half of the stop condition on 29 Dec 2026, see the plan's last section.)
 - [ ] Run the timing pilot only after permissions and isolation are established. Record any design/sample-size amendment with date and commit; regenerate the final sample-size table after the pilot. The current sample-size output is a plan, not the final table.
 
 ### P2: run and validate the actual campaign
@@ -60,7 +65,7 @@
 - [ ] Run the preregistered AWS and Azure trials, controls and observation offsets in the isolated accounts, following each runbook manually for the scenario operation.
 - [ ] Keep per-trial raw observations, provider event time, marker/source state, API details, custody chain and independently anchored custody-head hashes.
 - [ ] Validate the complete results directory and custody chains; redact it for sharing. The readiness/report records currently show no campaign result set.
-- [ ] Run the evaluator on only validated campaign data. Generate RQ0 lost sets, interval recovery estimates and 95% intervals, survivors and zero-window operations; RQ1 alert/ranking results; RQ2 coverage, budget and confirmatory comparison; RQ3 component costs.
+- [ ] Run the evaluator on only validated campaign data. Generate RQ0 lost sets, interval recovery estimates and 95% intervals, survivors and zero-window operations; RQ1 computed against measured loss, certificate and counts (H1, H1c, H1t); RQ2 verdict on the premises (H2) and the plan with measured floors; the reactive baseline and the pinned rules, descriptive; RQ3 component costs.
 - [ ] Replace every TBM in paper and supplement only from generated, validated results. Never substitute synthetic results, setup inventory, identity checks, predictions or planned sample sizes.
 - [ ] Regenerate the empirical figures, paper tables/macros, supplement tables, repo LOC/test-count snapshot and final sample-size table from the final source/data snapshot.
 

@@ -1,4 +1,8 @@
-"""VEPA v1: budgeted, read-only evidence preservation (task 12). Simulation only.
+"""VEPA v1: budgeted, read-only evidence preservation (task 12). Simulation only. Since 28 Dec 2026 the **reactive baseline**.
+
+The technique's second version copies ahead of the attack (:mod:`crosswitness.ahead`, run by :mod:`crosswitness.copier`).
+This one starts at an alert, which for most operations is too late. It stays for the comparison, and its read-only allow-list
+serves both.
 
 When TEDD flags an operation, VEPA chooses read-only copies of the at-risk evidence into a separate
 vault. Each copy has a value, a cost (API calls, bytes and egress folded into one budget unit by the

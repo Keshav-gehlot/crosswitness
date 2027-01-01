@@ -1,6 +1,8 @@
-"""TEDD v1: deterministic, evidence-impact-aware detection (task 11).
+"""TEDD v1: deterministic, evidence-impact-aware detection (task 11). Since 28 Dec 2026 the **reactive baseline**.
 
-As in the paper's TEDD section, each control-plane event is ranked by
+The technique's second version replaces it with an exact comparison of logging configurations
+(:mod:`crosswitness.coverage`). This one stays as the strongest way of reacting that we could build: it ranks
+alerts, and :mod:`crosswitness.vepa` plans copies after them. Each control-plane event is ranked by
 
     score(o) = Σ_{(e, w) ∈ R(o)} value(e) · p̂_{o,κ,e} · ρ(o)
 

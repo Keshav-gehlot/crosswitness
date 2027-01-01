@@ -1,0 +1,339 @@
+{
+ "note": "Recorded downloads from an emulator and simulations; not a measurement of Azure's meter.",
+ "downloads": {
+  "runs": 315,
+  "blobs_read": 66768,
+  "responses": 66777,
+  "listing": 22815,
+  "ways": {
+   "volume": {
+    "wrong": 270,
+    "right": 45
+   },
+   "volume and count": {
+    "wrong": 148,
+    "right": 164,
+    "none": 3
+   },
+   "without cancelling": {
+    "open": 257,
+    "right": 58
+   },
+   "TALLY": {
+    "open": 40,
+    "right": 273,
+    "none": 2
+   }
+  },
+  "by_size": {
+   "2-3": {
+    "open": 15,
+    "right": 60
+   },
+   "4-9": {
+    "right": 44
+   },
+   "10+": {
+    "right": 169,
+    "open": 5,
+    "none": 2
+   },
+   "1": {
+    "open": 20
+   }
+  },
+  "by_tool": {
+   "azcopy": {
+    "open": 12,
+    "right": 62
+   },
+   "sdk, 8 threads": {
+    "right": 78,
+    "open": 9
+   },
+   "sdk": {
+    "right": 60,
+    "open": 8,
+    "none": 2
+   },
+   "rclone": {
+    "right": 73,
+    "open": 11
+   }
+  },
+  "open_with_truth": 40,
+  "seconds_median": 0.04,
+  "largest": 3393
+ },
+ "pairs": {
+  "cases": 600,
+  "4+": {
+   "right": 280,
+   "none": 6
+  },
+  "fewer": {
+   "right": 241,
+   "open": 71,
+   "none": 2
+  }
+ },
+ "picks": {
+  "2": 0.4715,
+  "3": 0.001,
+  "4": 0.0005,
+  "5": 0.0,
+  "10": 0.0,
+  "30": 0.0,
+  "100": 0.0,
+  "1000": 0.0
+ },
+ "odd": {
+  "cases": 300,
+  "bounds_broken": 0,
+  "odd pieces": {
+   "none": 299,
+   "open": 1
+  },
+  "a copy and 1 to 10 other reads": {
+   "none": 300
+  },
+  "parts of 1 MiB": {
+   "none": 181,
+   "right": 118,
+   "open": 1
+  }
+ },
+ "singles": {
+  "datasets": {
+   "blobs": 899,
+   "own_weight": 0.7664071190211346,
+   "k=1": {
+    "named": 0.105,
+    "at_most_10": 0.215,
+    "wrong": 0
+   },
+   "k=2": {
+    "named": 0.4375,
+    "at_most_10": 0.825,
+    "wrong": 0
+   },
+   "k=3": {
+    "named": 0.7533333333333333,
+    "at_most_10": 0.9083333333333333,
+    "wrong": 0
+   },
+   "k=5": {
+    "named": 0.78,
+    "at_most_10": 0.8960000000000001,
+    "wrong": 0
+   },
+   "k=10": {
+    "named": 0.769,
+    "at_most_10": 0.8859999999999999,
+    "wrong": 0
+   }
+  },
+  "documents": {
+   "blobs": 726,
+   "own_weight": 0.7079889807162535,
+   "k=1": {
+    "named": 0.27,
+    "at_most_10": 0.505,
+    "wrong": 0
+   },
+   "k=2": {
+    "named": 0.58,
+    "at_most_10": 0.8725,
+    "wrong": 0
+   },
+   "k=3": {
+    "named": 0.7116666666666666,
+    "at_most_10": 0.9316666666666666,
+    "wrong": 0
+   },
+   "k=5": {
+    "named": 0.706,
+    "at_most_10": 0.9339999999999999,
+    "wrong": 0
+   },
+   "k=10": {
+    "named": 0.697,
+    "at_most_10": 0.931,
+    "wrong": 0
+   }
+  },
+  "photos": {
+   "blobs": 2004,
+   "own_weight": 0.9740518962075848,
+   "k=1": {
+    "named": 0.045,
+    "at_most_10": 0.85,
+    "wrong": 0
+   },
+   "k=2": {
+    "named": 0.94,
+    "at_most_10": 1.0,
+    "wrong": 0
+   },
+   "k=3": {
+    "named": 0.975,
+    "at_most_10": 1.0,
+    "wrong": 0
+   },
+   "k=5": {
+    "named": 0.9810000000000001,
+    "at_most_10": 1.0,
+    "wrong": 0
+   },
+   "k=10": {
+    "named": 0.9795,
+    "at_most_10": 1.0,
+    "wrong": 0
+   }
+  },
+  "source": {
+   "blobs": 5451,
+   "own_weight": 0.6657494037791231,
+   "k=1": {
+    "named": 0.035,
+    "at_most_10": 0.15,
+    "wrong": 0
+   },
+   "k=2": {
+    "named": 0.1025,
+    "at_most_10": 0.325,
+    "wrong": 0
+   },
+   "k=3": {
+    "named": 0.25666666666666665,
+    "at_most_10": 0.59,
+    "wrong": 0
+   },
+   "k=5": {
+    "named": 0.538,
+    "at_most_10": 0.909,
+    "wrong": 0
+   },
+   "k=10": {
+    "named": 0.6725,
+    "at_most_10": 0.9804999999999999,
+    "wrong": 0
+   }
+  },
+  "website": {
+   "blobs": 13735,
+   "own_weight": 0.41914816163087004,
+   "k=1": {
+    "named": 0.01,
+    "at_most_10": 0.06,
+    "wrong": 0
+   },
+   "k=2": {
+    "named": 0.035,
+    "at_most_10": 0.105,
+    "wrong": 0
+   },
+   "k=3": {
+    "named": 0.06666666666666667,
+    "at_most_10": 0.23166666666666666,
+    "wrong": 0
+   },
+   "k=5": {
+    "named": 0.2,
+    "at_most_10": 0.548,
+    "wrong": 0
+   },
+   "k=10": {
+    "named": 0.383,
+    "at_most_10": 0.834,
+    "wrong": 0
+   }
+  }
+ },
+ "listings": {
+  "recorded account": {
+   "blobs": 22815,
+   "bytes": 2547984005,
+   "cases": 300,
+   "right": 287,
+   "open": 13,
+   "seconds_median": 0.05
+  },
+  "recorded account, S3 usage report": {
+   "blobs": 22815,
+   "bytes": 2547984005,
+   "cases": 300,
+   "open": 58,
+   "right": 242,
+   "seconds_median": 0.02
+  },
+  "Linux source": {
+   "blobs": 97294,
+   "bytes": 1678103786,
+   "cases": 300,
+   "right": 299,
+   "open": 1,
+   "seconds_median": 0.15
+  },
+  "PyPI files": {
+   "blobs": 259225,
+   "bytes": 1571332441078,
+   "cases": 300,
+   "right": 300,
+   "seconds_median": 0.37
+  }
+ },
+ "traffic": {
+  "minutes": {
+   "1": {
+    "cases": 2091,
+    "alone": 1890,
+    "right": 1811,
+    "none": 222,
+    "open": 58
+   },
+   "5": {
+    "cases": 2091,
+    "alone": 1845,
+    "right": 1771,
+    "none": 266,
+    "open": 54
+   },
+   "20": {
+    "cases": 2091,
+    "alone": 1776,
+    "right": 1754,
+    "none": 337
+   }
+  },
+  "sessions_without_copy": {
+   "2-3": {
+    "sessions": 305,
+    "named": 16
+   },
+   "4-9": {
+    "sessions": 166,
+    "named": 2
+   },
+   "10+": {
+    "sessions": 381,
+    "named": 0
+   }
+  },
+  "source": "Azure Functions Blob Access Trace 2020 (Romero et al., SoCC 2021), CC-BY",
+  "accounts": 697,
+  "account_hours": 234192,
+  "quiet_hours": 189986,
+  "accounts_100_to_50000_blobs": 214,
+  "own_weight_quartiles": [
+   0.049,
+   0.214,
+   0.657
+  ],
+  "at_most_10_quartiles": [
+   0.209,
+   0.707,
+   0.96
+  ]
+ }
+}

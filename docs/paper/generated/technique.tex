@@ -1,0 +1,189 @@
+% Written by scripts/technique_benchmark.py tex. Do not edit: rerun it. Not campaign results.
+\newcommand{\TQRemoves}{26}
+\newcommand{\TQStops}{15}
+\newcommand{\TQVolatile}{4}
+\newcommand{\TQOldWindow}{12}
+\newcommand{\TQOldNone}{6}
+\newcommand{\TQOldUnknown}{8}
+\newcommand{\TQFloor}{10}
+\newcommand{\TQBounded}{16}
+\newcommand{\TQKept}{11}
+\newcommand{\TQRepair}{4}
+\newcommand{\TQUnsaved}{8}
+\newcommand{\TQWindowFloor}{8}
+\newcommand{\TQWindowNoFloor}{4}
+\newcommand{\TQWindowRule}{1}
+\newcommand{\TQOperations}{51}
+\newcommand{\TQBudget}{8}
+\newcommand{\TQAwsPlan}{29}
+\newcommand{\TQAwsEqual}{56}
+\newcommand{\TQAzPlan}{28}
+\newcommand{\TQAzEqual}{46}
+\newcommand{\TQAwsRatio}{1.9}
+\newcommand{\TQAzRatio}{1.6}
+\newcommand{\TQAwsEach}{9.6}
+\newcommand{\TQAwsEqualEach}{18.5}
+\newcommand{\TQAzEach}{9.5}
+\newcommand{\TQAzEqualEach}{15.5}
+\newcommand{\TQAwsPicked}{12.5}
+\newcommand{\TQAzPicked}{9.5}
+\newcommand{\TQAwsPickedSum}{47}
+\newcommand{\TQAzPickedSum}{37}
+\newcommand{\TQAwsEvery}{9.1}
+\newcommand{\TQAzEvery}{9.0}
+\newcommand{\TQAwsSources}{6}
+\newcommand{\TQAzSources}{5}
+\newcommand{\TQAwsFast}{3}
+\newcommand{\TQAzFast}{3}
+\newcommand{\TQDiskNone}{28}
+\newcommand{\TQDiskDay}{4.4}
+\newcommand{\TQGainMedian}{1.5}
+\newcommand{\TQGainHigh}{3.7}
+\newcommand{\TQGainCases}{20{,}000}
+\newcommand{\TQAttacks}{20{,}000}
+\newcommand{\TQBroken}{0}
+\newcommand{\TQTight}{99\%}
+\newcommand{\TQProbeRuns}{200{,}000}
+\newcommand{\TQProbeBound}{30}
+\newcommand{\TQProbeGap}{10}
+\newcommand{\TQProbeWorst}{5.0\%}
+\newcommand{\TQStagesUnnoticed}{59\%}
+\newcommand{\TQPollWorst}{22}
+\newcommand{\TQPollCents}{0.7}
+\newcommand{\TQBeat}{15}
+\newcommand{\TQBeatBlind}{93\%}
+\newcommand{\TQPairs}{20{,}000}
+\newcommand{\TQHarmless}{10{,}868}
+\newcommand{\TQOldFalse}{50\%}
+\newcommand{\TQOldMissed}{0}
+\newcommand{\TQNewWrong}{0}
+\newcommand{\TQRehearsals}{400}
+\newcommand{\TQRehearsalsBroken}{0}
+\newcommand{\TQChanges}{10}
+\newcommand{\TQChangesAlerted}{9}
+\newcommand{\TQChangesEmpty}{4}
+\newcommand{\TQfigure}{%
+\begin{tikzpicture}[font=\scriptsize]
+\draw[black!15] (0,0.000) -- (6.6,0.000);
+\draw[black!15] (0,0.642) -- (6.6,0.642);
+\draw[black!15] (0,1.345) -- (6.6,1.345);
+\draw[black!15] (0,1.987) -- (6.6,1.987);
+\draw[black!15] (0,2.690) -- (6.6,2.690);
+\draw[black!15] (0,3.332) -- (6.6,3.332);
+\node[left] at (0,0.000) {1};
+\node[left] at (0,0.642) {3};
+\node[left] at (0,1.345) {10};
+\node[left] at (0,1.987) {30};
+\node[left] at (0,2.690) {100};
+\node[left] at (0,3.332) {300};
+\draw (0,0) -- (6.6,0);
+\draw (0.000,0) -- (0.000,-0.06) node[below] {2};
+\draw (1.841,0) -- (1.841,-0.06) node[below] {8};
+\draw (3.300,0) -- (3.300,-0.06) node[below] {24};
+\draw (5.141,0) -- (5.141,-0.06) node[below] {96};
+\draw (6.600,0) -- (6.600,-0.06) node[below] {288};
+\node[below] at (3.3,-0.36) {Copies per day};
+\node[rotate=90] at (-0.72,1.75) {Evidence at stake (h)};
+\draw[dashed,black!55] (0.000,3.145) -- (0.921,2.744) -- (1.841,2.348) -- (2.762,1.960) -- (3.300,1.740) -- (4.221,1.383) -- (5.141,1.063) -- (5.679,0.901) -- (6.600,0.675);
+\draw[thick] (0.000,2.760) -- (0.921,2.356) -- (1.841,1.964) -- (2.762,1.591) -- (3.300,1.384) -- (4.221,1.064) -- (5.141,0.799) -- (5.679,0.675) -- (6.600,0.601);
+\draw[dashed,blue!55] (0.000,3.038) -- (0.921,2.637) -- (1.841,2.241) -- (2.762,1.853) -- (3.300,1.632) -- (4.221,1.273) -- (5.141,0.951) -- (5.679,0.786) -- (6.600,0.593);
+\draw[thick,blue!80!black] (0.000,2.746) -- (0.921,2.346) -- (1.841,1.954) -- (2.762,1.576) -- (3.300,1.365) -- (4.221,1.031) -- (5.141,0.747) -- (5.679,0.610) -- (6.600,0.527);
+\draw[dashed,black!55] (2.65,3.38) -- (3.15,3.38) node[right,black] {AWS, one interval for all sources};
+\draw[dashed,blue!55] (2.65,3.08) -- (3.15,3.08) node[right,black] {Azure, one interval for all sources};
+\draw[thick] (2.65,2.78) -- (3.15,2.78) node[right,black] {AWS, VEPA};
+\draw[thick,blue!80!black] (2.65,2.48) -- (3.15,2.48) node[right,black] {Azure, VEPA};
+\end{tikzpicture}}
+\newcommand{\TQeffectrows}{%
+aws.backup & DeleteRecoveryPoint$^\dagger$ & removes & 0 & deletes the recovery point\\
+ & UpdateRecoveryPointLifecycle & removes & 0 & no smallest DeleteAfterDays is stated; deletions start within 8 hours after expiry\\
+aws.config & DeleteConfigurationRecorder$^\dagger$ & stops & -- & configuration changes are no longer recorded; what was recorded stays readable (botocore 1.45.8 service model, Config DeleteConfigurationRecorder)\\
+ & PutConfigurationRecorder$^\dagger$ & stops & -- & the recorder can be narrowed to other resource types\\
+ & PutRetentionConfiguration & removes & 30\,d & RetentionPeriodInDays: at least 30\\
+ & StopConfigurationRecorder$^\dagger$ & stops & -- & configuration changes are no longer recorded\\
+aws.cwlogs & DeleteTrail & stops & -- & nothing is delivered any more; delivered files stay\\
+ & PutEventSelectors & stops & -- & events outside the new selectors are no longer recorded\\
+ & StopLogging & stops & -- & nothing is recorded until logging starts again\\
+ & UpdateTrail & stops & -- & later files go to another bucket or log group, or are encrypted under another key\\
+ & DeleteAccountPolicy & removes & 1\,d & log groups fall back to their own retention, which is at least 1 day\\
+ & DeleteLogGroup & removes & 0 & permanently deletes all the archived log events\\
+ & DeleteLogStream$^\dagger$ & removes & 0 & permanently deletes all the archived log events of the stream\\
+ & PutAccountPolicy & removes & 30\,d & account-level retention policies require at least 30 days, and take effect after 24 hours\\
+ & PutRetentionPolicy & removes & 1\,d & retentionInDays: smallest possible value 1\\
+aws.ebs & DeleteSnapshot & removes & 0 & unreadable at once, also when the Recycle Bin keeps it for an owner\\
+aws.lake & DeleteEventDataStore & hides & 0 & the store waits 7 days for deletion, but only an owner can restore it; a reader cannot query it\\
+ & DeleteResourcePolicy & stops & -- & partner and cross-account events are refused\\
+ & PutResourcePolicy & stops & -- & partner and cross-account events are refused\\
+ & StopEventDataStoreIngestion & stops & -- & live events are no longer ingested\\
+ & UpdateEventDataStore & stops & -- & narrower selectors\\
+ & UpdateEventDataStore & removes & 7\,d & RetentionPeriod: at least 7 days\\
+aws.memory & StopInstances & volatile & -- & memory and instance store are lost; no read-only API copies them\\
+ & TerminateInstances & volatile & -- & memory and instance store are lost; no read-only API copies them\\
+aws.trail\_s3 & DeleteTrail & stops & -- & nothing is delivered any more; delivered files stay\\
+ & PutEventSelectors & stops & -- & events outside the new selectors are no longer recorded\\
+ & StopLogging & stops & -- & nothing is recorded until logging starts again\\
+ & UpdateTrail & stops & -- & later files go to another bucket or log group, or are encrypted under another key\\
+ & DisableKey & hides & 0 & files under a disabled key are unreadable\\
+ & PutKeyPolicy & hides & 0 & without decrypt rights the files are unreadable\\
+ & ScheduleKeyDeletion & hides & 0 & a key that is pending deletion cannot be used\\
+ & DeleteBucket & stops & -- & S3 deletes only an empty bucket; later deliveries have no destination\\
+ & DeleteObject & removes & 0 & object versions are deleted permanently\\
+ & DeleteObjects & removes & 0 & object versions are deleted permanently\\
+ & PutBucketLifecycle & removes & 0 & a rule with a date in the past makes every matching object eligible at once; no time is given for the removal\\
+ & PutBucketLifecycleConfiguration & removes & 0 & a rule with a date in the past makes every matching object eligible at once; no time is given for the removal\\
+ & PutBucketPolicy$^\dagger$ & hides & 0 & a policy can deny the reader every read\\
+ & PutBucketPolicy$^\dagger$ & stops & -- & a policy can deny CloudTrail the delivery\\
+ & PutObject & removes & 0 & without versioning, an overwritten object is gone\\
+azure.blobs & Storage/\allowbreak storageAccounts/\allowbreak blobServices/\allowbreak containers/\allowbreak delete$^\dagger$ & hides & 0 & the container's blobs go with it; with container soft delete an owner can restore them\\
+ & Storage/\allowbreak storageAccounts/\allowbreak delete$^\dagger$ & hides & 0 & the account's blobs go with it; an owner can recover some accounts for 14 days\\
+ & Storage/\allowbreak storageAccounts/\allowbreak managementPolicies/\allowbreak write & removes & 0 & the age in a delete rule may be 0 days; the first run can take up to 24 hours to start, no minimum is given\\
+azure.disks & Compute/\allowbreak disks/\allowbreak delete & removes & 0 & no product page states a window\\
+azure.memory & Compute/\allowbreak virtualMachines/\allowbreak deallocate/\allowbreak action & volatile & -- & memory and the temporary disk are lost; no read-only API copies them\\
+ & Compute/\allowbreak virtualMachines/\allowbreak delete & volatile & -- & memory and the temporary disk are lost; no read-only API copies them\\
+azure.meter & Storage/\allowbreak storageAccounts/\allowbreak delete$^\dagger$ & hides & 0 & the metrics of a deleted resource can no longer be queried\\
+azure.snapshots & Compute/\allowbreak snapshots/\allowbreak delete & removes & 0 & no product page states a window\\
+azure.storage\_copy & Insights/\allowbreak diagnosticSettings/\allowbreak delete & stops & -- & nothing more is exported\\
+ & Insights/\allowbreak diagnosticSettings/\allowbreak write$^\dagger$ & stops & -- & a setting can be narrowed or redirected\\
+ & Storage/\allowbreak storageAccounts/\allowbreak blobServices/\allowbreak containers/\allowbreak delete$^\dagger$ & hides & 0 & the container's blobs go with it; with container soft delete an owner can restore them\\
+ & Storage/\allowbreak storageAccounts/\allowbreak delete$^\dagger$ & hides & 0 & the account's blobs go with it; an owner can recover some accounts for 14 days\\
+ & Storage/\allowbreak storageAccounts/\allowbreak managementPolicies/\allowbreak write & removes & 0 & the age in a delete rule may be 0 days; the first run can take up to 24 hours to start, no minimum is given\\
+azure.workspace & Insights/\allowbreak diagnosticSettings/\allowbreak delete & stops & -- & nothing more is exported\\
+ & Insights/\allowbreak diagnosticSettings/\allowbreak write$^\dagger$ & stops & -- & a setting can be narrowed or redirected\\
+ & OperationalInsights/\allowbreak workspaces/\allowbreak delete$^\dagger$ & hides & 0 & inaccessible at deletion; an owner can recover it for 14 days\\
+ & OperationalInsights/\allowbreak workspaces/\allowbreak purge/\allowbreak action & removes & 0 & most purges complete much quicker than the 30-day commitment\\
+ & OperationalInsights/\allowbreak workspaces/\allowbreak tables/\allowbreak deleteData/\allowbreak action$^\dagger$ & removes & 0 & matching rows are marked as deleted, which is final\\
+ & OperationalInsights/\allowbreak workspaces/\allowbreak tables/\allowbreak write & removes & 4\,d & table retention: at least 4 days (the stated 30-day wait before removal is not counted, because the page does not say that data stays readable meanwhile)\\
+ & OperationalInsights/\allowbreak workspaces/\allowbreak write & removes & 30\,d & the workspace default can be set to 30 days at the least\\
+}
+\newcommand{\TQarmrows}{%
+nothing lost & time documented & 8 & S4\,A, S5\,A, S5\,B, V3\,B, V7\,A, V10\,A, V11\,A, V11\,B\\
+nothing lost & undocumented & 2 & S5\,E, V7\,B\\
+at most the last $y_e$ & time documented & 4 & S4\,C, S5\,C, V8\,A, V9\,A\\
+at most the last $y_e$ & no time & 6 & S4\,B, S6\,A, S6\,B, V2\,A, V4\,B, V5\,B\\
+at most the last $y_e$ & undocumented & 6 & S7\,A, S7\,B, S7\,C, S7\,D, V4\,A, V4\,D\\
+kept elsewhere & kept elsewhere & 11 & S1\,A, S1\,B, S1\,C, S2\,A, S2\,B, S2\,C, S3\,A, S3\,C, V1\,A, V3\,A, V4\,C\\
+lost until repaired & lost until repaired & 4 & S1\,D, S3\,B, V6\,A, V6\,B\\
+lost & lost & 4 & S8\,A, S8\,B, S8\,C, S8\,D\\
+}
+\newcommand{\TQplanrows}{%
+AWS & aws.backup & 9.1\,h & 0 & 9.6\,h\\
+AWS & aws.config & 23\,d & 23\,d & 23\,d\\
+AWS & aws.ebs & 9.1\,h & 0 & 9.6\,h\\
+AWS & aws.event\_history & 83\,d & 83\,d & 83\,d\\
+AWS & aws.trail\_s3 & 9.1\,h & 0 & 9.4\,h\\
+Azure & azure.activity\_log & 83\,d & 83\,d & 83\,d\\
+Azure & azure.disks & 9.0\,h & 0 & 9.5\,h\\
+Azure & azure.snapshots & 9.0\,h & 0 & 9.5\,h\\
+Azure & azure.workspace & 9.0\,h & 0 & 9.4\,h\\
+}
+\newcommand{\TQchangerows}{%
+2022-07-13 & PutBucketLifecycle & ELA-08 & none (prefix '*', taken literally)\\
+2022-07-13 & PutBucketLifecycle & ELA-08 & none (prefix '*', taken literally)\\
+2022-07-18 & PutBucketLifecycle & ELA-08 & removes CloudTrail files (no filter: every object)\\
+2022-07-19 & UpdateTrail & ELA-03, GD-01, SEN-01, SIG-01 & none\\
+2022-07-19 & PutBucketLifecycle & ELA-08 & removes CloudTrail files (no filter: every object)\\
+2022-07-20 & PutBucketLifecycle & ELA-08 & removes CloudTrail files (no filter: every object)\\
+2023-07-10 & PutEventSelectors & ELA-04 & stops management reads, management writes\\
+2023-07-10 & PutBucketLifecycle & ELA-08 & none (prefix '*', taken literally)\\
+2023-07-10 & PutEventSelectors & none & none\\
+2024-07-31 & PutEventSelectors & ELA-04 & stops management reads, management writes\\
+}

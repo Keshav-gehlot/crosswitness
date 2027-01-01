@@ -24,7 +24,7 @@ from crosswitness.collect.markers import marker_kinds, marker_times
 from crosswitness.collect.session import TEMPLATE, format_offset, load_session
 
 RESULT_FILES = ("meta.json", "graph.json", "runs.jsonl")
-OPTIONAL_FILES = ("trials.jsonl", "states.jsonl", "came_back.jsonl")
+OPTIONAL_FILES = ("trials.jsonl", "states.jsonl", "came_back.jsonl", "computed_loss.jsonl", "premises.jsonl")
 
 
 class AppError(Exception):

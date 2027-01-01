@@ -1,7 +1,7 @@
 # CROSSWITNESS — project brief
 
 ## In one line
-Evidence-aware detection and preservation against control-plane anti-forensics in AWS and Azure.
+Measure what control-plane anti-forensics destroys in AWS and Azure, and copy the evidence before it can be destroyed.
 
 ## Problem
 An attacker with cloud control-plane access can destroy forensic evidence without touching a workload: narrowing CloudTrail event selectors, deleting Azure diagnostic settings, shortening retention or lifecycle rules, deleting snapshots, or deallocating workloads. Current detection alerts on the operation but does not reason about which evidence it destroys, how fast, or what survives.
@@ -9,9 +9,12 @@ An attacker with cloud control-plane access can destroy forensic evidence withou
 ## Pipeline
 1. **RQ0 measurement study** — what each cloud operation destroys, how fast, and what survives.
 2. **Measured evidence dependency graph** built from RQ0.
-3. **TEDD** — evidence-impact-aware detection; deterministic rules first.
-4. **VEPA** — authorised, read-only acquisition scheduler working under a budget, copying evidence to a separate vault and never modifying production.
-5. **ECAL** — evidence-survival metric.
+3. **VEPA** — read-only copies made *ahead* of an attack into a separate vault, at intervals that give the smallest worst-case loss for a budget. The worst case is known beforehand.
+4. **TEDD** — an exact comparison of the logging configuration before and after a change: what is no longer recorded, and who still records it.
+5. **ECAL** — what survives, and a certificate for how long the log can have been blind.
+6. **TALLY** — what was read while the log was off, worked out from the provider's usage meter and a listing: records missing, upper bounds for any reader, and the files of a copy.
+
+(Second version, 28 Dec 2026; TALLY added 29 Dec. The first one reacted to alerts and stays as the baseline; see ARCHITECTURE.md.)
 
 ## What to build
 - Terraform/scripts for isolated test accounts (AWS and Azure).
@@ -21,12 +24,12 @@ An attacker with cloud control-plane access can destroy forensic evidence withou
 - TEDD, VEPA and ECAL, tested on synthetic events.
 - Baselines.
 - Stats script with 95% CIs.
-- Paper in LaTeX (IEEE Computer Society journal template; not anonymised, because TDSC offers no double-anonymous review), and the title uses the word "Mitigating".
+- Paper in LaTeX (IEEE Computer Society journal template; not anonymised, because TDSC offers no double-anonymous review), and a title that promises no more than the paper shows (since 15 Dec 2026 without "Mitigating").
 
 ## Target venue and dates
 - Length (Keshav, 4 Dec 2026): full paper ≤11 pages, with a condensed 7–8-page version built from the same source – see PAPER_LENGTH_PLAN.md in the paper folder.
 - IEEE Transactions on Dependable and Secure Computing (TDSC); alternative IEEE Transactions on Cloud Computing. (Changed 4 Dec 2026 from DFRWS DFC Americas 2027: Keshav decided all papers go to IEEE.)
-- Submission deadline: **11 Jan 2027 (AoE)**. Template, page limit and artifact rules still to be confirmed from the official call for papers.
+- No deadline: TDSC takes submissions at any time. (The 11 Jan 2027 deadline belonged to DFRWS and fell away with it.)
 
 ## Status (2 Dec 2026)
 - Repo bootstrapped: normalised CloudEvent schema, scenario catalogue (S1–S8 attacks, B1–B5 benign look-alikes; evidence-at-risk entries are hypotheses until measured), CI, AUTOPILOT.md queue and docs/paper/SUBMISSION_CHECKLIST.md.

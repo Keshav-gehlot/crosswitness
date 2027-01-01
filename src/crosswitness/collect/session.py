@@ -275,9 +275,10 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
     return acct
 
 
-AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"),
-                    ("snapshot", "list"), ("disk", "list"), ("storage", "blob", "list"),
-                    ("storage", "blob", "download"), ("graph", "query"))
+AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"), ("monitor", "metrics", "list"),
+                    ("group", "list"), ("snapshot", "list"), ("disk", "list"), ("snapshot", "grant-access"), ("disk", "grant-access"), ("storage", "blob", "list"),
+                    ("storage", "blob", "download"), ("graph", "query"), ("monitor", "diagnostic-settings", "list"),
+                    ("monitor", "diagnostic-settings", "subscription", "list"), ("monitor", "log-analytics", "workspace", "list"))
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 
@@ -307,6 +308,10 @@ def _az_run(args: list[str], *, allow_write: bool, timeout: int) -> str:
         ok = [c for c in AZ_WRITE_COMMANDS if words[:len(c)] == c]
     if not ok:
         raise CollectError(f"refused az command: {' '.join(shlex.quote(a) for a in args[:4])} ...")
+    if words[1:2] == ("grant-access",):                     # a link may only read; Azure CLI also accepts shortened option names
+        level = [i for i, a in enumerate(args) if a.startswith("--a")]
+        if len(level) != 1 or args[level[0]:level[0] + 2] != ["--access-level", "Read"]:
+            raise CollectError("refused: a link to a disk or snapshot must be opened for reading only")
     resolved = shutil.which("az")
     if os.name == "nt":
         cli_python = _az_cli_python(resolved)

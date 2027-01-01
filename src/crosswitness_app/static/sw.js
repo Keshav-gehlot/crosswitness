@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "crosswitness-shell-v5";
+const CACHE = "crosswitness-shell-v6";
 const SHELL = [
   "/",
   "/static/app.css",

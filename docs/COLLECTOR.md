@@ -57,7 +57,11 @@ bucket). They must be different identities; the session refuses otherwise.
 7. **Each pass** (`observe --offset +15min --execute`) queries every source as the reader, saves the raw
    response under `<vault>/<trial>/raw/`, and hashes it into `<vault>/custody.jsonl`. If it says **NOT READ**
    (expired sign-in, throttling, timeout, a result cut at its cap), run the same pass again before the next one
-   is due. Such a reading is kept but never counts as lost evidence.
+   is due. Such a reading is kept but never counts as lost evidence. Each reading is timed (H2 compares that with the
+   copy times VEPA plans with). If the operation changes a trail or a diagnostic setting (S1–S3, B1, B2 and others), the
+   same pass also reads what is configured to be recorded, read-only, and keeps it as `configuration/<offset>.json` in the
+   trial's folder, hashed into the custody log. Take at least one pass before the operation: TEDD's loss is computed from
+   the last configuration before it and the last one after it (RQ1), and export names every trial that lacks one.
 8. **Classify.** `python -m crosswitness.collect classify S2-A-001.json --controls C2-A-001.json`
    writes the P4 state of every marker in every source (`states.jsonl`) and prints the counts.
 9. **Export** all trials and controls of the campaign:
@@ -95,8 +99,10 @@ bucket). They must be different identities; the session refuses otherwise.
 | `aws_config_history` | AWS Config historical configuration items (`GetResourceConfigHistory`) for a tracked resource (V10) | `aws.config` |
 
 Readers go through a wrapper that refuses any API outside VEPA's read-only allow-list; the Azure runner
-accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `snapshot list`,
-`disk list`, `storage blob list` and `storage blob download`, plus the two marker writes for the operator.
+accepts only `account show`, `monitor activity-log list`, `monitor log-analytics query`, `monitor log-analytics workspace
+list`, `monitor diagnostic-settings list`, `monitor diagnostic-settings subscription list`, `group list`, `snapshot list`, `disk list`,
+`snapshot grant-access` and `disk grant-access` with the access level Read (the copier's read links), `storage blob list` and
+`storage blob download`, plus the two marker writes for the operator.
 
 **Resource markers (snapshots, disks, blobs).** These sources hold resources, not log lines, so the
 baseline creates each one with a marker id. `python -m crosswitness.collect register SESSION` prints the

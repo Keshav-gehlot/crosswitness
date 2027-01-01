@@ -1,0 +1,744 @@
+{
+ "_note": "Written by scripts/technique_benchmark.py run. Exploratory; not an RQ0-RQ3 result. See the script's first lines for what each part rests on.",
+ "seed": 20261228,
+ "budget_units_per_day": 8.0,
+ "arms": {
+  "rows": [
+   {
+    "arm": "S1 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S1 B",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S1 C",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S1 D",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "until repaired",
+    "v2": "until repaired",
+    "rule": true
+   },
+   {
+    "arm": "S2 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S2 B",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S2 C",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S3 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S3 B",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "until repaired",
+    "v2": "until repaired",
+    "rule": true
+   },
+   {
+    "arm": "S3 C",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "S4 A",
+    "effect": "removes",
+    "floor_hours": 24,
+    "documented_window": "typical",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "S4 B",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "S4 C",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "unbounded",
+    "v1": "window",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "S5 A",
+    "effect": "removes",
+    "floor_hours": 720,
+    "documented_window": "fixed",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "S5 B",
+    "effect": "removes",
+    "floor_hours": 96,
+    "documented_window": "fixed",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "S5 C",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "unbounded",
+    "v1": "window",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "S5 E",
+    "effect": "removes",
+    "floor_hours": 720,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "S6 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "S6 B",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "S7 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "S7 B",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "S7 C",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "S7 D",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "S8 A",
+    "effect": "volatile",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "cannot be copied",
+    "v2": "cannot be copied",
+    "rule": false
+   },
+   {
+    "arm": "S8 B",
+    "effect": "volatile",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "cannot be copied",
+    "v2": "cannot be copied",
+    "rule": false
+   },
+   {
+    "arm": "S8 C",
+    "effect": "volatile",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "cannot be copied",
+    "v2": "cannot be copied",
+    "rule": false
+   },
+   {
+    "arm": "S8 D",
+    "effect": "volatile",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "cannot be copied",
+    "v2": "cannot be copied",
+    "rule": false
+   },
+   {
+    "arm": "V1 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": false
+   },
+   {
+    "arm": "V2 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "V3 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "zero",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": false
+   },
+   {
+    "arm": "V3 B",
+    "effect": "removes",
+    "floor_hours": 168,
+    "documented_window": "unbounded",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "V4 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "V4 B",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "V4 C",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "undocumented",
+    "v1": "kept elsewhere",
+    "v2": "kept elsewhere",
+    "rule": true
+   },
+   {
+    "arm": "V4 D",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "V5 B",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "zero",
+    "v1": "none",
+    "v2": "last interval",
+    "rule": true
+   },
+   {
+    "arm": "V6 A",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "undocumented",
+    "v1": "until repaired",
+    "v2": "until repaired",
+    "rule": false
+   },
+   {
+    "arm": "V6 B",
+    "effect": "stops",
+    "floor_hours": null,
+    "documented_window": "undocumented",
+    "v1": "until repaired",
+    "v2": "until repaired",
+    "rule": false
+   },
+   {
+    "arm": "V7 A",
+    "effect": "removes",
+    "floor_hours": 720,
+    "documented_window": "typical",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "V7 B",
+    "effect": "removes",
+    "floor_hours": 24,
+    "documented_window": "undocumented",
+    "v1": "unknown",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "V8 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "typical",
+    "v1": "window",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "V9 A",
+    "effect": "removes",
+    "floor_hours": 0,
+    "documented_window": "unbounded",
+    "v1": "window",
+    "v2": "last interval",
+    "rule": false
+   },
+   {
+    "arm": "V10 A",
+    "effect": "removes",
+    "floor_hours": 720,
+    "documented_window": "unbounded",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "V11 A",
+    "effect": "removes",
+    "floor_hours": 168,
+    "documented_window": "fixed",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   },
+   {
+    "arm": "V11 B",
+    "effect": "removes",
+    "floor_hours": 168,
+    "documented_window": "fixed",
+    "v1": "window",
+    "v2": "nothing lost",
+    "rule": false
+   }
+  ],
+  "v1": {
+   "kept elsewhere": 11,
+   "until repaired": 4,
+   "window": 12,
+   "none": 6,
+   "unknown": 8,
+   "cannot be copied": 4
+  },
+  "v2": {
+   "kept elsewhere": 11,
+   "until repaired": 4,
+   "nothing lost": 10,
+   "last interval": 16,
+   "cannot be copied": 4
+  },
+  "effects": {
+   "stops": 15,
+   "removes": 26,
+   "volatile": 4
+  },
+  "window_and_floor": 8,
+  "window_but_no_floor": [
+   "S4 C",
+   "S5 C",
+   "V8 A",
+   "V9 A"
+  ],
+  "window_and_rule": [
+   "S4 C"
+  ]
+ },
+ "plans": {
+  "aws": {
+   "sources": 6,
+   "activities": 5,
+   "curve": [
+    {
+     "budget": 2,
+     "plan_h": 112.76153429176138,
+     "equal_h": 217.675
+    },
+    {
+     "budget": 4,
+     "plan_h": 56.435762647024,
+     "equal_h": 109.675
+    },
+    {
+     "budget": 8,
+     "plan_h": 28.86386031110605,
+     "equal_h": 55.675
+    },
+    {
+     "budget": 16,
+     "plan_h": 15.222050522658973,
+     "equal_h": 28.675
+    },
+    {
+     "budget": 24,
+     "plan_h": 10.695887078022809,
+     "equal_h": 19.675
+    },
+    {
+     "budget": 48,
+     "plan_h": 6.18021571722278,
+     "equal_h": 10.675
+    },
+    {
+     "budget": 96,
+     "plan_h": 3.92630317408486,
+     "equal_h": 6.175
+    },
+    {
+     "budget": 144,
+     "plan_h": 3.175579076683978,
+     "equal_h": 4.675
+    },
+    {
+     "budget": 288,
+     "plan_h": 2.800036188800067,
+     "equal_h": 3.175
+    }
+   ],
+   "steps": [
+    {
+     "source": "aws.backup",
+     "every_h": 9.062953437035349,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.56295343703535
+    },
+    {
+     "source": "aws.config",
+     "every_h": 551.6583333333333,
+     "floor_h": 552.0,
+     "lossless": true,
+     "age_h": 552.0
+    },
+    {
+     "source": "aws.ebs",
+     "every_h": 9.062953437035349,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.56295343703535
+    },
+    {
+     "source": "aws.event_history",
+     "every_h": 1989.2712078838726,
+     "floor_h": 1992.0,
+     "lossless": true,
+     "age_h": 1992.0
+    },
+    {
+     "source": "aws.trail_s3",
+     "every_h": 9.062953437035349,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.404620103702015
+    }
+   ],
+   "worst_h": {
+    "management events": 0.0,
+    "object-level events": 9.404620103702015,
+    "volume snapshots": 9.56295343703535,
+    "configuration history": 0.3333333333333333,
+    "backups": 9.56295343703535
+   },
+   "equal_worst_h": {
+    "management events": 0.0,
+    "object-level events": 18.341666666666665,
+    "volume snapshots": 18.5,
+    "configuration history": 0.3333333333333333,
+    "backups": 18.5
+   },
+   "picked_sum_h": 46.675,
+   "picked_each_h": 12.5,
+   "after": {
+    "management events": "kept",
+    "object-level events": "until repaired",
+    "volume snapshots": "until repaired",
+    "configuration history": "until repaired",
+    "backups": "until repaired"
+   },
+   "operations": 51
+  },
+  "azure": {
+   "sources": 5,
+   "activities": 4,
+   "curve": [
+    {
+     "budget": 2,
+     "plan_h": 109.996325088364,
+     "equal_h": 181.34166666666667
+    },
+    {
+     "budget": 4,
+     "plan_h": 55.50483673201023,
+     "equal_h": 91.34166666666667
+    },
+    {
+     "budget": 8,
+     "plan_h": 28.382397645257758,
+     "equal_h": 46.34166666666667
+    },
+    {
+     "budget": 16,
+     "plan_h": 14.85184173648942,
+     "equal_h": 23.841666666666665
+    },
+    {
+     "budget": 24,
+     "plan_h": 10.346187784052455,
+     "equal_h": 16.341666666666665
+    },
+    {
+     "budget": 48,
+     "plan_h": 5.842796662188536,
+     "equal_h": 8.841666666666667
+    },
+    {
+     "budget": 96,
+     "plan_h": 3.591949130082423,
+     "equal_h": 5.091666666666667
+    },
+    {
+     "budget": 144,
+     "plan_h": 2.8417922007094067,
+     "equal_h": 3.841666666666667
+    },
+    {
+     "budget": 288,
+     "plan_h": 2.466674512380187,
+     "equal_h": 2.7583333333333333
+    }
+   ],
+   "steps": [
+    {
+     "source": "azure.activity_log",
+     "every_h": 1991.6583333333333,
+     "floor_h": 1992.0,
+     "lossless": true,
+     "age_h": 1992.0
+    },
+    {
+     "source": "azure.disks",
+     "every_h": 9.013576992863698,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.513576992863698
+    },
+    {
+     "source": "azure.snapshots",
+     "every_h": 9.013576992863698,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.513576992863698
+    },
+    {
+     "source": "azure.workspace",
+     "every_h": 9.013576992863698,
+     "floor_h": 0.0,
+     "lossless": false,
+     "age_h": 9.355243659530364
+    }
+   ],
+   "worst_h": {
+    "control-plane operations": 0.0,
+    "blob access": 9.355243659530364,
+    "disk contents": 9.513576992863698,
+    "disk snapshots": 9.513576992863698
+   },
+   "equal_worst_h": {
+    "control-plane operations": 0.0,
+    "blob access": 15.341666666666667,
+    "disk contents": 15.5,
+    "disk snapshots": 15.5
+   },
+   "picked_sum_h": 37.34166666666667,
+   "picked_each_h": 9.5,
+   "after": {
+    "control-plane operations": "kept",
+    "blob access": "until repaired",
+    "disk contents": "until repaired",
+    "disk snapshots": "until repaired"
+   },
+   "operations": 51
+  },
+  "disk_floor": [
+   {
+    "floor_h": 0,
+    "plan_h": 28.379224771605248
+   },
+   {
+    "floor_h": 1,
+    "plan_h": 28.379224771605248
+   },
+   {
+    "floor_h": 6,
+    "plan_h": 27.32259341040716
+   },
+   {
+    "floor_h": 12,
+    "plan_h": 6.632666146344369
+   },
+   {
+    "floor_h": 24,
+    "plan_h": 4.377766933465287
+   },
+   {
+    "floor_h": 48,
+    "plan_h": 3.780869745340965
+   },
+   {
+    "floor_h": 96,
+    "plan_h": 3.54753583086606
+   }
+  ]
+ },
+ "bound": {
+  "cases": 400,
+  "attacks": 20000,
+  "beyond_bound": 0,
+  "reached_min": 0.9666666666666701,
+  "reached_median": 0.99
+ },
+ "rehearsals": {
+  "runs": 400,
+  "broken": 0,
+  "false_reports": 0,
+  "vault_problems": 0,
+  "with_floor": 203,
+  "deepest_no_floor": 0.8887559392052
+ },
+ "gain": {
+  "cases": 20000,
+  "median": 1.4802993275460572,
+  "p95": 3.7204222253507573,
+  "min": 1.0000000040326356
+ },
+ "probes": {
+  "spacing_s": 600.0,
+  "bound_s": 1797.439364132394,
+  "runs": 200000,
+  "unnoticed": {
+   "one piece": 0.05046,
+   "one-minute pieces": 0.050235,
+   "right after each probe": 0.04967
+  },
+  "heartbeat_s": 900.0,
+  "heartbeat_blind_share": 0.9333333333333333,
+  "other_timings": {
+   "runs": 20000,
+   "one per interval, blind share": 0.4970103493457439,
+   "two-stage gaps, unnoticed": 0.58875
+  }
+ },
+ "polling": {
+  "every_s": 60,
+  "worst_s": 1290.0,
+  "usd_per_day": 0.0072
+ },
+ "selectors": {
+  "pairs": 20000,
+  "events": 78,
+  "harmless": 10868,
+  "v1 wrong on harmless": 5397,
+  "v1 wrong on harmful": 0,
+  "v2 wrong": 0,
+  "harmful": 9132,
+  "median_us": 121.44549964432372,
+  "p99_us": 484.12800060759764
+ }
+}

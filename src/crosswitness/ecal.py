@@ -14,6 +14,9 @@ The fractions over S are ``None`` when S is empty (they are undefined, not zero)
 a defence that raises an alert but preserves nothing scores exactly as a defence that does nothing.
 ECAL measures the survival of test markers, not the legal sufficiency of evidence.
 
+The technique's second version adds two parts elsewhere: the *depth* of a loss, which :mod:`crosswitness.ahead` bounds before
+an attack, and a certificate for how long a log can have been blind (:mod:`crosswitness.probes`).
+
 Two sources are independent when they have different ``independence_group`` values. Sources fed by the
 same upstream record stream (a trail and a CloudTrail Lake store fed by that trail, say) share a group;
 a vault copy shares the group of the source it was copied from, so copying alone never corroborates.

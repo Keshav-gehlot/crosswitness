@@ -217,6 +217,7 @@ tbody tr[data-pending-delete] { opacity: .35; pointer-events: none; }
 .legend { display: flex; gap: 18px; font-size: var(--t-xs); color: var(--ink-2); margin-bottom: 6px; flex-wrap: wrap; }
 .legend span { display: inline-flex; gap: 6px; align-items: center; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+:not(.chart-grid) > .chart + .chart { margin-top: 16px; }
 .chart-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .chart-grid .wide { grid-column: 1 / -1; }
 .chart-grid > *, .two > *, .chart { min-width: 0; }

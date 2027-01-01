@@ -335,11 +335,10 @@ function effectsCard(host, rows, note, conf) {
   const list = xs => xs.length < 2 ? String(xs[0]) : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
   const floorLine = ks.length ? `Only scenarios that lose evidence a copy could still save can differ: here ${list(ks)} of ${esc(rows[0]?.scenarios)}. With k such scenarios the exact sign-flip test cannot give p below 2<sup>1−k</sup> (${ks.map(k => `k = ${k}: ${pv(2 ** (1 - k))}`).join(", ")}), so a single comparison cannot reach 0.05 here however large the effect.` : "";
   const name = r => r.baseline.replace(/\+VEPA$/, "");
-  const verdictTag = v => v === "supported" ? tag("supported", "good") : v === "not supported" ? tag("not supported", "bad") : tag("undecided", "queued");
   const confBlock = conf ? `<div class="notice" style="background:var(--surface-2);margin:0 0 18px">
-      <div><b style="color:var(--ink)">Confirmatory test:</b> ${esc(conf.contrast)} ${verdictTag(conf.verdict)}<br>
+      <div><b style="color:var(--ink)">Against the best shipped rule (descriptive):</b> ${esc(conf.contrast)}<br>
       <span class="small">Difference ${pct(conf.coverage_diff)} (95% CI ${pct(conf.diff_ci_low)} to ${pct(conf.diff_ci_high)}) · one-sided p ${pv(conf.p_one_sided)}, floor ${pv(conf.min_attainable_p)} with ${esc(conf.informative_scenarios)} scenarios that differ · α ${esc(conf.alpha)} · baseline ${esc(conf.baseline_selection)}.
-      ${conf.verdict && conf.verdict.startsWith("cannot") ? "Too few scenarios can differ for this test to decide; more savable-loss scenarios are planned (task 87)." : ""}</span></div></div>` : "";
+      ${conf.verdict && conf.verdict.startsWith("cannot") ? "Too few scenarios can differ for this comparison to decide." : ""}</span></div></div>` : "";
   host.innerHTML = `${confBlock}<h3>TEDD+VEPA against each baseline <span class="small muted" style="font-weight:400">(descriptive)</span></h3>
     <p class="sub">Paired by run, clustered by scenario; Holm-adjusted sign-flip p. ${esc(note.reach || "")}</p>
     <div class="table-wrap"><table class="cards"><thead><tr>
@@ -582,12 +581,15 @@ async function showRun(id, seq) {
   } catch (e) { fail(e, () => showRun(id, seq)); }
 }
 
+const h2Card = h => h ? `<div class="notice" style="background:var(--surface-2);margin:0 0 18px"><div><b style="color:var(--ink)">Confirmatory statement:</b> ${esc(h.hypothesis)} ${tag(...({ supported: ["supported", "good"], "not supported": ["not supported", "bad"] }[h.verdict] || ["undecided", "queued"]))}<br>
+      <span class="small">${h.broken && h.broken !== "none" ? `Broken: ${esc(h.broken)}` : h.verdict === "supported" ? `No trial broke one. With 95% confidence at most ${[["full", h], ["short", h]].filter(([k]) => +h[`arms_${k}`]).map(([k]) => `${pct(h[`breaks_95_${k}`])} of operations act before the documented floor (${esc(h[`trials_${k}`])} trials per arm)`).join(", ")}.` : esc(h.verdict[0].toUpperCase() + h.verdict.slice(1) + ".")}</span></div></div>` : "";
+
 views.evaluations = async () => {
   const [evs, ds] = await Promise.all([api("/api/evaluations"), api("/api/datasets")]);
   const name = Object.fromEntries(ds.map(d => [d.id, d.name]));
   return {
     title: "Evaluations", crumbs: [["Evaluations"]],
-    html: `<div class="page-head"><div><h1>Evaluations</h1><p>Each evaluation runs TEDD, the 16 pinned vendor rules and the VEPA planners over one dataset and writes the paper's tables and figures.</p></div></div><div id="t"></div>`,
+    html: `<div class="page-head"><div><h1>Evaluations</h1><p>Each evaluation holds computed loss, copy plan and probes against the trials of one dataset, compares the first version and the 16 pinned vendor rules as baselines, and writes the paper's tables and figures.</p></div></div><div id="t"></div>`,
     mount(p) {
       mountTable($("#t", p), table({ rows: evs, href: r => `#/evaluations/${r.id}`, sort: { key: "id", dir: "desc" }, columns: [
         { key: "id", label: "Evaluation", render: r => `<b>Evaluation ${r.id}</b>`, sortValue: r => r.id },
@@ -627,10 +629,16 @@ views.evaluation = async id => {
         <div class="chart"><p class="sub">Loss estimates and recovery-window summaries by evidence source: per scenario arm where the dataset has trial records, otherwise from its evidence graph, which pools the arms of one operation. The interval shown for loss probability is Wilson; the window columns are graph summaries, not confidence intervals.</p>
           ${stateSummary?.available ? `<p class="sub">P4 marker-state records · ${fix(stateSummary.total)} source observations · last observation ${esc(stamp(stateSummary.observed_on))}</p>${tableView(Object.entries(stateSummary.counts).map(([state, count]) => ({ state, markers: count })).concat([{ state: "delayed (surviving marker missed earlier)", markers: stateSummary.delayed }]), "P4 evidence-state counts")}${stateSummary.uncontrolled ? `<p class="sub">Excluded from P4 loss and survival counts: ${fix(stateSummary.uncontrolled)} marker observations that are uncontrolled (the controls do not attribute the absence to the operation) or unobserved (the source could not be read at the horizon).</p>` : ""}` : `<p class="sub">This results bundle contains no trial-level P4 state file; state counts are unavailable for this dataset.</p>`}
           ${(T.table_rq0_cells?.length ? tableView(T.table_rq0_cells, "loss by scenario arm, operation, configuration and evidence source") : tableView(T.table_rq0_arcs, "loss arcs by operation, configuration and evidence source")) || `<div class="empty"><p>No RQ0 loss arcs are available in this evaluation.</p></div>`}</div></section>
-      <section aria-labelledby="h-rq1"><div class="section-head"><h2 id="h-rq1">RQ1 · Does TEDD separate attacks from look-alikes?</h2></div>
-        <div class="chart"><h3>Alert rate by detector</h3><p class="sub">Share of runs each detector alerted on, 95% Wilson intervals. Sorted by the gap between attack and benign runs.</p>
+      <section aria-labelledby="h-rq1"><div class="section-head"><h2 id="h-rq1">RQ1 · Is the computed loss the loss that occurs, and does the bound cover the blind time?</h2></div>
+        <div class="chart"><h3>Computed loss and probes</h3><p class="sub">TEDD computes from the logging settings before and after each operation what is no longer recorded; the trials say what was lost. The certificate bounds the blind time from a random tenth of the markers.</p>
+          ${tableView(T.table_computed_loss, "computed against measured loss (H1)")}${tableView(T.table_probes, "certificate on known blackouts (H1c)")}${T.table_computed_loss?.length || T.table_probes?.length ? "" : `<div class="empty"><p>This dataset has no trial records, so neither can be judged.</p></div>`}</div>
+        <div class="chart"><h3>Baseline: alert rate by detector</h3><p class="sub">The first version of TEDD and the pinned rules. Share of runs each detector alerted on, 95% Wilson intervals. Sorted by the gap between attack and benign runs.</p>
           <div class="plot" data-chart="detection"></div>${tableView(T.table_detection, "alert rates")}${tableView(T.table_detection_by_scenario, "alert rates per scenario")}${tableView(sensitivity, "TEDD discount and ranking sensitivity")}</div></section>
-      <section aria-labelledby="h-rq2"><div class="section-head"><h2 id="h-rq2">RQ2 · How much evidence does preservation keep?</h2></div>
+      <section aria-labelledby="h-rq2"><div class="section-head"><h2 id="h-rq2">RQ2 · Do the premises of the copy plan hold, and how much evidence does it keep?</h2></div>
+        ${h2Card((T.table_confirmatory || [])[0])}
+        <div class="chart"><h3>Copies made ahead</h3><p class="sub">Per source: records that came later than planned, copies that took too long, and records lost before the documented floor. Then the worst case of the plan with documented and with measured floors.</p>
+          ${tableView(T.table_premises, "premises per source (H2)")}${tableView(T.table_floors, "floors per arm")}${tableView(T.table_copy_plan, "worst case of the copy plan")}${T.table_premises?.length || T.table_floors?.length ? "" : `<div class="empty"><p>This dataset has no trial records, so the premises cannot be judged.</p></div>`}</div>
+        <h3 style="margin:18px 0 8px">Baseline: copies after an alert</h3>
         <div class="chart-grid">
           <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of all test markers still recoverable at the end of an attack run, from an original source, a surviving witness or a vault copy (ECAL coverage), with each detector driving VEPA, and with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
           <div class="chart"><h3>Coverage against budget</h3><p class="sub">TEDD+VEPA at each per-alert copy budget.</p><div class="plot" data-chart="budget"></div>${tableView(T.table_budget, "coverage per budget")}${tableView(T.table_shared_budget, "coverage under the shared 24-hour budget")}
@@ -650,7 +658,7 @@ views.evaluation = async id => {
       const paint = () => $$(".plot[data-chart]", p).forEach(el => { const w = Math.round(el.clientWidth); if (w && +el.dataset.w !== w) { el.dataset.w = w; el.innerHTML = draw[el.dataset.chart](w); } });
       paint(); $$(".plot", p).forEach(wireTips);
       if (window.ResizeObserver) { const ro = new ResizeObserver(() => requestAnimationFrame(paint)); $$(".plot", p).forEach(el => ro.observe(el)); }
-      effectsCard($("#effects-card", p), T.table_effects || [], (T.notes || [])[0] || {}, (T.table_confirmatory || [])[0]);
+      effectsCard($("#effects-card", p), T.table_effects || [], (T.notes || [])[0] || {}, (T.table_signflip || [])[0]);
     },
   };
 };
