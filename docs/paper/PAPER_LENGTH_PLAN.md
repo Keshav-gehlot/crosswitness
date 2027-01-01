@@ -16,7 +16,7 @@
 | Discussion, limitations, threats to validity | 0.75 | 0.5 | 0.5 | Limitations kept in full; discussion shortened |
 | Related work | 0.75 | 0.5 | 0.5 | Closest work (from NOVELTY.md) kept; broad survey cut |
 | Conclusion + AI-use acknowledgment | 0.25 | 0.25 | 0.25 | Kept |
-| References | 1.25 | 1.0 | 0.75 | **28 references (16 Dec 2026):** the cap is approximate; the current bibliography adds CUSTOS, GHOST, QUEST, and two workflow papers relevant to log impairment and cloud evidence collection. Aboalenen et al. 2025 and Sanda et al. 2026 are cited from publisher abstracts while full texts remain unavailable. Recheck all version page counts after the manuscript edits. |
+| References | 1.25 | 1.0 | 0.75 | **32 references (27 Dec 2026; 29 in the condensed version):** the cap is approximate. Aboalenen et al. 2025, Sanda et al. 2026, GHOST and QUEST are cited from abstracts while full texts remain unavailable. |
 | **Total** | **11** | **8** | **7** | |
 
 ## Writing rules so condensing stays easy
@@ -31,4 +31,4 @@
 3. **Figures and tables:** mark at most **4 figures and 2 tables** as core; the rest are `\longonly`. Core figures must make sense on their own.
 4. **Nothing essential lives only in long-only material:** every claim in the abstract and contributions must be supported by material in the condensed version too.
 5. **Supplementary material** (separate file; doesn't count toward the page limit) receives proofs, extra experiments and implementation details, for both versions.
-6. **Check both builds whenever the paper changes:** compile both and record their page counts in SUBMISSION_CHECKLIST.md. Full must be ≤11; condensed must be ≤8 (aim for 7).
+6. **Check both builds whenever the paper changes:** compile both, also with `\def\ACK{}` (the AI-use, funding and COI statements that drafts hide), and record their page counts in SUBMISSION_CHECKLIST.md. Full must be ≤11; condensed must be ≤8 (aim for 7). CI checks both limits with the statements shown.

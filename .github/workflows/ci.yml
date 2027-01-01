@@ -2,6 +2,8 @@ name: CI
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     strategy:
@@ -16,6 +18,15 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev,app]"
       - run: pytest -q
+  container:
+    # The image from requirements.lock with PostgreSQL, driven end to end: the unit tests use SQLite only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: python3 scripts/app_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 100
   terraform:
     # Validate only: no credentials, no backend, never plan or apply (tasks 7 and 8).
     runs-on: ubuntu-latest
@@ -43,18 +54,24 @@ jobs:
         working-directory: docs/paper
         run: |
           set -e
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
-          bibtex crosswitness
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness >/dev/null
-          pdflatex -interaction=nonstopmode -halt-on-error crosswitness | tail -3
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
-          bibtex crosswitness-short
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" >/dev/null
-          pdflatex -interaction=nonstopmode -halt-on-error -jobname=crosswitness-short "\def\SHORT{}\input{crosswitness}" | tail -3
+          build() {   # job name, source
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" >/dev/null
+            bibtex "$1"
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" >/dev/null
+            pdflatex -interaction=nonstopmode -halt-on-error -jobname="$1" "$2" | tail -3
+          }
+          pages() { pdfinfo "$1.pdf" | awk '/^Pages/{print $2}'; }
+          build crosswitness '\input{crosswitness}'
+          build crosswitness-short '\def\SHORT{}\input{crosswitness}'
+          build full-ack '\def\ACK{}\input{crosswitness}'
+          build short-ack '\def\ACK{}\def\SHORT{}\input{crosswitness}'
           pdflatex -interaction=nonstopmode -halt-on-error supplement >/dev/null
           pdflatex -interaction=nonstopmode -halt-on-error supplement | tail -2
-          for f in crosswitness crosswitness-short supplement; do echo "PAGES $f $(pdfinfo $f.pdf | awk '/^Pages/{print $2}')"; done
+          for f in crosswitness crosswitness-short full-ack short-ack supplement; do echo "PAGES $f $(pages $f)"; done
           grep -h "Warning: Citation\|undefined" crosswitness.log crosswitness-short.log || echo "no undefined references"
+          # The limits must hold with the statements that IEEE requires and the drafts hide.
+          test "$(pages full-ack)" -le 11
+          test "$(pages short-ack)" -le 8
       - uses: actions/upload-artifact@v4
         with:
           name: paper-pdfs

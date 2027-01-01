@@ -14,6 +14,7 @@ dev = ["pytest>=7", "botocore>=1.31"]
 collect = ["botocore>=1.31"]
 app = ["fastapi>=0.110", "uvicorn>=0.29", "sqlalchemy>=2.0", "python-multipart>=0.0.9", "httpx>=0.27", "botocore>=1.31"]
 postgres = ["psycopg[binary]>=3.1"]
+figures = ["matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

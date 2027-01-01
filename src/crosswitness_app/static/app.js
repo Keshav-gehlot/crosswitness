@@ -76,6 +76,8 @@ async function protectedFile(path, filename, openInTab = false) {
 }
 
 document.addEventListener("click", event => {
+  if (event.target.closest(".skip")) { event.preventDefault(); $("#page").focus(); return; }
+  if (event.target.closest("[data-open-palette]")) { openPalette(); return; }
   const open = event.target.closest("[data-api-open]");
   const download = event.target.closest("[data-api-download]");
   if (open) protectedFile(open.dataset.apiOpen, "", true);
@@ -262,10 +264,11 @@ const ticks01 = [0, 0.25, 0.5, 0.75, 1];
 function detectionChart(rows, width = 880) {
   const data = rows.map(r => ({ d: r.detector, a: num(r.attack_rate), al: num(r.attack_ci_low), ah: num(r.attack_ci_high),
     b: num(r.benign_rate), bl: num(r.benign_ci_low), bh: num(r.benign_ci_high) })).filter(r => r.a != null);
-  data.sort((x, y) => (y.a - y.b) - (x.a - x.b));
+  data.sort((x, y) => (y.a - (y.b ?? 0)) - (x.a - (x.b ?? 0)));
   const W = Math.max(320, width), L = W < 560 ? 92 : 120, R = 20, rowH = 26, T = 8, H = T + data.length * rowH + 28;
   const x = v => L + v * (W - L - R);
-  const dot = (v, lo, hi, cy, color, label, d) => `<line x1="${x(lo)}" x2="${x(hi)}" y1="${cy}" y2="${cy}" stroke="${color}" stroke-width="2" stroke-opacity=".45"/>
+  const noBenign = data.every(r => r.b == null);        // no runs is not a rate of 0 %: draw nothing and say so
+  const dot = (v, lo, hi, cy, color, label, d) => v == null ? "" : `<line x1="${x(lo)}" x2="${x(hi)}" y1="${cy}" y2="${cy}" stroke="${color}" stroke-width="2" stroke-opacity=".45"/>
     <circle cx="${x(v)}" cy="${cy}" r="4.5" fill="${color}" stroke="var(--surface)" stroke-width="2"/>
     <rect class="hit" x="${x(lo) - 6}" y="${cy - 9}" width="${Math.max(12, x(hi) - x(lo) + 12)}" height="18" data-tip="<b>${esc(d)}</b> · ${label}<br>${pct(v)} (95% CI ${pct(lo)}–${pct(hi)})"/>`;
   const body = data.map((r, i) => {
@@ -275,7 +278,7 @@ function detectionChart(rows, width = 880) {
   }).join("");
   const grid = ticks01.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - 24}"/>`).join("");
   const axis = ticks01.map(t => `<text class="tick" x="${x(t)}" y="${H - 8}" text-anchor="middle">${t * 100}%</text>`).join("");
-  return `<div class="legend" aria-hidden="true"><span><i style="background:var(--series-1)"></i>Attack runs alerted</span><span><i style="background:var(--series-2)"></i>Benign runs alerted</span></div>
+  return `<div class="legend" aria-hidden="true"><span><i style="background:var(--series-1)"></i>Attack runs alerted</span><span><i style="background:var(--series-2)"></i>Benign runs alerted${noBenign ? ": none in this dataset" : ""}</span></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Alert rate on attack and benign runs for each detector, sorted by the gap between them. Table view below."><g class="grid">${grid}</g>${body}<g class="axis">${axis}</g></svg>`;
 }
 /* Coverage against budget: one series with its CI band. */
@@ -412,7 +415,7 @@ views.overview = async () => {
       ${evDs?.provenance === "synthetic" ? syntheticNotice : ""}
       <div class="figures">
         <div class="figure"><div class="label">Attack runs TEDD flags</div><div class="value">${pct(tedd.attack_rate)}</div><div class="ci">95% CI ${pct(tedd.attack_ci_low)}–${pct(tedd.attack_ci_high)} · ${esc(tedd.attack_runs)} runs</div></div>
-        <div class="figure"><div class="label">Benign look-alikes TEDD flags</div><div class="value">${pct(tedd.benign_rate)}</div><div class="ci">95% CI ${pct(tedd.benign_ci_low)}–${pct(tedd.benign_ci_high)} · ${esc(tedd.benign_runs)} runs</div></div>
+        <div class="figure"><div class="label">Benign look-alikes TEDD flags</div><div class="value">${pct(tedd.benign_rate)}</div><div class="ci">${num(tedd.benign_runs) ? `95% CI ${pct(tedd.benign_ci_low)}–${pct(tedd.benign_ci_high)} · ${esc(tedd.benign_runs)} runs` : "no look-alike runs in this dataset"}</div></div>
         <div class="figure"><div class="label">Evidence covered, TEDD+VEPA</div><div class="value">${pct(tv.coverage)}</div><div class="ci">vs ${pct(none.coverage)} with no response</div></div>
       </div></section>`;
   }
@@ -621,15 +624,15 @@ views.evaluation = async id => {
         <div class="actions"><a class="btn" href="#/datasets/${e.dataset_id}">Open dataset</a><button class="btn" type="button" data-api-open="/api/datasets/${e.dataset_id}/console">Analyst console</button></div></div>
       ${d?.provenance === "synthetic" ? syntheticNotice : ""}
       <section aria-labelledby="h-rq0"><div class="section-head"><h2 id="h-rq0">RQ0 · What evidence is lost, how long is it recoverable, and what survives?</h2></div>
-        <div class="chart"><p class="sub">Loss estimates and recovery-window summaries by operation, configuration and evidence source, derived from the dataset's evidence graph. The interval shown for loss probability is Wilson; the window columns are graph summaries, not confidence intervals.</p>
-          ${stateSummary?.available ? `<p class="sub">P4 marker-state records · ${fix(stateSummary.total)} source observations · last observation ${esc(stamp(stateSummary.observed_on))}</p>${tableView(Object.entries(stateSummary.counts).map(([state, count]) => ({ state, markers: count })).concat([{ state: "delayed (surviving marker missed earlier)", markers: stateSummary.delayed }]), "P4 evidence-state counts")}${stateSummary.uncontrolled ? `<p class="sub">Excluded from P4 loss and survival counts: ${fix(stateSummary.uncontrolled)} uncontrolled marker observations (controls did not attribute the absence to the operation).</p>` : ""}` : `<p class="sub">This results bundle contains no trial-level P4 state file; state counts are unavailable for this dataset.</p>`}
-          ${tableView(T.table_rq0_arcs, "loss arcs by operation, configuration and evidence source") || `<div class="empty"><p>No RQ0 loss arcs are available in this evaluation.</p></div>`}</div></section>
+        <div class="chart"><p class="sub">Loss estimates and recovery-window summaries by evidence source: per scenario arm where the dataset has trial records, otherwise from its evidence graph, which pools the arms of one operation. The interval shown for loss probability is Wilson; the window columns are graph summaries, not confidence intervals.</p>
+          ${stateSummary?.available ? `<p class="sub">P4 marker-state records · ${fix(stateSummary.total)} source observations · last observation ${esc(stamp(stateSummary.observed_on))}</p>${tableView(Object.entries(stateSummary.counts).map(([state, count]) => ({ state, markers: count })).concat([{ state: "delayed (surviving marker missed earlier)", markers: stateSummary.delayed }]), "P4 evidence-state counts")}${stateSummary.uncontrolled ? `<p class="sub">Excluded from P4 loss and survival counts: ${fix(stateSummary.uncontrolled)} marker observations that are uncontrolled (the controls do not attribute the absence to the operation) or unobserved (the source could not be read at the horizon).</p>` : ""}` : `<p class="sub">This results bundle contains no trial-level P4 state file; state counts are unavailable for this dataset.</p>`}
+          ${(T.table_rq0_cells?.length ? tableView(T.table_rq0_cells, "loss by scenario arm, operation, configuration and evidence source") : tableView(T.table_rq0_arcs, "loss arcs by operation, configuration and evidence source")) || `<div class="empty"><p>No RQ0 loss arcs are available in this evaluation.</p></div>`}</div></section>
       <section aria-labelledby="h-rq1"><div class="section-head"><h2 id="h-rq1">RQ1 · Does TEDD separate attacks from look-alikes?</h2></div>
         <div class="chart"><h3>Alert rate by detector</h3><p class="sub">Share of runs each detector alerted on, 95% Wilson intervals. Sorted by the gap between attack and benign runs.</p>
           <div class="plot" data-chart="detection"></div>${tableView(T.table_detection, "alert rates")}${tableView(T.table_detection_by_scenario, "alert rates per scenario")}${tableView(sensitivity, "TEDD discount and ranking sensitivity")}</div></section>
       <section aria-labelledby="h-rq2"><div class="section-head"><h2 id="h-rq2">RQ2 · How much evidence does preservation keep?</h2></div>
         <div class="chart-grid">
-          <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of lost evidence markers recovered over attack runs, each detector driving VEPA, with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
+          <div class="chart wide"><h3>Coverage per defence</h3><p class="sub">Share of all test markers still recoverable at the end of an attack run, from an original source, a surviving witness or a vault copy (ECAL coverage), with each detector driving VEPA, and with continuous replication for comparison. Alert-only rows are in the table view.</p><div class="plot" data-chart="ecal"></div>${tableView(T.table_ecal, "ECAL profile, all defences")}</div>
           <div class="chart"><h3>Coverage against budget</h3><p class="sub">TEDD+VEPA at each per-alert copy budget.</p><div class="plot" data-chart="budget"></div>${tableView(T.table_budget, "coverage per budget")}${tableView(T.table_shared_budget, "coverage under the shared 24-hour budget")}
           </div>
           <div class="chart"><h3>VEPA against the exact optimum</h3><p class="sub">Planner gap to the exact optimum on the same instances, and how often a deadline constrains the plan.</p>
@@ -723,7 +726,7 @@ views.campaign = async () => {
       <div class="figures"><div class="figure"><div class="label">Arm–configuration cells</div><div class="value">${c.cells}</div></div>
         <div class="figure"><div class="label">Runs including controls</div><div class="value">${c.runs.toLocaleString()}</div></div>
         <div class="figure"><div class="label">Trial-days</div><div class="value">${Math.round(c.trial_days).toLocaleString()}</div><div class="ci">trials × horizon, not calendar time</div></div></div>
-      <p class="small muted" style="margin:14px 0 32px">${esc(c.rules)}.</p>
+      <p class="small muted" style="margin:14px 0 32px">${esc(c.rules)}</p>
       <section aria-labelledby="h-cells" style="margin-top:0"><div class="section-head"><h2 id="h-cells">Cells</h2></div><div id="t"></div></section>`,
     mount(p) {
       mountTable($("#t", p), table({ rows: c.rows, pageSize: 100, sort: { key: "trial_days", dir: "desc" }, columns: [
@@ -750,7 +753,7 @@ views.collector = async () => {
             <label class="field">Scenario<select name="scenario">${scen.map(s => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join("")}</select></label>
             <label class="field">Arm<input name="arm" value="A" maxlength="1" style="width:64px" autocomplete="off" aria-describedby="trial-err"></label></div>
           <label class="field">Cloud account settings (JSON)<textarea name="provider" rows="9" spellcheck="false" placeholder='{"aws":{"account_ids":["123456789012"],"region":"us-east-1","reader_profile":"cw-reader","operator_profile":"cw-operator","marker_bucket":"cw-markers-123456789012","data_markers":false},"sources":[{"name":"aws.event_history","probe":"aws_event_history","independence_group":"aws-control-plane"},{"name":"aws.trail_s3","probe":"aws_trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}},{"name":"aws.trail_s3.versions","probe":"aws_s3_versions","recovers":"aws.trail_s3","independence_group":"trail","params":{"bucket":"cw-trail-123456789012","prefix":"AWSLogs/123456789012/CloudTrail/us-east-1/"}}]}'></textarea></label>
-          <p class="small muted">Paste the provider block and source list from your isolated account's infrastructure outputs and runbook. For Azure, provide <code>"aws": null</code>, an <code>azure</code> block with <code>subscription_ids</code>, <code>marker_resource_id</code> and <code>marker_kind</code>, plus Azure probes in <code>sources</code>. Credentials stay on this computer; never paste keys or passwords here.</p>
+          <p class="small muted">Paste the provider block and source list from your isolated account's infrastructure outputs and runbook. For Azure, provide <code>"aws": null</code>, an <code>azure</code> block with <code>subscription_ids</code>, <code>marker_resource_id</code>, <code>marker_kind</code> and <code>target_resource_id</code> (what the operation changes), plus Azure probes in <code>sources</code>. Credentials stay on this computer; never paste keys or passwords here.</p>
           <p class="err" id="trial-err"></p><div><button class="btn primary" type="submit">Create session</button></div></form></div>
         <div class="section-head" style="margin-top:32px"><h2>Sessions</h2></div><div id="t"></div></section>
         <section style="margin-top:0" id="plan" aria-live="polite"><div class="empty"><h3>No session selected</h3><p>Choose a session to see its sources, offsets and the marker schedule for a planned operation time.</p></div></section></div>`,
@@ -848,7 +851,7 @@ views.audit = async () => {
 views.notFound = path => ({
   title: "Not found", crumbs: [["Not found"]],
   html: `<div class="page-head"><div><h1>Nothing at this address</h1><p>There is no page at <code>${esc(path)}</code>. It may have been deleted, or the link is mistyped.</p></div></div>
-    <div class="actions"><a class="btn primary" href="#/">Go to the overview</a><button class="btn" type="button" onclick="openPalette()">Search <kbd>Ctrl K</kbd></button></div>`,
+    <div class="actions"><a class="btn primary" href="#/">Go to the overview</a><button class="btn" type="button" data-open-palette>Search <kbd>Ctrl K</kbd></button></div>`,
 });
 
 /* ------------------------------------------------------------------ command palette */

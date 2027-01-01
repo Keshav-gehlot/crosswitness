@@ -138,3 +138,11 @@ def test_renumbered_last_entry_detected(tmp_path):
     entries[-1]["entry_hash"] = entry_hash(entries[-1])
     _write(log, [json.dumps(e, sort_keys=True, separators=(",", ":")) for e in entries])
     assert not verify(log.path).ok
+
+
+def test_line_separators_in_names_do_not_break_the_log(tmp_path):
+    """JSON holds U+2028 and U+0085 unescaped and str.splitlines() splits there, so one odd name ended the log."""
+    log = CustodyLog(tmp_path / "custody.jsonl")
+    log.append_bytes(b"x", actor="reader", action="query", source="snap\u2028a\x85b", time=T0)
+    log.append_bytes(b"y", actor="reader", action="query", source="next", time=T0)
+    assert verify(log.path).ok and verify(log.path).entries == 2

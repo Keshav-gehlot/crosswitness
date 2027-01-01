@@ -19,11 +19,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from crosswitness import catalogue, console, evaluate
+from crosswitness.collect.classify import NOT_P4
 from crosswitness.collect.markers import marker_kinds, marker_times
 from crosswitness.collect.session import TEMPLATE, format_offset, load_session
 
 RESULT_FILES = ("meta.json", "graph.json", "runs.jsonl")
-OPTIONAL_FILES = ("trials.jsonl", "states.jsonl")
+OPTIONAL_FILES = ("trials.jsonl", "states.jsonl", "came_back.jsonl")
 
 
 class AppError(Exception):
@@ -77,6 +78,13 @@ def _digest(results: Path) -> str:
         rel = path.relative_to(results).as_posix()
         h.update(rel.encode()); h.update(b"\0"); h.update(path.read_bytes())
     return h.hexdigest()
+
+
+def check_unchanged(results: Path, sha256: str) -> None:
+    """Refuse a dataset whose files no longer match the hash recorded, and audited, when it was imported."""
+    if not results.is_dir() or _digest(results) != sha256:
+        raise AppError("the files of this dataset are not the ones that were imported (SHA-256 differs); "
+                       "nothing was computed from them. Import the results again from the original")
 
 
 def _anchor_heads(anchor) -> dict[str, str]:
@@ -204,7 +212,7 @@ def summarise_runs(results: Path, *, anchor=None) -> tuple[dict, list[dict]]:
         if provenance == "measured" and not trial_ids:
             raise AppError("measured results must include trial records")
     for row in state_rows:
-        if row["state"] not in ("uncontrolled", "not generated") and (row["trial_id"], row["source"]) not in trial_pairs:
+        if row["state"] not in (*NOT_P4, "not generated") and (row["trial_id"], row["source"]) not in trial_pairs:
             raise AppError(f"P4 state record for trial {row['trial_id']!r}, source {row['source']!r} has no matching trial record")
     rows = []
     for i, r in enumerate(raw):
@@ -285,7 +293,7 @@ def rq0_states(results: Path, *, scenario: str | None = None, limit: int = 200, 
             if scenario and row.get("scenario") != scenario:
                 continue
             state = row["state"]
-            if state == "uncontrolled":
+            if state in NOT_P4:
                 uncontrolled += 1
             else:
                 counts[state] += 1
@@ -332,8 +340,11 @@ def new_session_body(trial: str, scenario: str, arm: str, overrides: dict | None
     body = json.loads(json.dumps(TEMPLATE))
     body.update({"trial": trial, "scenario": scenario, "arm": arm,
                  "operation": cat[scenario].operations[0]})
+    unknown = sorted(set(overrides or {}) - set(body))
+    if unknown:
+        raise AppError(f"unknown session setting(s): {', '.join(unknown)}")
     for k, v in (overrides or {}).items():
-        if k in body and k not in ("trial", "scenario", "arm"):
+        if k not in ("trial", "scenario", "arm"):
             body[k] = v
     return body
 

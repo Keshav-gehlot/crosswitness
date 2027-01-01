@@ -45,7 +45,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import fmean, median
 
-from . import stats, vepa
+from . import agreement, stats, vepa
 from .baseline_engine import APPROXIMATIONS, BaselineEngine
 from .catalogue import load as load_catalogue
 from .ecal import Recovery, profile
@@ -65,6 +65,8 @@ OUTPUTS = {
     "table_budget.csv": "budget_table – TEDD+VEPA coverage per budget (RQ2)",
     "table_shared_budget.csv / .tex": "shared budget – each defence+VEPA under one budget per window drawn by all its alerts, benign ones included (RQ2)",
     "table_rq0_arcs.csv / .tex": "rq0 – per operation, configuration and source: loss fraction with Wilson CI and Turnbull recovery windows",
+    "table_rq0_cells.csv / .tex": "rq0_cells – per scenario arm, configuration and source: loss rate, recovery-window distribution (Turnbull), censored trials and surviving sources; arms that share an operation are not pooled",
+    "table_doc_agreement.csv / .tex": "doc_agreement – measured states against the frozen documentation predictions, per arm and source; the stop rule is in the caption",
     "table_rq3_cost.csv / .tex": "rq3 – compute cost per event of TEDD's score and VEPA's planners",
     "table_rq3_components.csv / .tex": "rq3_components – per-component API calls, bytes transferred, storage and cost",
     "paper_macros.tex": "paper_macros – LaTeX macros the paper reads to fill its results (headline table, RQ0 summary, confirmatory verdict)",
@@ -109,13 +111,17 @@ def load_results(path) -> tuple[dict, EvidenceGraph, list[dict]]:
         raise EvalError("no runs")
     tp = p / "trials.jsonl"
     if tp.exists():
-        trials = []
+        trials, cells = [], []
         for line in tp.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 d = json.loads(line)
-                tid = d.pop("trial_id")
+                tid, cell = d.pop("trial_id"), (d.pop("scenario", None), d.pop("arm", None))
                 trials.append((tid, Trial(**d)))
-        meta["_trials"] = trials
+                cells.append((cell, trials[-1][1]))
+        meta["_trials"], meta["_cells"] = trials, cells
+    sp = p / "states.jsonl"
+    if sp.exists():
+        meta["_states"] = [json.loads(x) for x in sp.read_text(encoding="utf-8").splitlines() if x.strip()]
     return meta, g, runs
 
 
@@ -193,7 +199,7 @@ def run_profile(run: dict, vault: dict):
             recs.append(Recovery(m["id"], m["source"], "original", m["independence_group"],
                                  m.get("integrity_verified"), m.get("complete", True)))
         if m.get("witness") and m.get("witness_survives"):
-            recs.append(Recovery(m["id"], m["witness"], "witness", m["witness"], None, True))
+            recs.append(Recovery(m["id"], m["witness"], "witness", m.get("witness_group") or m["witness"], None, True))
         if m["id"] in vault:
             recs.append(Recovery(m["id"], "vault:" + m["source"], "vault", m["independence_group"],
                                  True, m.get("complete", True), vault[m["id"]]))
@@ -241,10 +247,15 @@ def matched_interval(runs: list[dict], spend: float, meta: dict) -> float | None
         return None
     ts = [r["event"].timestamp for r in runs]
     span = (max(ts) - min(ts)).total_seconds()
-    # cost(I) = n * ceil((span + I) / I); solve n * (span / I + 1) = spend for I, then check
-    if spend <= n:
+    # cost(I) = n * ceil((span + I) / I). Only whole rounds can be bought: take as many as the spend pays for, then
+    # the shortest interval that needs no more (rounding must not add a round the defence did not pay for).
+    rounds = int(spend / n + 1e-9)
+    if rounds < 2 or span <= 0:
         return None
-    return span / (spend / n - 1) if span > 0 else None
+    iv = span / (rounds - 1)
+    while replication_cost(runs, iv, meta) > rounds * n + 1e-9:
+        iv *= 1 + 1e-12
+    return iv
 
 
 # --- the evaluation --------------------------------------------------------------------------------
@@ -368,7 +379,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         return _tedd.setdefault(id(gr), TEDD(gr))
     tedd = tedd_for(runs[0])
     tau, B = meta["tedd_threshold"], meta["budget_per_alert"]
-    alerts = eng.run([r["event"] for r in runs])
+    alerts = eng.run_each([r["event"] for r in runs])     # trials are independent: no rule state between them
     first: dict[tuple, datetime] = {}
     for a in alerts:
         k = (a.rule, id(a.event))
@@ -399,6 +410,8 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
         detection.append(row)
 
     attacks = [r for r in runs if r["label"] == "attack"]
+    if not attacks:
+        raise EvalError("no attack run in these results: coverage and its tests need at least one")
     defences = {"no response": lambda r: None, "TEDD+VEPA": lambda r: alert_time("TEDD", r)}
     for k in eng.keys:
         defences[f"{k}+VEPA"] = (lambda kk: lambda r: alert_time(kk, r))(k)
@@ -425,8 +438,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             "completeness": mean_or_none([p.completeness for p in profs if p.completeness is not None]),
             "corroboration": mean_or_none([p.corroboration for p in profs if p.corroboration is not None]),
             "preserved_markers": sum(len(p.time_to_preservation_s) for p in profs),
-            "median_time_to_preservation_s": mean_or_none(
-                [p.median_time_to_preservation_s for p in profs if p.median_time_to_preservation_s is not None]),
+            "median_time_to_preservation_s": median(ttp) if (ttp := [t for p in profs for t in p.time_to_preservation_s.values()]) else None,
             "copy_cost_attack": cost_attack, "copy_cost_benign": cost_benign,
         })
     # alert-only responses preserve nothing: identical to "no response" by construction of ECAL
@@ -465,10 +477,10 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
 
     # task 79: paired by run, clustered by scenario, equal weight per scenario.
     # Reach (14 Dec 2026): a detector can only change coverage through runs it alerts on that lose evidence a copy
-    # could still save (a lost marker with a deadline). Reporting it says *why* two defences tie. Informative
+    # could still save (a lost marker whose deadline leaves time for one copy). Reporting it says *why* two defences tie. Informative
     # scenarios are the clusters whose mean difference is not zero; with k of them the exact two-sided sign-flip
     # test cannot give p below 2^(1-k), so k and that floor are reported beside every p.
-    savable = lambda r: sum(1 for m in r["markers"] if m.get("lost") and m.get("deadline_s") is not None)
+    savable = lambda r: sum(1 for m in r["markers"] if m.get("lost") and (m.get("deadline_s") or 0) >= meta["copy_duration_s"] > 0)
 
     def reach(det):
         hit = [r for r in attacks if alert_time(det, r) is not None]
@@ -573,6 +585,13 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
                      "measured_on": a.measured_on}
                     for a in sorted(g.loss_arcs, key=lambda a: (a.operation, a.config, a.source))]}
 
+    cells = cell_rows([(tid, t, *cell) for (tid, t), (cell, _) in zip(meta.get("_trials") or [], meta.get("_cells") or [])],
+                      meta.get("_states") or [], g.provenance, g.note)
+
+    # H0doc: measured states against the documentation predictions frozen before the pilot, and the stop rule
+    agree = agreement.compare(meta.get("_states") or [])
+    stop = agreement.stop_rule(agree, gap_rows[0]["deadline_binds_fraction"])
+
     # RQ3 compute cost and resource aggregation (API calls, bytes transferred, storage, cost)
     def _per_call_us(fn, items):
         if not items:
@@ -646,7 +665,7 @@ def evaluate(meta: dict, g: EvidenceGraph, runs: list[dict]) -> dict:
             row[f"{det}_alert_fraction"] = k / len(rs)
         by_scen.append(row)
     return {"detection": detection, "detection_by_scenario": by_scen, "ecal": ecal_rows, "effects": effects, "confirmatory": confirmatory, "tedd_sensitivity": sensitivity, "reach_note": reach_note, "tedd_reach": {"attack_runs_alerted": tedd_reach[0], "savable_markers_reached": tedd_reach[1]}, "vepa_gap": gap_rows,
-            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq3": rq3, "rq3_components": rq3_components,
+            "budget": budget_rows, "shared_budget": shared_rows, "shared_note": shared_note, "rq0": rq0, "rq0_cells": cells, "doc_agreement": agree, "stop_rule": stop, "rq3": rq3, "rq3_components": rq3_components,
             "meta_used": {k: meta.get(k) for k in ("budget_per_alert", "tedd_threshold", "shared_budget", "shared_window_s")},
             "tedd_rule_version": tedd.rules.version, "replication_note": replication_note}
 
@@ -667,13 +686,72 @@ _TEX = {"\\": r"\textbackslash{}", "_": r"\_", "%": r"\%", "&": r"\&", "#": r"\#
         "ρ": r"$\rho$", "<": r"$<$", ">": r"$>$"}
 
 
+def _duration(s: float) -> str:
+    """0, 34 s, 5 min, 12.5 min, 24 h, 30 d."""
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "min")):
+        if s >= size * (2 if unit == "d" else 1) and s % size == 0:
+            return f"{s / size:g} {unit}"
+    return "0" if s == 0 else f"{s:.0f} s" if s < 600 else f"{s / 60:.1f} min" if s < 7200 else f"{s / 3600:.1f} h"
+
+
+def window_text(intervals) -> str | None:
+    """Turnbull's estimate of the recovery window, in words: the share of trials per interval between the last reading
+    that had the evidence and the first that did not. More than four intervals are given as median and range."""
+    one = lambda q, p: f"over {_duration(q)}" if p is None else "0" if p == 0 else f"{_duration(q)} to {_duration(p)}"
+    if len(intervals) <= 4:
+        return "; ".join(f"{one(q, p)}: {m:.2f}" for q, p, m in intervals) or None
+    share, i = 0.0, 0
+    while (share := share + intervals[i][2]) < 0.5 - 1e-9:
+        i += 1
+    first, last = intervals[0], intervals[-1]
+    return (f"median {one(*intervals[i][:2])}; range {_duration(first[0])} to "
+            f"{'over ' + _duration(last[0]) if last[1] is None else _duration(last[1])}")
+
+
+def cell_rows(trials, states, provenance: str = "measured", note: str = "") -> list[dict]:
+    """RQ0 per scenario arm: loss rate, recovery-window distribution, censored trials and surviving sources.
+
+    The graph pools every trial of an operation, because a detector sees only the operation; but arms that share one
+    (S3 A and B, S7 A and D) lose different things. ``trials`` are (trial id, Trial, scenario, arm); ``states`` are the
+    rows of states.jsonl. A source survives a trial if it still held, at the last reading, every marker the trial lost."""
+    held: dict[str, dict[str, dict[str, dict]]] = {}
+    for x in states:
+        held.setdefault(x["trial_id"], {}).setdefault(x["source"], {})[x["marker"]] = x
+    groups: dict[tuple, list] = {}
+    for tid, t, scenario, arm in trials:
+        if scenario and arm:
+            groups.setdefault((scenario, arm, t.operation, t.config, t.source), []).append((tid, t))
+    out = []
+    for (scenario, arm, op, cfg, src), ts in sorted(groups.items()):
+        a = from_trials([t for _, t in ts], provenance=provenance, note=note).loss_arcs[0]
+        lost = [(tid, t) for tid, t in ts if t.lost]
+        alive: dict[str, int] = {}
+        for tid, _ in lost:
+            gone = [m for m, x in held.get(tid, {}).get(src, {}).items() if x["lost"]]
+            for other, ms in held.get(tid, {}).items():
+                if other != src and gone and all(ms.get(m, {}).get("state") == "surviving" for m in gone):
+                    alive[other] = alive.get(other, 0) + 1
+        never = sum(t.window_low_s is None for _, t in lost)
+        window = "; ".join(x for x in (f"not collected in {never} of {len(ts)}" if never else "", window_text(a.turnbull_intervals)) if x)
+        out.append({"scenario": scenario, "arm": arm, "operation": op, "config": cfg, "source": src, "trials": a.trials,
+                    "lost": len(lost), "p_loss": a.p_loss, "ci_low": a.ci[0], "ci_high": a.ci[1],
+                    "shortest_window_h": a.window_s / 3600 if lost else None,
+                    "median_window_h": None if a.window_median_s is None else a.window_median_s / 3600,
+                    "recovery_window": window or None, "censored_trials": a.censored_trials,
+                    "surviving_sources": None if not lost or not any(tid in held for tid, _ in lost) else
+                    "; ".join(k if n == len(lost) else f"{k} ({n} of {len(lost)})" for k, n in sorted(alive.items())) or "none",
+                    "measured_on": a.measured_on})
+    return out
+
+
 def _tex_escape(s) -> str:
     return "".join(_TEX.get(c, c) for c in str(s))
 
 
 def _write_table(out: Path, name: str, rows: list[dict], caption: str, stamp: str | None, tex: bool = True,
-                 tex_cols: list[str] | None = None):
-    """CSV with every column; the .tex version (for the paper's supplement) with ``tex_cols`` only, if given."""
+                 tex_cols: list[str] | None = None, tex_rows: list[dict] | None = None, per_page: int = 45):
+    """CSV with every column; the .tex version (for the paper's supplement) with ``tex_cols`` only, if given, or with
+    ``tex_rows`` in place of ``rows``. A table longer than a page is split, because a float cannot break."""
     cols = list(rows[0]) if rows else []
     with open(out / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
         if stamp:
@@ -684,13 +762,16 @@ def _write_table(out: Path, name: str, rows: list[dict], caption: str, stamp: st
     if tex:
         if tex_cols and rows:
             cols = [c for c in tex_cols if c in rows[0]]
-        esc = _tex_escape
-        cap = esc(caption) + (f" \\textbf{{{esc(stamp)}.}}" if stamp else "")
-        lines = [r"\begin{table}[t]", rf"\caption{{{cap}}}\label{{tab:{name}}}", r"\centering\footnotesize",
-                 r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%", rf"\begin{{tabular}}{{@{{}}{'l' * len(cols)}@{{}}}}", r"\toprule",
-                 " & ".join(esc(c) for c in cols) + r"\\", r"\midrule"]
-        lines += [" & ".join(esc(_fmt(r[c])) for c in cols) + r"\\" for r in rows]
-        lines += [r"\bottomrule", r"\end{tabular}}", r"\end{table}"]
+        rows = tex_rows or rows
+        cols = list(rows[0]) if tex_rows else cols
+        esc, lines = _tex_escape, []
+        for i in range(0, max(len(rows), 1), per_page):
+            cap = esc(caption if i == 0 else caption.split(":")[0] + ", continued.") + (f" \\textbf{{{esc(stamp)}.}}" if stamp else "")
+            lines += [r"\begin{table}[t]", rf"\caption{{{cap}}}" + (rf"\label{{tab:{name}}}" if i == 0 else ""), r"\centering\footnotesize",
+                      r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%", rf"\begin{{tabular}}{{@{{}}{'l' * len(cols)}@{{}}}}", r"\toprule",
+                      " & ".join(esc(c) for c in cols) + r"\\", r"\midrule"]
+            lines += [" & ".join(esc(_fmt(r[c])) for c in cols) + r"\\" for r in rows[i:i + per_page]]
+            lines += [r"\bottomrule", r"\end{tabular}}", r"\end{table}"]
         (out / f"{name}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -790,7 +871,7 @@ def paper_macros(res: dict, provenance: str) -> str:
             mac("CWSharedTeddStarved", f"{s['alerts_starved']} of {s['alerts']}")
     fixed = next((v for k, v in sens.items() if k.startswith("as fixed")), None)
     flat = sens.get("all discounts set to 1")
-    if fixed and flat:
+    if fixed and flat and fixed["auc_attack_over_benign"] is not None and flat["auc_attack_over_benign"] is not None:
         mac("CWAucFixed", f"{fixed['auc_attack_over_benign']:.2f}")
         mac("CWAucFlat", f"{flat['auc_attack_over_benign']:.2f}")
     mac("CWLossArcs", f"{rq0['lost_arcs']} of {rq0['loss_arcs']}")
@@ -805,8 +886,8 @@ def paper_macros(res: dict, provenance: str) -> str:
     mac("CWTeddUs", f("TEDD score")); mac("CWGreedyUs", f("VEPA greedy plan")); mac("CWDpUs", f("VEPA exact plan (dp)"))
     rc = {r["component"]: r for r in res.get("rq3_components", [])}.get("RQ0 collector", {})
     mac("CWCollectApiCalls", "--" if rc.get("api_calls") is None else f"{rc['api_calls']:,}".replace(",", "{,}"))
-    mac("CWCollectBytes", "--" if rc.get("bytes_transferred") is None else f"{rc['bytes_transferred']:,}\\,B".replace(",", "{,}"))
-    mac("CWCollectStorage", "--" if rc.get("storage_bytes") is None else f"{rc['storage_bytes']:,}\\,B".replace(",", "{,}"))
+    mac("CWCollectBytes", "--" if rc.get("bytes_transferred") is None else f"{rc['bytes_transferred']:,}".replace(",", "{,}") + r"\,B")
+    mac("CWCollectStorage", "--" if rc.get("storage_bytes") is None else f"{rc['storage_bytes']:,}".replace(",", "{,}") + r"\,B")
     mac("CWCollectCost", "--" if rc.get("estimated_cost") is None else f"\\${rc['estimated_cost']:.4f}")
     return "\n".join(out) + "\n"
 
@@ -835,6 +916,23 @@ def write_outputs(res: dict, out, provenance: str, note: str = "") -> list[str]:
     _write_table(out, "table_rq0_arcs", res["rq0"]["arcs"],
                  "RQ0 per cell: fraction of trials in which each source lost the evidence (Wilson 95% CI) and its recovery window (shortest and median over lost trials, hours).", stamp,
                  tex_cols=["operation", "config", "source", "trials", "p_loss", "ci_low", "ci_high", "shortest_window_h", "median_window_h", "censored_trials", "surviving_sources", "measured_on"])
+    _write_table(out, "table_rq0_cells", res["rq0_cells"],
+                 "RQ0 per scenario arm, configuration and source: trials that lost the evidence (Wilson 95% CI); the recovery window, as the "
+                 "share of trials per interval between the last reading that had the evidence and the first that did not (Turnbull estimate); "
+                 "trials in which it was still there at the last reading (censored); and the sources that still held all that was lost.", stamp,
+                 tex=bool(res["rq0_cells"]),     # empty without trials.jsonl (synthetic data)
+                 tex_rows=[{"arm": f"{c['scenario']} {c['arm']}", "configuration": c["config"], "source": c["source"],
+                            "lost": f"{c['lost']} of {c['trials']}", "rate [95% CI]": f"{c['p_loss']:.2f} [{c['ci_low']:.2f}, {c['ci_high']:.2f}]",
+                            "recovery window": c["recovery_window"], "censored": c["censored_trials"],
+                            "surviving sources": c["surviving_sources"]} for c in res["rq0_cells"]])
+    sr = res["stop_rule"]
+    share = "No class-(a) cell was judged" if sr["class_a_agreeing"] is None else f"{sr['class_a_agreeing']:.0%} of {sr['class_a_cells']} class-(a) cells agree"
+    _write_table(out, "table_doc_agreement", res["doc_agreement"],
+                 f"H0doc: agreement with the documentation predictions frozen before the pilot. {share}; stop rule "
+                 f"{'not decidable' if sr['stop_rule_met'] is None else 'met' if sr['stop_rule_met'] else 'not met'} "
+                 "(at least 90% of class-(a) cells agree and a deadline binds in under 10% of plans).", stamp,
+                 tex=bool(res["doc_agreement"]),
+                 tex_cols=["arm", "source", "class", "predicted", "trials", "judged", "agreeing", "agrees"])
     _write_table(out, "table_rq3_cost", res["rq3"], "RQ3: compute cost per event of TEDD's score and VEPA's planners on the evaluation machine.", stamp, tex_cols=["component", "per_event_us", "events"])
     _write_table(out, "table_rq3_components", res["rq3_components"], "RQ3 per-component API calls, bytes transferred, vault storage and estimated cost.", stamp, tex_cols=["component", "events_or_sessions", "per_event_us", "api_calls", "bytes_transferred", "storage_bytes", "planned_copy_units", "estimated_cost"])
     (out / "paper_macros.tex").write_text(paper_macros(res, provenance), encoding="utf-8")

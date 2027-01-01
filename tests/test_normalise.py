@@ -131,3 +131,17 @@ def test_azure_seven_digit_fraction_parses():
     rec = azure_rest_fixture("Microsoft.Compute/disks/delete")
     rec["eventTimestamp"] = "2026-12-01T10:00:00.1234567Z"
     assert from_azure_activity(rec).timestamp.microsecond == 123456
+
+
+@pytest.mark.parametrize("word,status,outcome", [("Start", "Started", "unknown"), ("Accept", "Accepted", "unknown"),
+                                                 ("Success", "Succeeded", "success"), ("Failure", "Failed", "failure")])
+def test_azure_export_status_words_match_the_rest_api(word, status, outcome):
+    """Real exports say Success and Start where the REST API says Succeeded and Started (own data, 25 Dec 2026).
+    Before this, every record of an exported copy had an unknown outcome and no Azure rule could fire on it."""
+    from crosswitness.baseline_engine import _azure_accepted
+    rec = azure_export_fixture("Microsoft.Insights/diagnosticSettings/delete", word)
+    rec["resourceId"] = rec["resourceId"].upper()
+    ev = from_azure_activity(rec)
+    assert ev.outcome == outcome and ev.attributes["status"] == status
+    assert ev.account == ev.account.lower() != ""
+    assert _azure_accepted(ev) == (word in ("Accept", "Success"))

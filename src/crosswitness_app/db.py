@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from datetime import datetime, timezone
 
 from sqlalchemy import (JSON, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event,
@@ -111,6 +112,17 @@ def audit(db, actor: str, action: str, target: str = "", detail: dict | None = N
                     hash=audit_digest(prev, at, actor, action, target, detail))
     db.add(ev)
     return ev
+
+
+_AUDIT_LOCK = threading.Lock()
+
+
+def commit_with_audit(db, actor: str, action: str, target: str = "", detail: dict | None = None) -> None:
+    """Add the audit entry and commit, one request at a time. Two requests that both read the same last entry
+    before either commits would fork the chain, and the log would report itself as tampered with."""
+    with _AUDIT_LOCK:
+        audit(db, actor, action, target, detail)
+        db.commit()
 
 
 def verify_audit(db) -> dict:

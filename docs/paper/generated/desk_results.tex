@@ -1,0 +1,94 @@
+% Written by scripts/desk_results.py tex. Do not edit: rerun it. Not campaign results.
+\newcommand{\DKArms}{54}
+\newcommand{\DKNoLoss}{9}
+\newcommand{\DKLossy}{45}
+\newcommand{\DKZero}{22}
+\newcommand{\DKZeroPct}{49\%}
+\newcommand{\DKBounded}{7}
+\newcommand{\DKOpen}{5}
+\newcommand{\DKTimed}{12}
+\newcommand{\DKSilent}{11}
+\newcommand{\DKZeroMatched}{13}
+\newcommand{\DKTimedMatched}{1}
+\newcommand{\DKOwnerOnly}{3}
+\newcommand{\DKRules}{16}
+\newcommand{\DKScen}{19}
+\newcommand{\DKScenMatched}{7}
+\newcommand{\DKOps}{40}
+\newcommand{\DKOpsMatched}{12}
+\newcommand{\DKRecords}{23{,}929}
+\newcommand{\DKImpairing}{44}
+\newcommand{\DKSucceeded}{37}
+\newcommand{\DKFailed}{7}
+\newcommand{\DKPubOps}{13}
+\newcommand{\DKAlerted}{30}
+\newcommand{\DKMissed}{7}
+\newcommand{\DKFailedAlerted}{4}
+\newcommand{\DKNormUs}{25}
+\newcommand{\DKRulesUs}{4}
+\newcommand{\DKInst}{8{,}100}
+\newcommand{\DKGreedyGap}{3.2\%}
+\newcommand{\DKEdfGap}{27.6\%}
+\newcommand{\DKGreedyMax}{76\%}
+\newcommand{\DKGreedyOpt}{66\%}
+\newcommand{\DKwindowrows}{%
+Zero: nothing left to copy at $t_0$ & 22 & 13\\
+Positive, time stated & 7 & 0\\
+Positive, no completion time stated & 5 & 1\\
+Documentation silent & 11 & 6\\
+}
+\newcommand{\DKplannerrows}{%
+0.5 & 6.8\% & 76\% & 27.7\% & 74\%\\
+1 & 1.6\% & 62\% & 27.6\% & 24\%\\
+2 & 1.3\% & 50\% & 27.7\% & 5\%\\
+}
+\newcommand{\DKplannercells}{%
+5 & 0.5 & 0.25 & 4.6\% & 36.8\% & 61.5\% & 80\% & 29.4\% & 32\% & 0.01 & 0.02\\
+5 & 0.5 & 0.5 & 7.9\% & 36.4\% & 63.2\% & 62\% & 23.4\% & 77\% & 0.01 & 0.02\\
+5 & 0.5 & 0.75 & 8.2\% & 39.5\% & 75.9\% & 64\% & 19.3\% & 98\% & 0.01 & 0.03\\
+5 & 1 & 0.25 & 2.9\% & 21.4\% & 61.5\% & 85\% & 28.2\% & 5\% & 0.01 & 0.02\\
+5 & 1 & 0.5 & 2.4\% & 14.3\% & 59.4\% & 79\% & 24.0\% & 16\% & 0.01 & 0.03\\
+5 & 1 & 0.75 & 2.0\% & 11.5\% & 57.6\% & 84\% & 16.4\% & 43\% & 0.01 & 0.04\\
+5 & 2 & 0.25 & 3.2\% & 25.0\% & 50.0\% & 84\% & 30.7\% & 2\% & 0.01 & 0.02\\
+5 & 2 & 0.5 & 1.9\% & 12.5\% & 32.3\% & 82\% & 23.1\% & 4\% & 0.01 & 0.04\\
+5 & 2 & 0.75 & 0.8\% & 6.0\% & 20.5\% & 89\% & 15.8\% & 5\% & 0.02 & 0.05\\
+10 & 0.5 & 0.25 & 2.9\% & 15.8\% & 43.9\% & 71\% & 39.8\% & 32\% & 0.02 & 0.13\\
+10 & 0.5 & 0.5 & 7.3\% & 26.2\% & 52.5\% & 39\% & 25.4\% & 93\% & 0.03 & 0.26\\
+10 & 0.5 & 0.75 & 9.1\% & 32.5\% & 52.1\% & 34\% & 19.4\% & 100\% & 0.04 & 0.26\\
+10 & 1 & 0.25 & 2.1\% & 11.6\% & 38.6\% & 74\% & 41.0\% & 8\% & 0.02 & 0.16\\
+10 & 1 & 0.5 & 1.3\% & 7.6\% & 12.5\% & 69\% & 28.0\% & 20\% & 0.02 & 0.32\\
+10 & 1 & 0.75 & 1.2\% & 6.3\% & 20.0\% & 72\% & 17.2\% & 46\% & 0.03 & 0.42\\
+10 & 2 & 0.25 & 2.1\% & 11.9\% & 22.2\% & 75\% & 38.5\% & 3\% & 0.02 & 0.14\\
+10 & 2 & 0.5 & 1.4\% & 6.6\% & 14.1\% & 66\% & 29.5\% & 5\% & 0.03 & 0.36\\
+10 & 2 & 0.75 & 0.5\% & 3.6\% & 8.0\% & 82\% & 16.3\% & 9\% & 0.04 & 0.66\\
+20 & 0.5 & 0.25 & 1.5\% & 7.0\% & 11.7\% & 62\% & 45.0\% & 38\% & 0.05 & 3.10\\
+20 & 0.5 & 0.5 & 8.0\% & 21.9\% & 31.2\% & 17\% & 27.9\% & 98\% & 0.09 & 6.94\\
+20 & 0.5 & 0.75 & 11.3\% & 27.5\% & 46.0\% & 5\% & 19.4\% & 100\% & 0.12 & 9.52\\
+20 & 1 & 0.25 & 1.0\% & 4.9\% & 8.6\% & 68\% & 45.9\% & 5\% & 0.06 & 4.29\\
+20 & 1 & 0.5 & 0.8\% & 3.6\% & 5.3\% & 61\% & 30.8\% & 23\% & 0.09 & 16.25\\
+20 & 1 & 0.75 & 0.8\% & 3.5\% & 10.9\% & 62\% & 16.6\% & 46\% & 0.08 & 15.95\\
+20 & 2 & 0.25 & 0.8\% & 3.8\% & 7.6\% & 68\% & 46.5\% & 2\% & 0.04 & 3.23\\
+20 & 2 & 0.5 & 0.5\% & 2.3\% & 5.7\% & 67\% & 31.5\% & 5\% & 0.06 & 10.62\\
+20 & 2 & 0.75 & 0.4\% & 1.5\% & 7.2\% & 72\% & 17.1\% & 10\% & 0.12 & 22.29\\
+}
+\newcommand{\DKreplayrows}{%
+\texttt{DeleteBucket} & 6 & 3 & SIG-02\\
+\texttt{DeleteLogGroup} & 2 & 0 & ELA-05, SEN-01\\
+\texttt{DeleteSnapshot} & 2 & 0 & none\\
+\texttt{DeleteTrail} & 6 & 1 & ELA-02, GD-01, SEN-01, SIG-01\\
+\texttt{DisableKey} & 1 & 0 & ELA-06\\
+\texttt{PutBucketLifecycle} & 6 & 0 & ELA-08\\
+\texttt{PutEventSelectors} & 3 & 0 & ELA-04\\
+\texttt{PutKeyPolicy} & 3 & 0 & ELA-07\\
+\texttt{ScheduleKeyDeletion} & 1 & 0 & ELA-06\\
+\texttt{StopInstances} & 2 & 0 & none\\
+\texttt{StopLogging} & 2 & 3 & ELA-01, GD-01, SEN-01, SIG-01\\
+\texttt{TerminateInstances} & 2 & 0 & none\\
+\texttt{UpdateTrail} & 1 & 0 & ELA-03, GD-01, SEN-01, SIG-01\\
+}
+\newcommand{\DKarmrows}{%
+Zero & S1\,A$^{*}$, S1\,B$^{*}$, S1\,C$^{*}$, S1\,D$^{*}$, S2\,A$^{*}$, S2\,B$^{*}$, S2\,C$^{*}$, S3\,A$^{*}$, S3\,B$^{*}$, S3\,C$^{*}$, S4\,B$^{*}$, S6\,A, S6\,B, S8\,A, S8\,B, S8\,C, S8\,D, V1\,A, V2\,A, V3\,A, V4\,B$^{*}$, V5\,B$^{*}$\\
+Time stated & S4\,A, S5\,A, S5\,B, V7\,A, V8\,A, V11\,A, V11\,B\\
+No completion time & S4\,C$^{*}$, S5\,C, V3\,B, V9\,A, V10\,A\\
+Silent & S5\,E, S7\,A$^{*}$, S7\,B, S7\,C$^{*}$, S7\,D$^{*}$, V4\,A$^{*}$, V4\,C$^{*}$, V4\,D$^{*}$, V6\,A, V6\,B, V7\,B\\
+}

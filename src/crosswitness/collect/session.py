@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..catalogue import load as load_catalogue
+from ..catalogue import load as load_catalogue, provider_of
 from ..vepa import is_read_only
 
 
@@ -26,9 +26,12 @@ class CollectError(ValueError):
 PROBES = ("aws_event_history", "aws_trail_s3", "aws_s3_versions", "aws_cloudwatch_logs",
           "aws_ebs_snapshots", "aws_ebs_recycle_bin", "aws_lake", "aws_kms_key",
           "aws_backup_recovery_points", "aws_config_history",
-          "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs")
+          "azure_activity_log", "azure_log_analytics", "azure_compute", "azure_blobs", "azure_resource_changes")
 DEFAULT_OFFSETS = ("-5min", "+0", "+5min", "+15min", "+30min", "+1h", "+2h", "+6h", "+24h")  # P3
 _OFFSET_RE = re.compile(r"^([+-])(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$")
+
+# The setting is re-created right after this pass, so later passes no longer observe the impaired export.
+CLASSIFY_AT = {("S3", "A"): "+1h", ("S3", "B"): "+1h"}
 
 TEMPLATE = {
     "trial": "S2-A-001",
@@ -41,6 +44,7 @@ TEMPLATE = {
     "vault": "vault",
     "offsets": list(DEFAULT_OFFSETS),
     "horizon": "+24h",
+    "signals": [],
     "aws": {
         "account_ids": ["000000000000"],
         "region": "us-east-1",
@@ -50,7 +54,8 @@ TEMPLATE = {
         "data_markers": False,
     },
     "azure": None,
-    "markers": {"every_s": 60, "before_s": 600, "dense_until_s": 3600, "sparse_every_s": 900},
+    "markers": {"every_s": 60, "before_s": 600, "dense_until_s": 3600, "sparse_every_s": 900,
+                "seed_from_s": 0, "seed_every_s": 3600},      # retention arms: old records, e.g. from 172800 s before t0
     "sources": [
         {"name": "aws.event_history", "probe": "aws_event_history", "independence_group": "aws-control-plane"},
         {"name": "aws.trail_s3", "probe": "aws_trail_s3", "independence_group": "trail",
@@ -112,6 +117,7 @@ class Session:
     azure: dict | None
     markers: dict
     sources: tuple[Source, ...]
+    classify_at: timedelta = timedelta(0)      # the pass that decides loss; the horizon unless the plan says otherwise
 
     @property
     def trial_dir(self) -> Path:
@@ -150,10 +156,19 @@ def load_session(path) -> Session:
         raise CollectError(f"scenario {d['scenario']!r} is not in the catalogue")
     if d["operation"] not in cat[d["scenario"]].operations:
         raise CollectError(f"{d['operation']} is not an operation of {d['scenario']}")
+    provider = provider_of(d["operation"])
+    if not d.get(provider):
+        raise CollectError(f"{d['operation']} is an {provider} operation: the session needs its '{provider}' block")
     offsets = tuple(sorted({parse_offset(o) for o in d.get("offsets", DEFAULT_OFFSETS)}))
     horizon = parse_offset(d.get("horizon", format_offset(offsets[-1])))
     if horizon != offsets[-1]:
         raise CollectError(f"horizon {format_offset(horizon)} must be the last offset ({format_offset(offsets[-1])}), P3")
+    fixed = CLASSIFY_AT.get((d["scenario"], d["arm"]))
+    at = parse_offset(d.get("classify_at") or fixed or format_offset(horizon))
+    if fixed and at != parse_offset(fixed):
+        raise CollectError(f"{d['scenario']} arm {d['arm']} is classified at {fixed} (EXPERIMENT_PLAN.md, 26 Dec 2026)")
+    if at not in offsets:
+        raise CollectError(f"classify_at {format_offset(at)} must be one of the offsets")
     if not d.get("aws") and not d.get("azure"):
         raise CollectError("session needs an 'aws' or 'azure' block")
     if d.get("aws"):
@@ -174,11 +189,18 @@ def load_session(path) -> Session:
         rid = z.get("marker_resource_id", "")
         if not any(rid.lower().startswith(f"/subscriptions/{s}/".lower()) for s in subs):
             raise CollectError("azure.marker_resource_id must be inside an allow-listed subscription")
-        if z.get("marker_kind", "tag") not in ("tag", "deployment"):
-            raise CollectError("azure.marker_kind must be 'tag' (P2) or 'deployment'")
+        target = z.get("target_resource_id")
+        if target and not any(str(target).lower().startswith(f"/subscriptions/{s}/".lower()) for s in subs):
+            raise CollectError("azure.target_resource_id must be the resource id of the operation's target, inside an allow-listed subscription")
+        if z.get("marker_kind", "deployment") not in ("deployment", "tag", "both"):
+            raise CollectError("azure.marker_kind must be 'deployment' (P2), 'tag' or 'both'")
         msa = z.get("marker_storage_account")
         if msa is not None and not re.fullmatch(r"[a-z0-9]{3,24}", str(msa)):
             raise CollectError("azure.marker_storage_account must be a storage account name (3-24 lowercase letters and digits)")
+    mk = {**TEMPLATE["markers"], **d.get("markers", {})}
+    if set(mk) != set(TEMPLATE["markers"]) or any(not isinstance(v, (int, float)) or v < 0 for v in mk.values()) \
+            or min(mk["every_s"], mk["sparse_every_s"], mk["seed_every_s"]) <= 0:
+        raise CollectError(f"markers takes {', '.join(TEMPLATE['markers'])}, in seconds; the steps must be above 0")
     sources = []
     for s in d["sources"]:
         src = Source(name=s["name"], probe=s["probe"], independence_group=s.get("independence_group", s["name"]),
@@ -189,6 +211,9 @@ def load_session(path) -> Session:
             raise CollectError(f"source {src.name}: AWS probe without an 'aws' block")
         if src.probe.startswith("azure_") and not d.get("azure"):
             raise CollectError(f"source {src.name}: Azure probe without an 'azure' block")
+        if src.probe == "azure_log_analytics" and not re.fullmatch(r"(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", str(src.params.get("workspace_id"))):
+            raise CollectError(f"source {src.name}: workspace_id must be the workspace's GUID (Terraform output workspace_guid), "
+                               "not its name or resource id: `az monitor log-analytics query` takes nothing else")
         sources.append(src)
     names = [s.name for s in sources]
     if len(names) != len(set(names)):
@@ -202,7 +227,7 @@ def load_session(path) -> Session:
     return Session(path=p, trial=d["trial"], kind=d["kind"], scenario=d["scenario"], arm=d["arm"],
                    operation=d["operation"], config=d["config"], seed=int(d.get("seed", 0)), vault=vault,
                    offsets=offsets, horizon=horizon, aws=d.get("aws"), azure=d.get("azure"),
-                   markers={**TEMPLATE["markers"], **d.get("markers", {})}, sources=tuple(sources))
+                   markers=mk, sources=tuple(sources), classify_at=at)
 
 
 def schedule(session: Session, t0: datetime) -> list[tuple[str, datetime]]:
@@ -252,7 +277,7 @@ def check_aws_account(sts_client, allowed: list[str]) -> str:
 
 AZ_READ_COMMANDS = (("account", "show"), ("monitor", "activity-log", "list"), ("monitor", "log-analytics", "query"),
                     ("snapshot", "list"), ("disk", "list"), ("storage", "blob", "list"),
-                    ("storage", "blob", "download"))
+                    ("storage", "blob", "download"), ("graph", "query"))
 AZ_WRITE_COMMANDS = (("tag", "update"), ("deployment", "group", "create"), ("storage", "blob", "upload"))
 
 
@@ -269,6 +294,13 @@ def _az_cli_python(az_path: str | None) -> Path | None:
 
 def az_runner(args: list[str], *, allow_write: bool = False, timeout: int = 300) -> str:
     """Run the Azure CLI with JSON output. Only listed read commands, or listed marker writes when allowed."""
+    try:
+        return _az_run(args, allow_write=allow_write, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise CollectError(f"az {' '.join(args[:3])} gave no answer within {timeout} s") from None
+
+
+def _az_run(args: list[str], *, allow_write: bool, timeout: int) -> str:
     words = tuple(a for a in args if not a.startswith("-"))
     ok = [c for c in AZ_READ_COMMANDS if words[:len(c)] == c]
     if not ok and allow_write:

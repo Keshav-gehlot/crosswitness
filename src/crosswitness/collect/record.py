@@ -8,6 +8,7 @@ Vault layout (raw data never goes into git):
     <vault>/<trial>/t0.json                       the operation's own provider record and normalised event
     <vault>/<trial>/raw/<source>/<offset>.json    every probe response, as read
     <vault>/<trial>/observations.jsonl            one line per (source, offset): found ids, inaccessible, notes
+    <vault>/<trial>/windows.json                  S7 only: windows from its 30-s listings, finer than the timing points
     <vault>/<trial>/states.jsonl                  P4 states written by ``classify``
 
 Every file written is hashed into the custody log with the acting identity, the action and the source.
@@ -18,7 +19,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -28,7 +29,7 @@ from ..custody import CustodyLog, sha256_bytes, verify
 from ..graph import Trial, WitnessArc, dump, from_trials
 from ..synthetic import SYNTHETIC_STAMP
 from ..tedd import load_rules
-from .classify import MarkerState, classify
+from .classify import NOT_P4, SETTLE_S, MarkerState, came_back, classify
 from .markers import MarkerRecord
 from .session import CollectError, Session, format_offset
 
@@ -104,7 +105,8 @@ def save_observation(session: Session, source: str, offset, result, *, actor: st
            details={"offset": off, "calls": result.calls})
     obs = {"source": source, "offset": off, "offset_s": offset.total_seconds(),
            "observed_at": (observed_at or datetime.now(timezone.utc)).isoformat(),
-           "found": sorted(result.found), "inaccessible": result.inaccessible, "notes": result.notes,
+           "found": sorted(result.found), "inaccessible": result.inaccessible, "failed": bool(result.failed),
+           "notes": result.notes,
            "raw_sha256": sha256_bytes(raw), "mode": mode,
            "api_calls": len(result.calls), "calls": list(result.calls),
            "bytes_transferred": int(result.bytes_transferred or len(raw)), "storage_bytes": len(raw)}
@@ -120,33 +122,59 @@ def load_observations(session: Session) -> list[dict]:
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
+def save_windows(session: Session, windows: dict, actor: str) -> None:
+    """Recovery windows bounded more closely than by the timing points: source -> (last seen, first missing), in
+    seconds after t0. S7's kit lists its resources every 30 s (EXPERIMENT_PLAN, 26 Dec 2026)."""
+    _write(session, "windows.json", json.dumps({k: list(v) for k, v in windows.items()}, sort_keys=True).encode(),
+           actor=actor, action="windows", source="listings")
+
+
+def _finer(st: MarkerState, w) -> MarkerState:
+    if not w or st.state != "deleted":
+        return st
+    low, high = w
+    if not max(0.0, st.window_low_s or 0.0) <= low < high:
+        raise CollectError(f"{st.marker} in {st.source}: the listings give the window ({low}, {high}] s, the timing points start at "
+                           f"{st.window_low_s} s; one of the two is wrong")
+    return replace(st, window_s=low, window_low_s=low, window_high_s=high)
+
+
 def controls_for(session: Session, others) -> list[dict]:
     """Control runs of the same scenario, arm and configuration (P5), in classify's input form."""
     out = []
     for c in others:
         if c.kind == "control" and (c.scenario, c.arm, c.config) == (session.scenario, session.arm, session.config):
-            out.append({"trial": c.trial, "observations": load_observations(c)})
+            t0, ms = load_t0(c), load_markers(c)
+            out.append({"trial": c.trial, "observations": load_observations(c), "kinds": {m.id: m.kind for m in ms},
+                        "written": {m.id: (datetime.fromisoformat(m.written_at) - t0).total_seconds() for m in ms}})
     return out
 
 
 def classify_session(session: Session, others=()) -> list[MarkerState]:
-    return classify(load_markers(session), load_t0(session), load_observations(session), session.sources,
-                    controls_for(session, others))
+    states = classify(load_markers(session), load_t0(session), load_observations(session), session.sources,
+                      controls_for(session, others), session.classify_at.total_seconds())
+    p = session.trial_dir / "windows.json"
+    finer = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return [_finer(st, finer.get(st.source)) for st in states]
 
 
 def witness_arcs(sessions, measured_on: str) -> list[WitnessArc]:
     """s' witnesses s if, in every control run, every marker s recorded was also recorded by s'."""
-    arcs = set()
+    held, broken = set(), set()
     for c in sessions:
         if c.kind != "control":
             continue
+        t0, last = load_t0(c), c.horizon.total_seconds()
+        fresh = {m.id for m in load_markers(c) if m.kind != "resource"      # still in flight at the last pass
+                 and (datetime.fromisoformat(m.written_at) - t0).total_seconds() > last - SETTLE_S}
         obs = load_observations(c)
         ev = [s.name for s in c.evidence_sources()]
-        rec = {s: set().union(*[set(o["found"]) for o in obs if o["source"] == s] or [set()]) for s in ev}
+        rec = {s: set().union(*[set(o["found"]) for o in obs if o["source"] == s] or [set()]) - fresh for s in ev}
         for s in ev:
             for w in ev:
-                if s != w and rec[s] and rec[s] <= rec[w]:
-                    arcs.add((s, w))
+                if s != w and rec[s]:
+                    (held if rec[s] <= rec[w] else broken).add((s, w))
+    arcs = held - broken
     return [WitnessArc(s, w, measured_on) for s, w in sorted(arcs)]
 
 
@@ -220,31 +248,36 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
         if not check.ok:
             raise CollectError(f"{s.trial}: custody log does not verify (P8.2)")
         custody_heads[s.trial] = check.head
-    report = {"sessions": [], "excluded_uncontrolled": 0}
+    report = {"sessions": [], "excluded_uncontrolled": 0, "excluded_unobserved": 0, "excluded_in_flight": 0, "excluded_missed": 0, "trials_without_markers": []}
+    back_rows = []
     for s in sessions:
         obs = load_observations(s)
         s_rq3 = _session_rq3(s, obs)
         rq3_totals["trials" if s.kind == "trial" else "controls"] += 1
         for k in ("marker_api_calls", "t0_api_calls", "probe_api_calls", "api_calls", "bytes_transferred", "storage_bytes"):
             rq3_totals[k] += s_rq3[k]
+        modes |= {o["mode"] for o in obs}          # controls too: they decide whether an absence counts
         if s.kind != "trial":
             continue
-        modes |= {o["mode"] for o in obs}
-        last = max((o["offset_s"] for o in obs), default=None)
-        if last is None or last < s.horizon.total_seconds():
-            if not allow_partial:
-                raise CollectError(f"{s.trial}: horizon {format_offset(s.horizon)} not observed yet")
+        at_end = {o["source"] for o in obs if o["offset_s"] == s.classify_at.total_seconds() and not o.get("failed")}
+        unread = [x.name for x in s.sources if x.name not in at_end]
+        if unread and not allow_partial:
+            raise CollectError(f"{s.trial}: horizon {format_offset(s.classify_at)} not observed yet for {', '.join(unread)} "
+                               "(no reading, or it failed): run that pass again")
         states = classify_session(s, sessions)
         observed_on = max((o["observed_at"] for o in obs), default=None)
         states_rows.extend({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm,
                             "operation": s.operation, "config": s.config,
                             "observed_on": observed_on, **st.as_dict()} for st in states)
+        if s.classify_at < s.horizon:
+            back_rows += [{"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm, **x}
+                          for x in came_back(states, obs, s.classify_at.total_seconds())]
         sig = s_signals(s, rules)
         measured_on = max((o["observed_at"][:10] for o in obs), default="")
         by_source = {}
         for st in states:
-            if st.state == "uncontrolled":
-                report["excluded_uncontrolled"] += 1
+            if st.state in NOT_P4:
+                report["excluded_" + st.state.replace(" ", "_")] += 1
                 continue
             if st.state == "not generated":
                 continue
@@ -255,7 +288,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
             t_lo, t_hi = _trial_interval(sts, lost)
             tr = Trial(s.operation, s.config, src, bool(lost), win if lost else None, measured_on, t_lo, t_hi)
             trials.append(tr)
-            trial_rows.append({"trial_id": s.trial, **asdict(tr)})
+            trial_rows.append({"trial_id": s.trial, "scenario": s.scenario, "arm": s.arm, **asdict(tr)})
         groups = {x.name: x.independence_group for x in s.sources}
         survivors = {}
         for st in states:
@@ -263,14 +296,20 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
                 survivors.setdefault(st.marker, []).append(st.source)
         markers = []
         for st in states:
-            if st.state in ("uncontrolled", "not generated"):
+            if st.state in (*NOT_P4, "not generated"):
                 continue
-            wit = next((w for w in survivors.get(st.marker, []) if groups[w] != groups[st.source]), None)
+            # The surviving witness (paper: markers still retrievable in another source). An independent source is preferred;
+            # a copy of the same stream still saves the evidence, but its group keeps it from counting as corroboration.
+            others = [w for w in survivors.get(st.marker, []) if w != st.source]
+            wit = next((w for w in others if groups[w] != groups[st.source]), others[0] if others else None)
             markers.append({"id": f"{st.marker}@{st.source}", "source": st.source, "lost": st.lost,
-                            "deadline_s": st.window_s, "window_low_s": st.window_low_s, "window_high_s": st.window_high_s,
-                            "witness": wit, "witness_survives": wit is not None,
+                            "deadline_s": None if st.window_s is None else max(0.0, st.window_s), "window_low_s": st.window_low_s, "window_high_s": st.window_high_s,
+                            "witness": wit, "witness_survives": wit is not None, "witness_group": groups.get(wit),
                             "integrity_verified": None, "complete": not st.lost,
                             "independence_group": groups[st.source]})
+        if not markers:                    # nothing to preserve or lose: no coverage exists for it, so it is named, not scored
+            report["trials_without_markers"].append(s.trial)
+            continue
         label = "attack" if cat[s.scenario].kind == "attack" else "benign"
         runs.append({"scenario": s.scenario, "trial_id": s.trial, "label": label, "config": s.config, "signals": sig,
                      "event": load_event(s), "markers": markers, "rq3": s_rq3})
@@ -294,6 +333,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     rq3_totals["storage_bytes"] += custody_bytes
     meta = {"provenance": provenance, "note": note, "custody_heads": custody_heads,
             "rq3_collection": rq3_totals,
+            "excluded": {k: report[k] for k in ("excluded_uncontrolled", "excluded_unobserved", "excluded_in_flight", "excluded_missed", "trials_without_markers")},
             **{k: analysis[k] for k in need}}
     if "cost_weights" in analysis:
         meta["cost_weights"] = analysis["cost_weights"]
@@ -303,6 +343,7 @@ def export(results_dir, sessions, analysis: dict, *, allow_partial: bool = False
     # task 78: raw trials with ids, so the evaluation scores each run with a leave-one-trial-out graph
     (out / "trials.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in trial_rows), encoding="utf-8")
     (out / "states.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in states_rows), encoding="utf-8")
+    (out / "came_back.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in back_rows), encoding="utf-8")
     anchor.parent.mkdir(parents=True, exist_ok=True)
     anchor.write_text(json.dumps({"custody_heads": custody_heads}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report["custody_anchor"] = str(anchor)
@@ -321,7 +362,7 @@ def bundle(results_dir, archive_path=None) -> Path:
         raise CollectError("the archive must be outside the results directory")
     if destination.exists():
         raise CollectError(f"archive already exists: {destination}")
-    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl")]
+    members = [root / name for name in ("meta.json", "graph.json", "runs.jsonl", "trials.jsonl", "states.jsonl", "came_back.jsonl")]
     members.extend(sorted((root / "custody").glob("*.jsonl")) if (root / "custody").is_dir() else [])
     missing = [p.name for p in members[:3] if not p.is_file()]
     if missing:

@@ -4,11 +4,13 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CW_DATA_DIR=/data CW_REPO_ROOT=/app
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md requirements.lock ./
 COPY src ./src
 COPY scripts ./scripts
 COPY docs/runbooks ./docs/runbooks
-RUN pip install --no-cache-dir ".[app,postgres]" matplotlib \
+# requirements.lock pins every package by version and SHA-256; its first lines hold the command that renews it.
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
+ && pip install --no-cache-dir --no-deps . \
  && useradd --create-home --uid 10001 cw && mkdir -p /data && chown cw /data
 USER cw
 VOLUME ["/data"]

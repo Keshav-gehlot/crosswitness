@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "crosswitness-shell-v4";
+const CACHE = "crosswitness-shell-v5";
 const SHELL = [
   "/",
   "/static/app.css",
@@ -14,7 +14,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(url => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
@@ -31,9 +31,10 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (url.pathname.startsWith("/static/")) {
-    event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-      if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
+    // The server first, the cache only when it cannot be reached: cache-first kept showing the old app after an update.
+    event.respondWith(fetch(request, { cache: "no-cache" }).then(response => {
+      if (response.ok) { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(request, copy)); }
       return response;
-    })));
+    }).catch(() => caches.match(request)));
   }
 });

@@ -1,20 +1,29 @@
-# CROSSWITNESS: note for my guide (draft of 12 Dec 2026)
+# CROSSWITNESS: note for my guide (25 Dec 2026)
 
-**Paper:** "CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure". Target venue: IEEE Transactions on Dependable and Secure Computing (TDSC).
+**Paper:** "CROSSWITNESS: A Framework and Evaluation Design for Measuring and Preserving Evidence Lost to Control-Plane Log Impairment in AWS and Azure". Target: IEEE Transactions on Dependable and Secure Computing (TDSC).
 
-## Where the draft stands
-- **Written and aligned with the code:** introduction, threat model, scenario catalogue (14 attack scenarios and 11 benign look-alikes), measurement protocol (RQ0), evidence dependency graph, TEDD (detection), VEPA (read-only preservation), ECAL (scoring), implementation, evaluation design and statistics, limitations, related work, ethics and conclusion. Full version 8 pages, condensed version 8 pages, plus a 2-page supplement with the VEPA proofs.
-- **Built and tested:** the software (312 automated tests pass), 25 measurement runbooks and validated Terraform for isolated AWS and Azure test accounts. All 32 DOIs in the bibliography have been checked against OpenAlex.
-- **Not done yet:** the measurement campaign in real AWS and Azure test accounts. Every result in the paper is marked **TBM** (to be measured), shown in red. No number in the draft is a measured result.
+## What the paper asks
+When an attacker with admin rights stops, narrows or deletes cloud logging, what evidence is lost, how long can it still be recovered, and what survives elsewhere?
 
-## What I would most like your view on
-1. Is the main claim new and narrow enough? The claim is measuring what control-plane operations destroy, how long the evidence stays recoverable and what survives. The closest work is Dhooghe et al., DSN 2026, which assumes logs stay intact.
-2. Is the measurement protocol sound: control runs, seven evidence states, and 39 trials per cell fixed in advance?
-3. Is IEEE TDSC the right venue, or would IEEE Transactions on Cloud Computing fit better?
-4. Running the campaign needs test accounts and some cloud spend. Can the department support this, and is written confirmation of authorisation (LEGAL_NOTES.md §3) or an ethics decision needed?
-5. Would you like to be a co-author?
+## Where it stands
+- **Written:** full version (11 pages), condensed version (8 pages) and a supplement. The software, its tests, one runbook per scenario and the Terraform for isolated test accounts exist.
+- **Results that need no cloud account:**
+  - By the providers' own documentation, 22 of 45 attack arms that lose evidence leave a read-only investigator nothing to copy. 12 leave some time, and 11 are undocumented.
+  - The 16 vendor detection rules we pinned match 13 of the 22 arms with no time left, but only 1 of the 12 that leave time.
+- **First Azure measurements (25 Dec), with logging untouched and nothing deleted:**
+  - All 373 log records reached both export copies, but up to 10 minutes late. An attacker's last actions can still be on their way when logging is switched off.
+  - Creating the export setting also brought in records up to 2 hours older. Our reading of the documentation says it should not. This happened once and needs repeating.
+- **Not done:** the attack experiments, which switch off logging or delete disks in my own test accounts. The paper says so, and reports no measured loss.
 
-## Open items on my side
-Author block and e-mail, the experiment pre-registration freeze, reading two Springer papers through the SRM library, a similarity check through SRMIST before submission, and rewriting the introduction and conclusion in my own words.
+## What I need from you
+1. **Written confirmation** that I may run the experiments in my own isolated test accounts (LEGAL_NOTES.md §3). An e-mail reply is enough. My Azure trial ends by 14 Jan 2027 at the latest, so this is the urgent one.
+2. Whether an ethics decision is needed (drafts are in docs/ethics/).
+3. Your view on submitting. Should we wait for at least the short Azure measurements, or send the framework with the documentation results to a venue that accepts design papers?
+4. Is the question new and narrow enough? The closest work is Dhooghe et al., DSN 2026, which assumes logs stay intact.
+5. A second reading of a sample of the documentation classes (docs/DOC_PREDICTIONS.md), which one reader assigned.
+6. Would you like to be a co-author?
+
+## Open on my side
+Freezing the experiment plan, four papers to read in full through the SRM library, the similarity check, and rewriting the introduction and conclusion in my own words. Claude (Anthropic) drafted most of the text and code from my notes; the paper will disclose this.
 
 Code and documents: github.com/Keshav-gehlot/crosswitness

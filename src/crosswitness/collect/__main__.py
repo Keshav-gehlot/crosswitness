@@ -12,16 +12,17 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..normalise import from_azure_activity, from_cloudtrail
+from ..normalise import azure_operations, from_azure_operation, from_cloudtrail
 from . import record
-from .classify import summarise
+from .classify import came_back, summarise
 from .markers import (AwsMarkerWriter, AzureMarkerWriter, MarkerRecord, marker_id, marker_kinds, marker_times,
                       write_marker)
-from .probes import run_probe
+from .probes import AZ_MAX_EVENTS, run_probe
 from .session import (TEMPLATE, CollectError, ReadOnlyClient, az_runner, check_aws_account,
                       check_azure_subscription, format_offset, load_session, parse_offset, schedule)
 
-DATA_ID_BASE = 100000  # data-event markers get their own id range, so one id never names two writes
+# Each marker kind has its own id range, so one id never names two writes. Registered resources use 100000….
+ID_BASE = {"aws_data": 200000, "azure_blob": 300000}
 AWS_SERVICES = {"cloudtrail": "cloudtrail", "s3": "s3", "logs": "logs", "sts": "sts", "ec2": "ec2", "ebs": "ebs",
                 "kms": "kms", "backup": "backup", "config": "config"}
 
@@ -89,8 +90,13 @@ def cmd_markers(a):
     if not a.execute:
         print("dry run: add --execute to write markers as the operator identity")
         return
-    done = len([m for m in record.load_markers(s) if m.kind != "resource"]) // max(1, len(kinds))
-    if done == 0:
+    done = {(m.id, m.kind) for m in record.load_markers(s) if m.kind != "resource"}
+    if (s.trial_dir / "plan.json").exists():
+        before = datetime.fromisoformat(record.load_plan(s)["planned_t0"])
+        if before != planned:
+            raise CollectError(f"this trial was planned for {before.isoformat()}: resume with that --planned-t0, "
+                               "or the marker numbers would stand for other times")
+    else:
         record.save_plan(s, planned, len(times), actor="operator")
     aws = azure = None
     if s.aws:
@@ -100,13 +106,14 @@ def cmd_markers(a):
         azure = AzureMarkerWriter(s, _az)
     fails = 0
     for n, t in enumerate(times):
-        if n < done:
+        todo = [(k, mid) for k in kinds if ((mid := marker_id(s.trial, n + ID_BASE.get(k, 0))), k) not in done]
+        if not todo:
             continue
         wait = (t - datetime.now(timezone.utc)).total_seconds()
         if wait > 0:
             time.sleep(wait)
-        for k in kinds:
-            rec = write_marker(marker_id(s.trial, n + (DATA_ID_BASE if k == "aws_data" else 0)), k, aws, azure)
+        for k, mid in todo:
+            rec = write_marker(mid, k, aws, azure)
             record.save_marker(s, rec, actor="operator")
             fails = 0 if rec.ok else fails + 1
             print(f"{rec.written_at} {rec.id} {k} {'ok' if rec.ok else 'FAILED ' + rec.detail}", flush=True)
@@ -114,24 +121,36 @@ def cmd_markers(a):
                 raise CollectError("STOP: three marker failures in a row (P8.4); record why and run clean-up")
 
 
-def find_t0_aws(s, clients, since: datetime):
+def find_t0_aws(s, clients, since: datetime, until: datetime):
     source, name = s.operation.split(":")
     kw = {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": name}],
-          "StartTime": since, "EndTime": datetime.now(timezone.utc)}
+          "StartTime": since, "EndTime": until}
     page = clients["cloudtrail"].lookup_events(**kw)
     recs = [json.loads(e["CloudTrailEvent"]) for e in page.get("Events", [])]
     recs = [r for r in recs if r.get("eventSource") == source]
     return recs
 
 
-def find_t0_azure(s, since: datetime):
-    rg = s.azure.get("target_resource_group")
-    if not rg:
-        raise CollectError("azure.target_resource_group is needed to find the operation's record")
-    out = json.loads(_az(["monitor", "activity-log", "list", "--resource-group", rg, "--start-time",
-                          since.isoformat(), "--end-time", datetime.now(timezone.utc).isoformat()]))
-    want = s.operation.lower()
-    return [r for r in out if str((r.get("operationName") or {}).get("value", "")).lower() == want]
+def find_t0_azure(s, since: datetime, until: datetime):
+    """The Activity Log records of the operation on this session's target, grouped per call.
+
+    The lookup covers the whole subscription, because a subscription-level setting (S3 arm A) belongs to no resource
+    group and a lookup by group never shows its deletion. It names --max-events, because Azure CLI otherwise returns the
+    newest 50 records, and the marker workload alone writes about ten a minute."""
+    target = str(s.azure.get("target_resource_id") or "").rstrip("/").lower()
+    group = str(s.azure.get("target_resource_group") or "").lower()
+    if not target and not group:
+        raise CollectError("azure.target_resource_id (or target_resource_group) is needed to find the operation's record")
+    out = json.loads(_az(["monitor", "activity-log", "list", "--start-time", since.isoformat(), "--end-time", until.isoformat(),
+                          "--max-events", str(AZ_MAX_EVENTS)]))
+    if len(out) >= AZ_MAX_EVENTS:
+        raise CollectError(f"{len(out)} records came back, the most this lookup asks for: the operation may be missing. Use a smaller --within")
+
+    def ours(r):
+        rid = str(r.get("resourceId") or "").rstrip("/").lower()
+        return (str((r.get("operationName") or {}).get("value", "")).lower() == s.operation.lower()
+                and (rid == target if target else f"/resourcegroups/{group}/" in rid or "/resourcegroups/" not in rid))
+    return azure_operations([r for r in out if ours(r)])
 
 
 def cmd_t0(a):
@@ -139,23 +158,30 @@ def cmd_t0(a):
     if s.kind == "control":
         print("control run: no operation, t0 is the planned time in plan.json")
         return
-    since = datetime.fromisoformat(record.load_plan(s)["planned_t0"]) - timedelta(hours=1)
+    planned, near = datetime.fromisoformat(record.load_plan(s)["planned_t0"]), timedelta(hours=a.within)
+    since, until = planned - near, min(planned + near, datetime.now(timezone.utc))      # not "until now": the next run may have followed
     if not a.execute:
-        print(f"dry run: would look up {s.operation} since {since:%Y-%m-%d %H:%M} UTC as the reader")
+        print(f"dry run: would look up {s.operation} within {a.within:g} h of the planned {planned:%Y-%m-%d %H:%M} UTC as the reader")
         return
     if s.aws:
-        recs = find_t0_aws(s, reader_clients(s), since)
+        recs = find_t0_aws(s, reader_clients(s), since, until)
         events = [(r, from_cloudtrail(r)) for r in recs]
     else:
         check_azure_subscription(_az, s.azure["subscription_ids"])
-        recs = find_t0_azure(s, since)
-        events = [(r, from_azure_activity(r)) for r in recs]
+        ops = [(g, from_azure_operation(g)) for g in find_t0_azure(s, since, until)]
+        events = [({"records": g}, e) for g, e in ops]      # several records with one correlation id
+    if not a.event_id:                                       # a refused attempt is not the operation, unless named
+        events = [(r, e) for r, e in events if e.outcome != "failure"]
+    names = lambda r: {str(x.get(k)) for x in r.get("records", [r]) for k in ("eventID", "eventDataId", "operationId", "correlationId")}
     if a.event_id:
-        events = [(r, e) for r, e in events if a.event_id in (r.get("eventID"), r.get("eventDataId"), r.get("operationId"))]
+        events = [(r, e) for r, e in events if a.event_id in names(r)]
     if len(events) != 1:
         for r, e in events:
-            print(f"  candidate {e.timestamp.isoformat()} {e.operation} {r.get('eventID') or r.get('eventDataId')}")
-        raise CollectError(f"found {len(events)} records of {s.operation}; pass --event-id to choose exactly one")
+            first = r.get("records", [r])[0]
+            print(f"  candidate {e.timestamp.isoformat()} {e.operation} {first.get('eventID') or first.get('correlationId')}")
+        raise CollectError(f"found {len(events)} calls of {s.operation} within {a.within:g} h of the planned time; " + (
+            "pass --event-id to choose exactly one" if events else
+            "a new record can take some minutes to be listed, so try again; use --within if the operation ran much earlier or later"))
     raw, ev = events[0]
     evd = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in ev.__dict__.items()}
     record.save_t0(s, raw, evd, actor="reader")
@@ -167,7 +193,8 @@ def cmd_schedule(a):
     t0 = record.load_t0(s)
     for off, when in schedule(s, t0):
         line = f"{when:%Y-%m-%dT%H:%M:%SZ}  {off}"
-        if a.cron:
+        if a.cron:      # cron starts at the full minute: round up, or the pass would come early and be refused
+            when = (when + timedelta(seconds=59, microseconds=999999)).replace(second=0, microsecond=0)
             line = (f"{when.minute} {when.hour} {when.day} {when.month} *  cd {Path.cwd()} && "
                     f"python -m crosswitness.collect observe {s.path} --offset {off} --execute")
         print(line)
@@ -175,17 +202,32 @@ def cmd_schedule(a):
         print("# cron runs in the host's local time zone; set CRON_TZ=UTC or convert. One line per timing point.")
 
 
+def _reference_time(s, off) -> datetime:
+    """t0 for a timing point. A point before the operation is taken before the operation, when no record of it
+    exists, so it is timed from the planned t0. Once t0 is recorded that point can no longer be taken: a pass made
+    after a deletion but labelled -5min would show the evidence as never having existed."""
+    if off < timedelta(0) and s.kind == "trial":
+        if (s.trial_dir / "t0.json").exists():
+            raise CollectError(f"{format_offset(off)} must be observed before the operation; t0 is already recorded")
+        return datetime.fromisoformat(record.load_plan(s)["planned_t0"])
+    return record.load_t0(s)
+
+
 def cmd_observe(a):
     s = load_session(a.session)
     off = parse_offset(a.offset)
     if off not in s.offsets:
         raise CollectError(f"{a.offset} is not one of the session's timing points (P3)")
-    t0 = record.load_t0(s)
-    due, now = t0 + off, datetime.now(timezone.utc)
+    t0, now = _reference_time(s, off), datetime.now(timezone.utc)
+    due = t0 + off
     if now < due and not a.force:
         raise CollectError(f"timing point {a.offset} is due at {due:%Y-%m-%d %H:%M:%S} UTC; observing early mislabels it")
+    later = [t0 + o for o in s.offsets if o > off]
+    if later and now >= later[0] and not a.force:
+        raise CollectError(f"timing point {a.offset} was due at {due:%Y-%m-%d %H:%M:%S} UTC and the next one has passed; "
+                           "observing now mislabels it (record it as missed)")
     plan = record.load_plan(s)
-    start = datetime.fromisoformat(plan["planned_t0"]) - timedelta(seconds=s.markers["before_s"] + 300)
+    start = marker_times(s, datetime.fromisoformat(plan["planned_t0"]))[0] - timedelta(seconds=300)
     if not a.execute:
         for src in s.sources:
             print(f"dry run: {src.name} ({src.probe}) for cw-{s.trial}-* between {start:%Y-%m-%d %H:%M} and now")
@@ -193,6 +235,7 @@ def cmd_observe(a):
     clients = reader_clients(s) if s.aws else None
     if s.azure:
         check_azure_subscription(_az, s.azure["subscription_ids"])
+    failed = []
     for src in s.sources:
         params = dict(src.params)
         if src.probe == "azure_activity_log" and "resource_group" not in params:
@@ -201,7 +244,12 @@ def cmd_observe(a):
         res = run_probe(src2, s.trial, start, now, aws_clients=clients, az=_az)
         obs = record.save_observation(s, src.name, off, res, actor="reader", mode="live", observed_at=now)
         print(f"{src.name} {a.offset}: {len(obs['found'])} markers" + (" INACCESSIBLE" if res.inaccessible else "")
-              + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
+              + (" NOT READ" if res.failed else "") + (f"; notes: {'; '.join(res.notes)}" if res.notes else ""))
+        if res.failed:
+            failed.append(src.name)
+    if failed:
+        raise CollectError(f"{', '.join(failed)} could not be read at {a.offset}: run this pass again before the next timing "
+                           "point. A failed reading never counts as lost evidence")
 
 
 def cmd_classify(a):
@@ -212,6 +260,9 @@ def cmd_classify(a):
     data = "".join(json.dumps(st.as_dict(), sort_keys=True) + "\n" for st in states).encode()
     (s.trial_dir / rel).write_bytes(data)
     print(json.dumps(summarise(states), indent=2, sort_keys=True))
+    if s.classify_at < s.horizon:
+        print(f"classified at {format_offset(s.classify_at)}; found again by later passes:")
+        print(json.dumps(came_back(states, record.load_observations(s), s.classify_at.total_seconds()), indent=2))
     if not others:
         print("no control runs given: absences are 'uncontrolled', not 'not collected' (P5)")
 
@@ -260,6 +311,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("register"); p.add_argument("session"); p.add_argument("--resource-id"); p.add_argument("--created-at")
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_register)
     p = sub.add_parser("t0"); p.add_argument("session"); p.add_argument("--event-id")
+    p.add_argument("--within", type=float, default=1, help="how many hours from the planned time to look (default 1)")
     p.add_argument("--execute", action="store_true"); p.set_defaults(fn=cmd_t0)
     p = sub.add_parser("schedule"); p.add_argument("session"); p.add_argument("--cron", action="store_true"); p.set_defaults(fn=cmd_schedule)
     p = sub.add_parser("observe"); p.add_argument("session"); p.add_argument("--offset", required=True)
@@ -268,7 +320,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("export"); p.add_argument("results_dir"); p.add_argument("sessions", nargs="+")
     p.add_argument("--analysis", required=True); p.add_argument("--allow-partial", action="store_true"); p.set_defaults(fn=cmd_export)
     p = sub.add_parser("bundle"); p.add_argument("results_dir"); p.add_argument("--output"); p.set_defaults(fn=cmd_bundle)
-    a = ap.parse_args(argv)
+    words = list(sys.argv[1:] if argv is None else argv)
+    for i, w in enumerate(words[:-1]):          # argparse reads "--offset -5min" as two options
+        if w == "--offset":
+            words[i:i + 2] = [f"--offset={words[i + 1]}"]
+            break
+    a = ap.parse_args(words)
     try:
         a.fn(a)
     except CollectError as e:
